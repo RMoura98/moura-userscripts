@@ -3,8 +3,8 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=w2g.tv
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-11-18
-// @description  Shows live memory/lag/connection stats for Watch2Gether rooms and reloads the room at a safe moment (idle, not typing) with a cancelable countdown, keeping your chat draft. Also recovers rooms stuck on the "disconnected" spinner or the "room does not exist" error.
+// @version      2026-12-10
+// @description  Shows live memory/lag/connection stats for Watch2Gether rooms and reloads the room at a safe moment (idle, not typing) with a cancelable countdown, keeping your chat draft. Also recovers rooms stuck on the "disconnected" spinner, the "you have been disconnected" error or the "room does not exist" error.
 // @match        https://w2g.tv/*
 // @run-at       document-idle
 // @grant        GM_registerMenuCommand
@@ -31,6 +31,7 @@
     countdownSec: 15,              // visible countdown before reloading
     snoozeMin: 30,                 // "Not now" postpones by this much
     disconnectReloadSec: 20,       // reload if W2G's "not connected" spinner stays up this long (doubles per recent retry)
+    disconnectModalReloadSec: 3,   // ...but only this long once W2G shows its "you have been disconnected" info modal (doubles per recent retry)
     disconnectMaxWaitSec: 300,     // cap for the retry back-off
     disconnectCountdownSec: 5,     // short countdown for disconnect reloads (room is unusable anyway)
     disconnectSnoozeMin: 2,        // "Not now" on a disconnect reload postpones by this much
@@ -95,13 +96,21 @@
     return !!a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' || a.isContentEditable);
   };
 
-  // W2G shows a full-screen spinner overlay tagged data-w2g="['connected', 'ifnot']" while the room is not connected.
-  const isDisconnected = () => {
-    const o = document.querySelector('[data-w2g*="connected"][data-w2g*="ifnot"]');
-    if (!o) return false;
-    const cs = getComputedStyle(o);
-    return cs.display !== 'none' && cs.visibility !== 'hidden' && o.getClientRects().length > 0;
+  const isShown = (el) => {
+    if (!el || !el.getClientRects().length) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
   };
+  // W2G's info modal (#alert-modal in #site-dimmer), matched by its text.
+  const alertModalSays = (re) => {
+    const m = document.getElementById('alert-modal');
+    return !!m && re.test(m.textContent) && isShown(m);
+  };
+  // "Error – you have been disconnected. Refresh the page to reconnect." — W2G gave up on the socket itself.
+  const isDisconnectModal = () => alertModalSays(/you have been disconnected|refresh the page to reconnect/i);
+  // W2G shows a full-screen spinner overlay tagged data-w2g="['connected', 'ifnot']" while the room is not connected.
+  const isDisconnectSpinner = () => isShown(document.querySelector('[data-w2g*="connected"][data-w2g*="ifnot"]'));
+  const isDisconnected = () => isDisconnectSpinner() || isDisconnectModal();
   const disconnectedSecs = () => (disconnectedSince ? (Date.now() - disconnectedSince) / 1000 : 0);
 
   const recentDiscReloads = () => {
@@ -112,11 +121,7 @@
   };
   // W2G's info modal (#alert-modal in #site-dimmer): "This Watch2gether room does not exist." — often a transient
   // server hiccup on persistent rooms, fixed by a reload.
-  const isRoomMissing = () => {
-    const m = document.getElementById('alert-modal');
-    if (!m || !/does not exist/i.test(m.textContent)) return false;
-    return m.getClientRects().length > 0 && getComputedStyle(m).visibility !== 'hidden';
-  };
+  const isRoomMissing = () => alertModalSays(/does not exist/i);
   const recentMissingReloads = () => {
     try {
       const now = Date.now();
@@ -125,7 +130,10 @@
   };
 
   const discThresholdMs = () =>
-    Math.min(CFG.disconnectReloadSec * 1000 * 2 ** recentDiscReloads().length, CFG.disconnectMaxWaitSec * 1000);
+    Math.min(
+      (isDisconnectModal() ? CFG.disconnectModalReloadSec : CFG.disconnectReloadSec) * 1000 * 2 ** recentDiscReloads().length,
+      CFG.disconnectMaxWaitSec * 1000
+    );
 
   ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach((ev) =>
     window.addEventListener(ev, () => (lastInput = Date.now()), { passive: true, capture: true })
@@ -465,7 +473,9 @@
     if (Date.now() - disconnectedSince < discThresholdMs()) return;
 
     resetFlow(); // a disconnect overrides any pending memory/uptime flow
-    const reason = `The room has been disconnected for ${fmtSecs(disconnectedSecs())} and hasn't recovered.`;
+    const reason = isDisconnectModal()
+      ? 'W2G says you have been disconnected.'
+      : `The room has been disconnected for ${fmtSecs(disconnectedSecs())} and hasn't recovered.`;
     if (document.visibilityState === 'hidden') { doReload('disconnect'); return; }
     flowActive = true;
     flowKind = 'disconnect';

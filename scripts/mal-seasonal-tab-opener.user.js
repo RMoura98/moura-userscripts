@@ -9,8 +9,8 @@
 // @match        https://myanimelist.net/?*
 // @run-at       document-idle
 // @grant        GM_openInTab
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/mal-seasonal-tab-opener.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/mal-seasonal-tab-opener.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js
 // ==/UserScript==
 
 (function () {

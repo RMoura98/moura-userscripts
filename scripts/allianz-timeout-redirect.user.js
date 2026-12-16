@@ -8,8 +8,8 @@
 // @match        https://my.allianzcare.com/myhealth/1/login*
 // @run-at       document-start
 // @grant        none
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/allianz-timeout-redirect.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/allianz-timeout-redirect.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/allianz-timeout-redirect.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/allianz-timeout-redirect.user.js
 // ==/UserScript==
 
 (function () {

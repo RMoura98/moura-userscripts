@@ -10,8 +10,8 @@
 // @match        https://www.google.com/travel/flights/*
 // @run-at       document-idle
 // @grant        none
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/google-flights-price-per-person.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/google-flights-price-per-person.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js
 // ==/UserScript==
 
 (function () {

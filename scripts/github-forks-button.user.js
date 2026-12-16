@@ -8,8 +8,8 @@
 // @match        https://github.com/*
 // @run-at       document-idle
 // @grant        none
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/github-forks-button.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/github-forks-button.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js
 // ==/UserScript==
 
 (() => {

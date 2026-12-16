@@ -8,8 +8,8 @@
 // @match        http://localhost:3000/*
 // @run-at       document-start
 // @grant        GM_addStyle
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/mini-profiler-fade.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/mini-profiler-fade.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mini-profiler-fade.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mini-profiler-fade.user.js
 // ==/UserScript==
 
 (function () {

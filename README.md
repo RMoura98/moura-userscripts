@@ -3,21 +3,21 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js) | 2026-12-16 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/youtube-english-srt.user.js) | 2026-12-16 |
-| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/github-forks-button.user.js) | 2026-11-25 |
-| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Stargazers button](#github-stargazers-button) | Adds a stargazers icon button inside the Star button group on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/github-stargazers-button.user.js) | 2026-11-23 |
-| ✅ | [![Riverside](https://www.google.com/s2/favicons?sz=12&domain=riverside.com) Riverside Copy Transcript](#riverside-copy-transcript) | Adds a button to the Riverside editor that copies the full transcript to the clipboard | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/riverside-copy-transcript.user.js) | 2026-11-19 |
-| ✅ | [![Rails](https://www.google.com/s2/favicons?sz=12&domain=rubyonrails.org) Mini Profiler fade](#mini-profiler-fade) | Dims the rack-mini-profiler badge on localhost:3000 | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/mini-profiler-fade.user.js) | 2026-11-17 |
-| ✅ | [![Google Flights](https://www.google.com/s2/favicons?sz=12&domain=flights.google.com) Google Flights price per person](#google-flights-price-per-person) | Hover a total price to see it split per passenger | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/google-flights-price-per-person.user.js) | 2026-11-23 |
-| ✅ | [![MyAnimeList](https://www.google.com/s2/favicons?sz=12&domain=myanimelist.net) MAL Seasonal Tab Opener](#mal-seasonal-tab-opener) | Opens every anime in the home page seasonal widget in background tabs | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/mal-seasonal-tab-opener.user.js) | 2026-11-17 |
-| ✅ | [![Trakt](https://www.google.com/s2/favicons?sz=12&domain=trakt.tv) Trakt & MAL → Sonarr / Radarr / Jellyfin](#trakt--mal--sonarr--radarr--jellyfin) | Follow, monitor and search in Sonarr/Radarr from Trakt and MyAnimeList, plus a Jellyfin link | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/trakt-arr-jellyfin.user.js) | 2026-11-18 |
-| ✅ | [![Claude](https://www.google.com/s2/favicons?sz=12&domain=claude.ai) Claude.ai login email autofill](#claudeai-login-email-autofill) | Prefills your email on the Claude.ai login page (email set from the Tampermonkey menu) | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/claude-login-email-autofill.user.js) | 2026-11-17 |
-| ✅ | [![Allianz Care](https://www.google.com/s2/favicons?sz=12&domain=allianzcare.com) Allianz Care timeout redirect](#allianz-care-timeout-redirect) | Skips the MyHealth session-timeout login page and goes back to the home page | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/allianz-timeout-redirect.user.js) | 2026-11-17 |
-| ✅ | [![W2G](https://www.google.com/s2/favicons?sz=12&domain=w2g.tv) W2G Watchdog](#w2g-watchdog) | Live memory/lag/connection stats for Watch2Gether rooms, plus safe auto-reload | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/w2g-watchdog.user.js) | 2026-12-10 |
-| ✅ | [![Telegram](https://www.google.com/s2/favicons?sz=12&domain=telegram.org) Telegram auto-close chat](#telegram-auto-close-chat) | Closes the open chat and returns to the chat list when you leave the tab | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/telegram-auto-close-chat.user.js) | 2026-11-17 |
-| ✅ | [![ultimate-guitar](https://www.google.com/s2/favicons?sz=12&domain=ultimate-guitar.com) Ultimate Guitar inline chords](#ultimate-guitar-inline-chords) | Replaces the chord labels with inline chords | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/ultimate-guitar-inline-chords.user.js) | 2026-10-07 |
-| ❌ | [![Trakt](https://www.google.com/s2/favicons?sz=12&domain=trakt.tv) Trakt dashboard multiple rows](#trakt-dashboard-multiple-rows) | Retired: Trakt's old dashboard now redirects to app.trakt.tv | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/trakt-dashboard-multiple-rows.user.js) | 2025-10-04 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-16 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js) | 2026-12-16 |
+| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js) | 2026-11-25 |
+| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Stargazers button](#github-stargazers-button) | Adds a stargazers icon button inside the Star button group on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-stargazers-button.user.js) | 2026-11-23 |
+| ✅ | [![Riverside](https://www.google.com/s2/favicons?sz=12&domain=riverside.com) Riverside Copy Transcript](#riverside-copy-transcript) | Adds a button to the Riverside editor that copies the full transcript to the clipboard | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js) | 2026-11-19 |
+| ✅ | [![Rails](https://www.google.com/s2/favicons?sz=12&domain=rubyonrails.org) Mini Profiler fade](#mini-profiler-fade) | Dims the rack-mini-profiler badge on localhost:3000 | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mini-profiler-fade.user.js) | 2026-11-17 |
+| ✅ | [![Google Flights](https://www.google.com/s2/favicons?sz=12&domain=flights.google.com) Google Flights price per person](#google-flights-price-per-person) | Hover a total price to see it split per passenger | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js) | 2026-11-23 |
+| ✅ | [![MyAnimeList](https://www.google.com/s2/favicons?sz=12&domain=myanimelist.net) MAL Seasonal Tab Opener](#mal-seasonal-tab-opener) | Opens every anime in the home page seasonal widget in background tabs | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js) | 2026-11-17 |
+| ✅ | [![Trakt](https://www.google.com/s2/favicons?sz=12&domain=trakt.tv) Trakt & MAL → Sonarr / Radarr / Jellyfin](#trakt--mal--sonarr--radarr--jellyfin) | Follow, monitor and search in Sonarr/Radarr from Trakt and MyAnimeList, plus a Jellyfin link | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-arr-jellyfin.user.js) | 2026-11-18 |
+| ✅ | [![Claude](https://www.google.com/s2/favicons?sz=12&domain=claude.ai) Claude.ai login email autofill](#claudeai-login-email-autofill) | Prefills your email on the Claude.ai login page (email set from the Tampermonkey menu) | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-login-email-autofill.user.js) | 2026-11-17 |
+| ✅ | [![Allianz Care](https://www.google.com/s2/favicons?sz=12&domain=allianzcare.com) Allianz Care timeout redirect](#allianz-care-timeout-redirect) | Skips the MyHealth session-timeout login page and goes back to the home page | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/allianz-timeout-redirect.user.js) | 2026-11-17 |
+| ✅ | [![W2G](https://www.google.com/s2/favicons?sz=12&domain=w2g.tv) W2G Watchdog](#w2g-watchdog) | Live memory/lag/connection stats for Watch2Gether rooms, plus safe auto-reload | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js) | 2026-12-10 |
+| ✅ | [![Telegram](https://www.google.com/s2/favicons?sz=12&domain=telegram.org) Telegram auto-close chat](#telegram-auto-close-chat) | Closes the open chat and returns to the chat list when you leave the tab | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/telegram-auto-close-chat.user.js) | 2026-11-17 |
+| ✅ | [![ultimate-guitar](https://www.google.com/s2/favicons?sz=12&domain=ultimate-guitar.com) Ultimate Guitar inline chords](#ultimate-guitar-inline-chords) | Replaces the chord labels with inline chords | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js) | 2026-10-07 |
+| ❌ | [![Trakt](https://www.google.com/s2/favicons?sz=12&domain=trakt.tv) Trakt dashboard multiple rows](#trakt-dashboard-multiple-rows) | Retired: Trakt's old dashboard now redirects to app.trakt.tv | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-dashboard-multiple-rows.user.js) | 2025-10-04 |
 
 ## W2G Watchdog
 
@@ -32,7 +32,7 @@ Long-running Watch2Gether rooms get heavy and sluggish over time. This keeps an 
 
 Only runs inside rooms (`w2g.tv/*/room/...`). Thresholds live in the `CFG` block at the top of the script.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/w2g-watchdog.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js)
 
 | Before | After |
 |--------|-------|
@@ -42,7 +42,7 @@ Only runs inside rooms (`w2g.tv/*/room/...`). Thresholds live in the `CFG` block
 
 Replaces the chord labels with inline chords.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/ultimate-guitar-inline-chords.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js)
 
 
 | Before | After |
@@ -56,7 +56,7 @@ Replaces the chord labels with inline chords.
 
 Allows to have multiple rows of tvshows on the trakt dashboard
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/trakt-dashboard-multiple-rows.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-dashboard-multiple-rows.user.js)
 
 
 | Before | After |
@@ -67,13 +67,13 @@ Allows to have multiple rows of tvshows on the trakt dashboard
 
 Presses Escape to close the open chat and return to the chat list whenever the Telegram Web tab is hidden.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/telegram-auto-close-chat.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/telegram-auto-close-chat.user.js)
 
 ## Allianz Care timeout redirect
 
 When your MyHealth session expires, Allianz Care drops you on a login page with `timeOut=true`. This sends you straight back to the Allianz Care home page instead.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/allianz-timeout-redirect.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/allianz-timeout-redirect.user.js)
 
 ## Claude.ai login email autofill
 
@@ -81,7 +81,7 @@ Prefills the email field on the Claude.ai login and signup pages. It never overw
 
 The email isn't stored in the script: set it once from the Tampermonkey menu → **Set login email** (leave it empty to turn the autofill off).
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/claude-login-email-autofill.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-login-email-autofill.user.js)
 
 ## Trakt & MAL → Sonarr / Radarr / Jellyfin
 
@@ -104,7 +104,7 @@ Jellyfin is matched by TVDB/TMDB id first, then by exact name and year, so libra
 
 Nothing personal is stored in the script: set the Sonarr, Radarr and Jellyfin URLs and API keys from the Tampermonkey menu (or **Settings** on either site). **↻ Refresh caches** in the menu clears the cached ID matches and Jellyfin index. Failed requests are logged to the console under `[arr-jellyfin]`, with keys masked.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/trakt-arr-jellyfin.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-arr-jellyfin.user.js)
 
 **Trakt**
 
@@ -122,7 +122,7 @@ Nothing personal is stored in the script: set the Sonarr, Radarr and Jellyfin UR
 
 Adds an **Open All Tabs** link next to "View More" in the seasonal anime widget on the MyAnimeList home page. One click opens every anime in that widget in background tabs.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/mal-seasonal-tab-opener.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js)
 
 | Before | After |
 |--------|-------|
@@ -132,7 +132,7 @@ Adds an **Open All Tabs** link next to "View More" in the seasonal anime widget 
 
 Google Flights shows the total for all passengers. When you search for more than one passenger, hover any price to see what it comes to per person (for example "€153 per person (2 passengers)") in a tooltip styled like Google's own. Works with prices shown in euros.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/google-flights-price-per-person.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js)
 
 | Before | After |
 |--------|-------|
@@ -142,7 +142,7 @@ Google Flights shows the total for all passengers. When you search for more than
 
 Makes the [rack-mini-profiler](https://github.com/MiniProfiler/rack-mini-profiler) timing badge 10% opaque on local Rails apps (`http://localhost:3000`), so it stays out of the way.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/mini-profiler-fade.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mini-profiler-fade.user.js)
 
 ## Riverside Copy Transcript
 
@@ -152,7 +152,7 @@ Adds a **Copy transcript** button (next to Comments) in the [Riverside](https://
 - Copies the full recorded transcript, including any parts cut in the edit.
 - Also available from the Tampermonkey menu → "Copy transcript".
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/riverside-copy-transcript.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js)
 
 ## GitHub Stargazers button
 
@@ -161,7 +161,7 @@ Adds a small icon button with the people icon to the repository header, between 
 - Only appears on repositories where you can see the **Settings** tab, so it stays out of the way on other people's repos.
 - Keeps working through GitHub's in-page navigation and stays visible on narrow screens.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/github-stargazers-button.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-stargazers-button.user.js)
 
 | Before | After |
 |--------|-------|
@@ -174,7 +174,7 @@ Adds a small icon button with the list icon to the repository header, joined to 
 - Only appears on repositories where you can see the **Settings** tab, so it stays out of the way on other people's repos.
 - Keeps working through GitHub's in-page navigation.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/github-forks-button.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js)
 
 | Before | After |
 |--------|-------|
@@ -188,7 +188,7 @@ Adds a subtitles button next to **Save** under YouTube videos, styled like YouTu
 - If captions are off, they may flash on for a moment while the subtitles load, then go back to how they were.
 - The button is hidden on videos without subtitles.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/youtube-english-srt.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js)
 
 | Before | After |
 |--------|-------|
@@ -202,7 +202,7 @@ Adds a clock button next to **Save** under YouTube videos, styled like YouTube's
 - Shows YouTube's own "Saved to Watch later" / "Removed from Watch later" messages.
 - Only appears when you're signed in.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js)
 
 | Before | After |
 |--------|-------|

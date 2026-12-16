@@ -18,8 +18,8 @@
 // @connect      raw.githubusercontent.com
 // @connect      arm.haglund.dev
 // @connect      *
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/trakt-arr-jellyfin.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/trakt-arr-jellyfin.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-arr-jellyfin.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-arr-jellyfin.user.js
 // ==/UserScript==
 
 (function () {

@@ -11,8 +11,8 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/claude-login-email-autofill.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/claude-login-email-autofill.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-login-email-autofill.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-login-email-autofill.user.js
 // ==/UserScript==
 
 (function () {

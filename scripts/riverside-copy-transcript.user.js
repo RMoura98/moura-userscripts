@@ -9,8 +9,8 @@
 // @run-at       document-idle
 // @grant        GM_setClipboard
 // @grant        GM_registerMenuCommand
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/riverside-copy-transcript.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/riverside-copy-transcript.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js
 // ==/UserScript==
 
 (function () {

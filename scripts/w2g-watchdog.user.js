@@ -8,8 +8,8 @@
 // @match        https://w2g.tv/*
 // @run-at       document-idle
 // @grant        GM_registerMenuCommand
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/w2g-watchdog.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/w2g-watchdog.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js
 // ==/UserScript==
 
 (function () {

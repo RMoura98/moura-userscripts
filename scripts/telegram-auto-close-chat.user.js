@@ -8,8 +8,8 @@
 // @match        https://*.telegram.org/*
 // @run-at       document-start
 // @grant        none
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/telegram-auto-close-chat.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/telegram-auto-close-chat.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/telegram-auto-close-chat.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/telegram-auto-close-chat.user.js
 // ==/UserScript==
 
 const KEY_EVENT_OPTIONS = { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true, view: window };

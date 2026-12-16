@@ -8,8 +8,8 @@
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @grant        none
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js
 // ==/UserScript==
 
 (function () {

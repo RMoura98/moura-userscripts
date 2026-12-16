@@ -10,8 +10,8 @@
 // @grant        GM_addStyle
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/ultimate-guitar-inline-chords.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/ultimate-guitar-inline-chords.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js
 // ==/UserScript==
 
 /*

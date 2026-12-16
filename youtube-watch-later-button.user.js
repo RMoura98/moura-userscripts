@@ -1,0 +1,180 @@
+// ==UserScript==
+// @name         YouTube Watch Later button – one-click save under the video
+// @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
+// @namespace    https://github.com/RMoura98/moura-userscripts
+// @author       @RMoura98
+// @version      2026-12-16
+// @description  Adds a Watch Later button next to Save under YouTube videos that adds or removes the video in one click, without opening the playlist dialog.
+// @match        https://www.youtube.com/*
+// @run-at       document-idle
+// @grant        none
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  const BTN_ID = 'moura-watch-later-btn';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ICONS = {
+    // Clock outline / solid clock with the hands cut out, like YouTube's like button states.
+    off: 'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19ZM12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Z' +
+      'M11.25 7v5.4l4.1 2.45.77-1.28-3.37-2.02V7Z',
+    on: 'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Z' +
+      'M11.25 7v5.4l4.1 2.45.77-1.28-3.37-2.02V7Z',
+  };
+
+  let currentId = null; // video the button currently describes
+  let saved = false;
+  let busy = false;
+
+  const getVideoId = () =>
+    location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
+
+  // ---------------------------------------------------------------------------
+  // YouTube requests
+  // ---------------------------------------------------------------------------
+
+  // Hands a command to YouTube's own app, which signs the request and shows its usual toast.
+  async function runCommand(apiUrl, command) {
+    const app = document.querySelector('ytd-app');
+    const detail = {
+      actionName: 'yt-service-request',
+      args: [app, { commandMetadata: { webCommandMetadata: { sendPost: true, apiUrl } }, ...command }],
+      optionalAction: false,
+      returnValue: [],
+    };
+    app.dispatchEvent(new CustomEvent('yt-action', { bubbles: true, composed: true, detail }));
+    const request = detail.returnValue[0]?.ajaxPromise;
+    if (!request) throw new Error('YouTube did not accept the command.');
+    return (await request).data;
+  }
+
+  async function isInWatchLater(videoId) {
+    const data = await runCommand('/youtubei/v1/playlist/get_add_to_playlist', {
+      addToPlaylistServiceEndpoint: { videoId },
+    });
+    const find = (node) => {
+      if (!node || typeof node !== 'object') return null;
+      if (node.playlistAddToOptionRenderer?.playlistId === 'WL') return node.playlistAddToOptionRenderer;
+      for (const child of Object.values(node)) {
+        const hit = find(child);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    return find(data?.contents)?.containsSelectedVideos === 'ALL';
+  }
+
+  async function setWatchLater(videoId, add) {
+    const data = await runCommand('/youtubei/v1/browse/edit_playlist', {
+      playlistEditEndpoint: {
+        playlistId: 'WL',
+        actions: [add
+          ? { action: 'ACTION_ADD_VIDEO', addedVideoId: videoId }
+          : { action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: videoId }],
+      },
+    });
+    if (data?.status !== 'STATUS_SUCCEEDED') throw new Error(`Unexpected status: ${data?.status}`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // UI
+  // ---------------------------------------------------------------------------
+
+  function render(wrapper) {
+    const btn = wrapper.querySelector('button');
+    const label = saved ? 'Remove from Watch later' : 'Save to Watch later';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-pressed', String(saved));
+    btn.querySelector('path').setAttribute('d', saved ? ICONS.on : ICONS.off);
+  }
+
+  async function onClick(wrapper) {
+    if (busy || !currentId) return;
+    busy = true;
+    const videoId = currentId;
+    const add = !saved;
+    saved = add; // switch right away, undo if YouTube refuses
+    render(wrapper);
+    try {
+      await setWatchLater(videoId, add);
+    } catch (err) {
+      console.warn('[YouTube Watch Later button]', err);
+      if (currentId === videoId) {
+        saved = !add;
+        render(wrapper);
+      }
+    }
+    busy = false;
+  }
+
+  // Built node by node: YouTube's Trusted Types policy blocks innerHTML.
+  function buildButton(reference) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('focusable', 'false');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.cssText = 'pointer-events:none;display:block;width:100%;height:100%;fill:currentcolor';
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('fill-rule', 'evenodd');
+    svg.append(path);
+
+    const iconSize = document.createElement('span');
+    iconSize.className = 'ytIconWrapperHost';
+    iconSize.style.cssText = 'display:block;width:24px;height:24px';
+    iconSize.append(svg);
+
+    const icon = document.createElement('div');
+    icon.className = 'ytSpecButtonShapeNextIcon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.append(iconSize);
+
+    const btn = document.createElement('button');
+    // Same classes as the native button next to it, in its icon-only form.
+    btn.className = reference.className.replace('ytSpecButtonShapeNextIconLeading', 'ytSpecButtonShapeNextIconButton');
+    btn.append(icon);
+
+    const wrapper = document.createElement('div');
+    wrapper.id = BTN_ID;
+    wrapper.style.cssText = 'flex:none;margin-left:8px';
+    wrapper.append(btn);
+    btn.addEventListener('click', () => onClick(wrapper));
+    return wrapper;
+  }
+
+  function ensureButton() {
+    const videoId = getVideoId();
+    if (!videoId || !window.ytcfg?.get('LOGGED_IN')) return;
+
+    // Placed after YouTube's own button list, not inside it, so its re-renders leave it alone.
+    const list = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer > #flexible-item-buttons');
+    const reference = list?.parentElement.querySelector('yt-button-view-model button.ytSpecButtonShapeNextTonal');
+    if (!reference) return;
+
+    let wrapper = document.getElementById(BTN_ID);
+    if (!wrapper) {
+      wrapper = buildButton(reference);
+      render(wrapper);
+    }
+    // Stay right beside Save even if another script adds its own button there.
+    if (list.nextElementSibling !== wrapper) list.after(wrapper);
+
+    if (videoId === currentId) return;
+    currentId = videoId;
+    saved = false;
+    render(wrapper);
+    isInWatchLater(videoId).then((value) => {
+      if (currentId !== videoId || busy) return;
+      saved = value;
+      render(wrapper);
+    }).catch((err) => console.warn('[YouTube Watch Later button]', err));
+  }
+
+  // YouTube swaps videos without reloading and fills the page in stages; a light poll covers
+  // both without observing its very busy DOM.
+  setInterval(ensureButton, 1000);
+  ensureButton();
+})();

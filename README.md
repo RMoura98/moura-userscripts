@@ -198,7 +198,7 @@ Adds a subtitles button next to **Save** under YouTube videos, styled like YouTu
 
 Adds a clock button next to **Save** under YouTube videos, styled like YouTube's own buttons. One click saves the video to Watch Later, without opening the playlist dialog; click again to remove it.
 
-- The clock is filled in when the video is already in Watch Later.
+- The clock is filled in when the video is already in Watch Later, and follows changes made through the normal **Save** dialog too.
 - Shows YouTube's own "Saved to Watch later" / "Removed from Watch later" messages.
 - Only appears when you're signed in.
 

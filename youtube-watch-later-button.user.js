@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-16
+// @version      2026-12-16.1
 // @description  Adds a Watch Later button next to Save under YouTube videos that adds or removes the video in one click, without opening the playlist dialog.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -28,6 +28,8 @@
   let currentId = null; // video the button currently describes
   let saved = false;
   let busy = false;
+  let revision = 0; // bumped on every change, so a slower, older check can't overwrite it
+  let ownEdits = 0; // requests sent by this button, which needs no re-check
 
   const getVideoId = () =>
     location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null;
@@ -95,6 +97,8 @@
   async function onClick(wrapper) {
     if (busy || !currentId) return;
     busy = true;
+    revision++;
+    ownEdits++;
     const videoId = currentId;
     const add = !saved;
     saved = add; // switch right away, undo if YouTube refuses
@@ -109,6 +113,22 @@
       }
     }
     busy = false;
+  }
+
+  // Reads the real state from YouTube and updates the button.
+  async function refresh() {
+    const videoId = currentId;
+    if (!videoId || busy) return;
+    const mine = ++revision;
+    try {
+      const value = await isInWatchLater(videoId);
+      const wrapper = document.getElementById(BTN_ID);
+      if (mine !== revision || !wrapper) return;
+      saved = value;
+      render(wrapper);
+    } catch (err) {
+      console.warn('[YouTube Watch Later button]', err);
+    }
   }
 
   // Built node by node: YouTube's Trusted Types policy blocks innerHTML.
@@ -166,12 +186,23 @@
     currentId = videoId;
     saved = false;
     render(wrapper);
-    isInWatchLater(videoId).then((value) => {
-      if (currentId !== videoId || busy) return;
-      saved = value;
-      render(wrapper);
-    }).catch((err) => console.warn('[YouTube Watch Later button]', err));
+    refresh();
   }
+
+  // Playlist changes made elsewhere on the page (the Save dialog, the toast's Undo, the
+  // clock on thumbnails) all go through this request, so re-check whenever one finishes.
+  // YouTube can still report the old state right after a change, hence the delays.
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      if (!entry.name.includes('/browse/edit_playlist')) continue;
+      if (ownEdits > 0) {
+        ownEdits--;
+        continue;
+      }
+      setTimeout(refresh, 500);
+      setTimeout(refresh, 2500);
+    }
+  }).observe({ type: 'resource' });
 
   // YouTube swaps videos without reloading and fills the page in stages; a light poll covers
   // both without observing its very busy DOM.

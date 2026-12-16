@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js) | 2026-12-16 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/youtube-english-srt.user.js) | 2026-12-16 |
 | ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/github-forks-button.user.js) | 2026-11-25 |
 | ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Stargazers button](#github-stargazers-button) | Adds a stargazers icon button inside the Star button group on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/github-stargazers-button.user.js) | 2026-11-23 |
@@ -192,3 +193,17 @@ Adds a subtitles button next to **Save** under YouTube videos, styled like YouTu
 | Before | After |
 |--------|-------|
 | ![Before](previews/youtube-english-srt-before.png) | ![After](previews/youtube-english-srt-after.png) |
+
+## YouTube Watch Later button
+
+Adds a clock button next to **Save** under YouTube videos, styled like YouTube's own buttons. One click saves the video to Watch Later, without opening the playlist dialog; click again to remove it.
+
+- The clock is filled in when the video is already in Watch Later.
+- Shows YouTube's own "Saved to Watch later" / "Removed from Watch later" messages.
+- Only appears when you're signed in.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/youtube-watch-later-button-before.png) | ![After](previews/youtube-watch-later-button-after.png) |

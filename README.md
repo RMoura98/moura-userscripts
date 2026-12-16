@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/youtube-english-srt.user.js) | 2026-12-16 |
 | ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/github-forks-button.user.js) | 2026-11-25 |
 | ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Stargazers button](#github-stargazers-button) | Adds a stargazers icon button inside the Star button group on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/github-stargazers-button.user.js) | 2026-11-23 |
 | ✅ | [![Riverside](https://www.google.com/s2/favicons?sz=12&domain=riverside.com) Riverside Copy Transcript](#riverside-copy-transcript) | Adds a button to the Riverside editor that copies the full transcript to the clipboard | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/riverside-copy-transcript.user.js) | 2026-11-19 |
@@ -177,3 +178,17 @@ Adds a small icon button with the list icon to the repository header, joined to 
 | Before | After |
 |--------|-------|
 | ![Before](previews/github-forks-button-before.png) | ![After](previews/github-forks-button-after.png) |
+
+## YouTube English SRT
+
+Adds a subtitles button next to **Save** under YouTube videos, styled like YouTube's own buttons. Click it to download the English subtitles as `<video title>.en.srt`.
+
+- Uses the uploaded English subtitles when there are any, then the auto-generated English ones, and otherwise YouTube's automatic translation of the original language.
+- If captions are off, they may flash on for a moment while the subtitles load, then go back to how they were.
+- The button is hidden on videos without subtitles.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/youtube-english-srt.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/youtube-english-srt-before.png) | ![After](previews/youtube-english-srt-after.png) |

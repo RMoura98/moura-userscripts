@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=allianzcare.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-16
+// @version      2026-11-17
 // @description  Sends you from MyHealth's "session timed out" login page back to the Allianz Care home page.
 // @match        https://my.allianzcare.com/myhealth/1/login*
 // @run-at       document-start

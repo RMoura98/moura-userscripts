@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Trakt dashboard multiple rows
 // @namespace    https://github.com/RMoura98/moura-userscripts
-// @version      2026-12-16
+// @version      2024-10-04
 // @description  Display multiple rows of TV shows on the Trakt dashboard by hiding clutter and increasing row count
 // @author       @RMoura98
 // @match        https://trakt.tv/dashboard

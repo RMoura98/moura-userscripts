@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=myanimelist.net
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-16
+// @version      2026-11-17
 // @description  Adds an "Open All Tabs" link to the MyAnimeList home page seasonal widget that opens every anime in it in background tabs.
 // @match        https://myanimelist.net/
 // @match        https://myanimelist.net/?*

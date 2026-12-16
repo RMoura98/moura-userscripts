@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=github.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-16
+// @version      2026-11-23
 // @description  Adds a small stargazers icon button inside the Star button group on repos you can administer (where the Settings tab is visible).
 // @match        https://github.com/*
 // @run-at       document-idle

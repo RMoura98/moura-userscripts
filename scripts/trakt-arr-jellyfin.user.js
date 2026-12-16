@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=trakt.tv
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-16
+// @version      2026-11-18
 // @description  Adds Sonarr/Radarr follow, monitor and search controls plus a Jellyfin link to Trakt show/movie pages and MyAnimeList anime pages, and refreshes Trakt's Home page every hour.
 // @match        https://app.trakt.tv/*
 // @match        https://myanimelist.net/anime/*
@@ -25,7 +25,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2026-12-16';
+    const VERSION = '2026-11-18';
 
     // One-time cleanup of storage left over from older versions (the MAL id map now lives in 'animeMap')
     ['fribbMap', 'fribbMap2', 'traktIds', 'traktClientId'].forEach(k => {

@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=claude.ai
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-11-17
+// @version      2026-12-16
 // @description  Prefills the email field on the Claude.ai login and signup pages with an email you set from the Tampermonkey menu.
 // @match        https://claude.ai/login*
 // @match        https://claude.ai/signup*
@@ -11,8 +11,8 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/claude-login-email-autofill.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/claude-login-email-autofill.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-login-email-autofill.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-login-email-autofill.user.js
 // ==/UserScript==
 
 (function () {

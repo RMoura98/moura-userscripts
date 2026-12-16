@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         Trakt dashboard multiple rows
 // @namespace    https://github.com/RMoura98/moura-userscripts
-// @version      2024-10-04
+// @version      2026-12-16
 // @description  Display multiple rows of TV shows on the Trakt dashboard by hiding clutter and increasing row count
 // @author       @RMoura98
 // @match        https://trakt.tv/dashboard
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=trakt.tv
 // @grant        GM_addStyle
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/trakt-dashboard-multiple-rows.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/trakt-dashboard-multiple-rows.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-dashboard-multiple-rows.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-dashboard-multiple-rows.user.js
 // ==/UserScript==
 
 GM_addStyle(`

@@ -3,13 +3,13 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-16.1
+// @version      2026-12-16.2
 // @description  Adds a Watch Later button next to Save under YouTube videos that adds or removes the video in one click, without opening the playlist dialog.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @grant        none
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/youtube-watch-later-button.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js
 // ==/UserScript==
 
 (function () {

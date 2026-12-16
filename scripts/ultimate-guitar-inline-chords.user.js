@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Ultimate Guitar Inline Chords
 // @namespace    https://github.com/RMoura98/moura-userscripts
-// @version      2026-10-07
+// @version      2026-12-16
 // @description  Replaces the chord labels with inline chords
 // @author       @RMoura98 (https://github.com/RMoura98)
 // @match        https://tabs.ultimate-guitar.com/*
@@ -10,8 +10,8 @@
 // @grant        GM_addStyle
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/ultimate-guitar-inline-chords.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/ultimate-guitar-inline-chords.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js
 // ==/UserScript==
 
 /*

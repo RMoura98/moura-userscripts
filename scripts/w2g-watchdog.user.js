@@ -3,13 +3,13 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=w2g.tv
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-10
+// @version      2026-12-16
 // @description  Shows live memory/lag/connection stats for Watch2Gether rooms and reloads the room at a safe moment (idle, not typing) with a cancelable countdown, keeping your chat draft. Also recovers rooms stuck on the "disconnected" spinner, the "you have been disconnected" error or the "room does not exist" error.
 // @match        https://w2g.tv/*
 // @run-at       document-idle
 // @grant        GM_registerMenuCommand
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/w2g-watchdog.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/w2g-watchdog.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js
 // ==/UserScript==
 
 (function () {

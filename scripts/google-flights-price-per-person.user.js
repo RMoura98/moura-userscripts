@@ -3,15 +3,15 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=flights.google.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-11-23
+// @version      2026-12-16
 // @description  On Google Flights with more than one passenger, hovering a total price shows the price per person in a Google-style tooltip.
 // @match        https://www.google.com/travel/flights
 // @match        https://www.google.com/travel/flights?*
 // @match        https://www.google.com/travel/flights/*
 // @run-at       document-idle
 // @grant        none
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/google-flights-price-per-person.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/google-flights-price-per-person.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js
 // ==/UserScript==
 
 (function () {

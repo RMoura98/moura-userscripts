@@ -3,13 +3,13 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-16
+// @version      2026-12-16.1
 // @description  Adds a button under YouTube videos that downloads the English subtitles as an .srt file, auto-translating them when the video has no English track.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @grant        none
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/youtube-english-srt.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/youtube-english-srt.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js
 // ==/UserScript==
 
 (function () {

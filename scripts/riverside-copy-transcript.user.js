@@ -3,14 +3,14 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=riverside.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-11-19
+// @version      2026-12-16
 // @description  Adds a "Copy transcript" button to the Riverside editor header that copies the full transcript (with speakers and timestamps) to the clipboard.
 // @match        https://riverside.com/*
 // @run-at       document-idle
 // @grant        GM_setClipboard
 // @grant        GM_registerMenuCommand
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/riverside-copy-transcript.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/riverside-copy-transcript.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js
 // ==/UserScript==
 
 (function () {

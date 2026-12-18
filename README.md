@@ -215,7 +215,7 @@ Puts a small white marker on the progress bar for every timestamp people mention
 
 - Reads the comments on its own as soon as a video opens, so there's no need to scroll down to the comments or reload, and it follows you from video to video.
 - Scans both **Top** and **Newest** comments, so timestamps late in long videos and streams aren't missed.
-- On comments with many timestamps, the hover card shows only the line with that timestamp.
+- On comments with many timestamps, the hover card shows only the line with that timestamp. Ticks that land on the same spot show their comments stacked.
 - Replaces the [YouTube Timestamps](https://github.com/ris58h/youtube-timestamps) extension; turn that off so you don't get two sets of markers.
 
 Settings in the Tampermonkey menu: how many pages of comments to read per sort (about 20 comments a page, 20 pages by default), whether to also scan Newest, and whether to skip chapter-list comments.

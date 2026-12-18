@@ -23,6 +23,7 @@
   const PREFIX = 'moura-cts';
   const HOVER_RADIUS_PX = 4; // how close the mouse must be to a marker to show its comment
   const MAX_PREVIEWS = 3; // comments shown at once when markers overlap
+  const OVERLAP_PX = 2; // ticks closer than this look like one
 
   // ---------------------------------------------------------------------------
   // Settings (Tampermonkey menu)
@@ -195,14 +196,15 @@
       position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px;
       background: rgba(255, 255, 255, 0.9); border-radius: 1px;
     }
+    /* Sits right on top of the thumbnail, same width, in place of YouTube's "Pull up" hint. */
     .${PREFIX}-previews {
-      /* Sits above the thumbnail and YouTube's "Pull up for precise seeking" hint. */
-      position: absolute; bottom: calc(100% + 28px); left: 50%; transform: translateX(-50%);
-      width: max-content; max-width: 300px; display: flex; flex-direction: column; gap: 6px;
-      pointer-events: none; text-align: left;
+      position: absolute; bottom: calc(100% + 6px); left: 0; right: 0;
+      display: flex; flex-direction: column; gap: 4px; pointer-events: none; text-align: left;
     }
+    .${PREFIX}-has-preview .ytp-tooltip-edu { display: none !important; }
     .${PREFIX}-preview {
-      background: rgba(28, 28, 28, 0.9); color: #fff; border-radius: 8px; padding: 8px 10px;
+      background: #212121; color: #fff; border-radius: 8px; padding: 8px 10px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
       font-family: "YouTube Sans", "Roboto", Arial, sans-serif; white-space: normal;
     }
     .${PREFIX}-author { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: #aaa; }
@@ -279,12 +281,16 @@
     if (!progress || !duration || !state.markers.length) return [];
     const rect = progress.getBoundingClientRect();
     const x = event.clientX - rect.left;
-    return state.markers
-      .map((m) => ({ m, d: Math.abs((m.time / duration) * rect.width - x) }))
-      .filter(({ d }) => d <= HOVER_RADIUS_PX)
-      .sort((a, b) => a.d - b.d)
+    const near = state.markers
+      .map((m) => ({ m, pos: (m.time / duration) * rect.width }))
+      .filter(({ pos }) => Math.abs(pos - x) <= HOVER_RADIUS_PX)
+      .sort((a, b) => Math.abs(a.pos - x) - Math.abs(b.pos - x));
+    if (!near.length) return [];
+    // Only the closest tick, plus any drawn on top of it; separate ticks get their own card.
+    const closest = near[0].pos;
+    return near
+      .filter(({ pos }) => Math.abs(pos - closest) < OVERLAP_PX)
       .map(({ m }) => m)
-      // One card per comment, even when it has two nearby timestamps.
       .filter((m, i, all) => all.findIndex((o) => o.commentId === m.commentId) === i);
   }
 
@@ -314,6 +320,7 @@
     const tooltip = getPlayer()?.querySelector('.ytp-tooltip');
     let box = tooltip?.querySelector(`.${PREFIX}-previews`);
     const key = near.slice(0, MAX_PREVIEWS).map((m) => m.key).join('|');
+    tooltip?.classList.toggle(`${PREFIX}-has-preview`, near.length > 0);
     if (!near.length || !tooltip) {
       box?.remove();
       shownKey = '';

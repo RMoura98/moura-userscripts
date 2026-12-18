@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-18
+// @version      2026-12-18.1
 // @description  Marks the timestamps people mention in a video's comments on the progress bar, with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -24,13 +24,18 @@
   const HOVER_RADIUS_PX = 4; // how close the mouse must be to a marker to show its comment
   const MAX_PREVIEWS = 3; // comments shown at once when markers overlap
   const OVERLAP_PX = 2; // ticks closer than this look like one
+  const PAGE_DELAY_MS = [600, 1200]; // random pause between comment pages, to go easy on YouTube
+  const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // reuse a video's results for 6 hours
+  const CACHE_MAX_VIDEOS = 50;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const pageDelay = () => sleep(PAGE_DELAY_MS[0] + Math.random() * (PAGE_DELAY_MS[1] - PAGE_DELAY_MS[0]));
 
   // ---------------------------------------------------------------------------
   // Settings (Tampermonkey menu)
   // ---------------------------------------------------------------------------
 
   const settings = {
-    get maxPages() { return GM_getValue('maxPages', 20); },
+    get maxPages() { return GM_getValue('maxPages', 10); },
     set maxPages(v) { GM_setValue('maxPages', v); },
     get includeNewest() { return GM_getValue('includeNewest', true); },
     set includeNewest(v) { GM_setValue('includeNewest', v); },
@@ -41,11 +46,12 @@
   GM_registerMenuCommand(`Comment pages to scan per sort (now ${settings.maxPages})`, () => {
     const answer = prompt('How many pages of comments to read per sort order? Each page is about 20 comments.', settings.maxPages);
     const n = parseInt(answer, 10);
-    if (n > 0) { settings.maxPages = n; reload(); }
+    if (n > 0) { settings.maxPages = n; refresh(); }
   });
   GM_registerMenuCommand(`Also scan newest comments: ${settings.includeNewest ? 'on' : 'off'}`, () => {
-    settings.includeNewest = !settings.includeNewest; reload();
+    settings.includeNewest = !settings.includeNewest; refresh();
   });
+  GM_registerMenuCommand('Refresh this video\'s comment timestamps', () => refresh());
   GM_registerMenuCommand(`Skip chapter-list comments: ${settings.skipChapterLists ? 'on' : 'off'}`, () => {
     settings.skipChapterLists = !settings.skipChapterLists; reload();
   });
@@ -128,18 +134,21 @@
     return { comments, next };
   }
 
-  // Reads up to maxPages pages from one sort order, calling onPage as each arrives.
+  // Reads up to maxPages pages from one sort order, one at a time with a pause in between.
+  // complete is true when it reached the last page, i.e. it saw every comment.
   async function readPages(token, maxPages, isStale, onPage) {
     let first = null;
     for (let page = 0; token && page < maxPages; page++) {
+      if (page > 0) await pageDelay();
+      if (isStale()) return { first, complete: false, stale: true };
       const response = await innertubeNext({ continuation: token });
-      if (isStale()) return first;
+      if (isStale()) return { first, complete: false, stale: true };
       if (page === 0) first = response;
       const { comments, next } = parseComments(response);
       onPage(comments);
       token = next !== token ? next : null;
     }
-    return first;
+    return { first, complete: !token, stale: false };
   }
 
   // ---------------------------------------------------------------------------
@@ -182,6 +191,37 @@
       commentId: comment.id,
       key: `${comment.id}@${s.time}`,
     }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cache: only comments that contain a timestamp, per video, for CACHE_TTL_MS
+  // ---------------------------------------------------------------------------
+
+  function readCache() {
+    const cache = GM_getValue('cache', {});
+    const now = Date.now();
+    for (const [id, entry] of Object.entries(cache)) {
+      if (now - entry.t > CACHE_TTL_MS) delete cache[id];
+    }
+    return cache;
+  }
+
+  function cachedComments(videoId) {
+    return readCache()[videoId]?.comments || null;
+  }
+
+  function saveCache(videoId, comments) {
+    const cache = readCache();
+    cache[videoId] = { t: Date.now(), comments };
+    const ids = Object.keys(cache).sort((a, b) => cache[b].t - cache[a].t);
+    for (const id of ids.slice(CACHE_MAX_VIDEOS)) delete cache[id];
+    GM_setValue('cache', cache);
+  }
+
+  function dropCache(videoId) {
+    const cache = readCache();
+    delete cache[videoId];
+    GM_setValue('cache', cache);
   }
 
   // ---------------------------------------------------------------------------
@@ -237,7 +277,7 @@
     return player.getDuration?.() || getVideo()?.duration || 0;
   }
 
-  let state = { videoId: null, markers: [], keys: new Set(), loading: 0 };
+  let state = { videoId: null, markers: [], keys: new Set(), withTimestamps: new Map() };
 
   function render() {
     const container = document.querySelector('#movie_player .ytp-chapters-container') ||
@@ -266,6 +306,7 @@
   function addComments(comments) {
     let added = false;
     for (const c of comments) {
+      if (findTimestamps(c.text).length && !state.withTimestamps.has(c.id)) state.withTimestamps.set(c.id, c);
       for (const m of toMarkers(c)) {
         if (state.keys.has(m.key)) continue;
         state.keys.add(m.key);
@@ -357,19 +398,47 @@
   // Loading per video
   // ---------------------------------------------------------------------------
 
+  // Resolves once the tab is visible, so videos opened in background tabs wait until you look.
+  function whenVisible() {
+    if (!document.hidden) return Promise.resolve();
+    return new Promise((resolve) => {
+      const onChange = () => {
+        if (document.hidden) return;
+        document.removeEventListener('visibilitychange', onChange);
+        resolve();
+      };
+      document.addEventListener('visibilitychange', onChange);
+    });
+  }
+
   async function load(videoId) {
-    state = { videoId, markers: [], keys: new Set(), loading: 0 };
+    state = { videoId, markers: [], keys: new Set(), withTimestamps: new Map() };
     render();
     if (!videoId) return;
     const isStale = () => state.videoId !== videoId;
+
+    const cached = cachedComments(videoId);
+    if (cached) {
+      addComments(cached);
+      return;
+    }
+
+    await whenVisible();
+    if (isStale()) return;
     try {
       const token = firstCommentsToken(await innertubeNext({ videoId }));
       if (!token || isStale()) return;
-      const first = await readPages(token, settings.maxPages, isStale, addComments);
-      if (settings.includeNewest && !isStale()) {
-        const newest = newestToken(first);
-        if (newest) await readPages(newest, settings.maxPages, isStale, addComments);
+      const top = await readPages(token, settings.maxPages, isStale, addComments);
+      if (top.stale) return;
+      // If Top reached the end, every comment has been read; Newest would only repeat them.
+      if (settings.includeNewest && !top.complete) {
+        const newest = newestToken(top.first);
+        if (newest) {
+          await pageDelay();
+          if ((await readPages(newest, settings.maxPages, isStale, addComments)).stale) return;
+        }
       }
+      saveCache(videoId, [...state.withTimestamps.values()]);
     } catch (e) {
       console.warn('[comment-timestamps]', e);
     }
@@ -377,6 +446,13 @@
 
   function reload() {
     load(getVideoId());
+  }
+
+  // Forget the cached result for this video and read its comments again.
+  function refresh() {
+    const id = getVideoId();
+    if (id) dropCache(id);
+    reload();
   }
 
   function onNavigate() {

@@ -214,11 +214,12 @@ Adds a clock button next to **Save** under YouTube videos, styled like YouTube's
 Puts a small white marker on the progress bar for every timestamp people mention in the comments (like `1:53:35 this part`). Hover a marker to see the comment above the thumbnail preview; click it to jump to that exact second.
 
 - Reads the comments on its own as soon as a video opens, so there's no need to scroll down to the comments or reload, and it follows you from video to video.
-- Scans both **Top** and **Newest** comments, so timestamps late in long videos and streams aren't missed.
+- Scans **Top** comments, then **Newest** too when Top didn't already cover every comment, so timestamps late in long videos and streams aren't missed.
+- Goes easy on YouTube: pages are read one at a time with a short random pause, videos opened in background tabs wait until you look at them, and results are cached for 6 hours so revisiting a video sends no requests.
 - On comments with many timestamps, the hover card shows only the line with that timestamp. Ticks that land on the same spot show their comments stacked.
 - Replaces the [YouTube Timestamps](https://github.com/ris58h/youtube-timestamps) extension; turn that off so you don't get two sets of markers.
 
-Settings in the Tampermonkey menu: how many pages of comments to read per sort (about 20 comments a page, 20 pages by default), whether to also scan Newest, and whether to skip chapter-list comments.
+Settings in the Tampermonkey menu: how many pages of comments to read per sort (about 20 comments a page, 10 pages by default), whether to also scan Newest, whether to skip chapter-list comments, and **Refresh this video's comment timestamps** to ignore the cache.
 
 [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js)
 

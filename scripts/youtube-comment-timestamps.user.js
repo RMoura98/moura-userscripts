@@ -189,8 +189,10 @@
   // ---------------------------------------------------------------------------
 
   GM_addStyle(`
+    /* Also carries YouTube's ytp-progress-list class, so it grows and shrinks exactly like the red bar. */
     .${PREFIX}-bar {
-      position: absolute; inset: 0; pointer-events: none; z-index: 35;
+      position: absolute !important; inset: 0; background: transparent !important;
+      pointer-events: none; z-index: 35;
     }
     .${PREFIX}-stamp {
       position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px;
@@ -238,7 +240,7 @@
   let state = { videoId: null, markers: [], keys: new Set(), loading: 0 };
 
   function render() {
-    const container = document.querySelector('#movie_player .ytp-timed-markers-container') ||
+    const container = document.querySelector('#movie_player .ytp-chapters-container') ||
       document.querySelector('#movie_player .ytp-progress-bar');
     if (!container) return;
     let bar = container.querySelector(`.${PREFIX}-bar`);
@@ -247,7 +249,10 @@
       bar?.remove();
       return;
     }
-    if (!bar) bar = container.appendChild(el('div', 'bar'));
+    if (!bar) {
+      bar = container.appendChild(el('div', 'bar'));
+      bar.classList.add('ytp-progress-list');
+    }
     const frag = document.createDocumentFragment();
     for (const m of state.markers) {
       if (m.time > duration) continue;

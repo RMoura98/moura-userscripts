@@ -1,0 +1,40 @@
+# Keeps greasyfork/<slug>.md in step with the README, so the Greasy Fork listing pages
+# (which sync their description from those files) update whenever the README does.
+name: Greasy Fork descriptions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - README.md
+      - previews/**
+      - tools/build_greasyfork_docs.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: greasyfork-docs
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build descriptions from the README
+        run: python3 tools/build_greasyfork_docs.py
+
+      - name: Commit changes
+        run: |
+          if [ -z "$(git status --porcelain greasyfork)" ]; then
+            echo "Descriptions already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add greasyfork
+          git commit -m "Update Greasy Fork descriptions from README"
+          git push

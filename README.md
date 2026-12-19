@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Fill screen button (and Z key) that zooms the video to fill the player, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to notifications and to hover previews in feeds | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) | 2026-12-19 |
@@ -290,3 +291,18 @@ Adds a **Fill screen** button to the YouTube player, next to the theater-mode bu
 | Before | After |
 |--------|-------|
 | ![Before](previews/youtube-fit-to-screen-before.png) | ![After](previews/youtube-fit-to-screen-after.png) |
+
+## YouTube Hover Stills
+
+Stops YouTube from playing videos when you hover their thumbnails, and shows still frames from across the video instead, like YouTube used to: hover a thumbnail and it steps through three stills from early, middle and late in the video, with a small bar showing which one you're on.
+
+- No video plays (or downloads) on hover; YouTube's hover player is hidden and paused.
+- Uses YouTube's own stills: 720p where the video has them, otherwise the smaller ones every video has.
+- Works on Home, Subscriptions, search, channel pages and the suggestions next to a video. Shorts are left alone.
+- If you also use YouTube Notification Queue, its hover-preview button won't show (there's no hover player any more); the notifications button still works.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/youtube-hover-stills-before.png) | ![After](previews/youtube-hover-stills-after.png) |

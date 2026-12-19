@@ -216,15 +216,22 @@ Puts a small white marker on the progress bar for every timestamp people mention
 - Reads the comments on its own as soon as a video opens, so there's no need to scroll down to the comments or reload, and it follows you from video to video.
 - Scans **Top** comments, then **Newest** too when Top didn't already cover every comment, so timestamps late in long videos and streams aren't missed.
 - Goes easy on YouTube: pages are read one at a time with a short random pause, videos opened in background tabs wait until you look at them, and results are cached for 6 hours so revisiting a video sends no requests.
-- On comments with many timestamps, the hover card shows only the line with that timestamp. Ticks that land on the same spot show their comments stacked.
+- Busier moments stand out: a tick rises taller and brighter the more comments (and likes) point at that moment, like YouTube's "Most replayed" graph.
+- Hover cards show each comment's like count, most-liked first. On comments with many timestamps, the card shows only the line with that timestamp; ticks that land on the same spot show their comments stacked.
 - Replaces the [YouTube Timestamps](https://github.com/ris58h/youtube-timestamps) extension; turn that off so you don't get two sets of markers.
 
-Two extras while the video plays, both off by default and switched on from the Tampermonkey menu:
+Two extras while the video plays, both off by default:
 
-- **Peek markers in full screen while playing** — in full screen, with the controls hidden, the white tick peeks up from the bottom edge for a moment as the video passes a comment's timestamp.
-- **Pop up comments as the video plays** — when the video reaches a comment's timestamp, the comment (with the timestamp taken out) pops up over the video for a few seconds. Off by default; each click on the menu entry moves it to the next spot: top left, top, top right, right, bottom right, bottom, bottom left, left, then back to off. Bottom positions sit above the player controls while they're showing.
+- **Pop-ups while playing** — when the video reaches a comment's timestamp, the comment (with the timestamp taken out) pops up over the video for a few seconds, in the corner or edge you pick: top left, top, top right, right, bottom right, bottom, bottom left or left. Comments reaching the same moment share one card (the most-liked one, plus "+N more"), and **Pop-up minimum likes** keeps only well-liked comments (any, 10+, 100+, 1,000+ or 10,000+).
+- **Peek ticks in full screen** — in full screen, with the controls hidden, the white tick peeks up from the bottom edge for a moment as the video passes a comment's timestamp.
 
-Settings in the Tampermonkey menu: how many pages of comments to read per sort (about 20 comments a page, 10 pages by default), whether to also scan Newest, whether to skip chapter-list comments, the two extras above, and **Refresh this video's comment timestamps** to ignore the cache.
+### Settings
+
+Open the player's gear menu and pick **Comment timestamps** (it also shows how many comments with timestamps it found). Besides the two extras above: how many pages of comments to read per sort (about 20 comments a page, 10 by default), whether to also scan Newest, whether to skip chapter-list comments, and **Rescan this video** to ignore the cache. The same settings are in the Tampermonkey menu too.
+
+| Gear menu | Comment timestamps settings |
+|-----------|-----------------------------|
+| ![Gear menu](previews/youtube-comment-timestamps-gear-menu.png) | ![Settings](previews/youtube-comment-timestamps-settings.png) |
 
 [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js)
 

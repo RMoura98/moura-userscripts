@@ -20,32 +20,38 @@
   'use strict';
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  // Prefix for this script's CSS classes ("Moura comment timestamps"), so they never clash with YouTube's.
   const PREFIX = 'moura-cts';
   const HOVER_RADIUS_PX = 4; // how close the mouse must be to a marker to show its comment
   const MAX_PREVIEWS = 3; // comments shown at once when markers overlap
   const OVERLAP_PX = 2; // ticks closer than this look like one
+  const TALL_TICK_PX = 6; // how far the busiest moment's tick rises above the bar
   const PAGE_DELAY_MS = [600, 1200]; // random pause between comment pages, to go easy on YouTube
+  const CACHE_KEY = 'cache2'; // 'cache' held comments without like counts
   const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // reuse a video's results for 6 hours
   const CACHE_MAX_VIDEOS = 50;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const pageDelay = () => sleep(PAGE_DELAY_MS[0] + Math.random() * (PAGE_DELAY_MS[1] - PAGE_DELAY_MS[0]));
 
   // ---------------------------------------------------------------------------
-  // Settings (Tampermonkey menu)
+  // Settings (stored with GM_setValue; changed from the player's gear menu or the Tampermonkey menu)
   // ---------------------------------------------------------------------------
 
   const POPUP_POSITIONS = [
-    { id: 'top-left', label: 'top left' },
-    { id: 'top', label: 'top' },
-    { id: 'top-right', label: 'top right' },
-    { id: 'right', label: 'right' },
-    { id: 'bottom-right', label: 'bottom right' },
-    { id: 'bottom', label: 'bottom' },
-    { id: 'bottom-left', label: 'bottom left' },
-    { id: 'left', label: 'left' },
+    { id: 'top-left', label: 'Top left' },
+    { id: 'top', label: 'Top' },
+    { id: 'top-right', label: 'Top right' },
+    { id: 'right', label: 'Right' },
+    { id: 'bottom-right', label: 'Bottom right' },
+    { id: 'bottom', label: 'Bottom' },
+    { id: 'bottom-left', label: 'Bottom left' },
+    { id: 'left', label: 'Left' },
   ];
-  const POPUP_CHOICES = ['off', ...POPUP_POSITIONS.map((p) => p.id)];
-  const popupLabel = (id) => POPUP_POSITIONS.find((p) => p.id === id)?.label || 'off';
+  const POPUP_CHOICES = [{ id: 'off', label: 'Off' }, ...POPUP_POSITIONS];
+  const popupLabel = (id) => POPUP_CHOICES.find((p) => p.id === id)?.label || 'Off';
+  const MIN_LIKES_CHOICES = [0, 10, 100, 1000, 10000];
+  const minLikesLabel = (n) => (n ? `${n.toLocaleString('en-US')}+` : 'Any');
+  const PAGE_CHOICES = [3, 5, 10, 20, 50];
 
   const settings = {
     get maxPages() { return GM_getValue('maxPages', 10); },
@@ -59,38 +65,52 @@
     // 'off' or one of POPUP_POSITIONS. Older installs had an on/off toggle; "on" meant top right.
     get popupPosition() {
       const v = GM_getValue('popupPosition', null);
-      if (v === 'off' || POPUP_POSITIONS.some((p) => p.id === v)) return v;
+      if (POPUP_CHOICES.some((p) => p.id === v)) return v;
       return GM_getValue('commentPopups', false) ? 'top-right' : 'off';
     },
     set popupPosition(v) { GM_setValue('popupPosition', v); },
+    get minPopupLikes() { return GM_getValue('minPopupLikes', 0); },
+    set minPopupLikes(v) { GM_setValue('minPopupLikes', v); },
   };
 
-  // Registered with fixed ids so a toggle can relabel its own entry in place (Tampermonkey 4.18+).
-  // Toggles keep the menu open (autoClose: false), so you can see the new value and click again to cycle.
+  // Every setting change goes through here, so both menus behave the same.
+  const setters = {
+    maxPages(n) { settings.maxPages = n; refresh(); },
+    includeNewest(v) { settings.includeNewest = v; refresh(); },
+    skipChapterLists(v) { settings.skipChapterLists = v; reload(); },
+    fullscreenPeek(v) { settings.fullscreenPeek = v; },
+    popupPosition(id) {
+      settings.popupPosition = id;
+      document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
+    },
+    minPopupLikes(n) { settings.minPopupLikes = n; },
+  };
+  const next = (list, current) => list[(list.indexOf(current) + 1) % list.length];
+
+  // Backup for the gear menu. Fixed ids let an entry relabel itself in place (Tampermonkey 4.18+);
+  // autoClose: false keeps the menu open so you can see the new value and click again to cycle.
   function registerMenu() {
     const onOff = (v) => (v ? 'on' : 'off');
-    GM_registerMenuCommand(`Comment pages to scan per sort (now ${settings.maxPages})`, () => {
-      const answer = prompt('How many pages of comments to read per sort order? Each page is about 20 comments.', settings.maxPages);
-      const n = parseInt(answer, 10);
-      if (n > 0) { settings.maxPages = n; registerMenu(); refresh(); }
-    }, { id: 'maxPages' });
-    GM_registerMenuCommand(`Also scan newest comments: ${onOff(settings.includeNewest)}`, () => {
-      settings.includeNewest = !settings.includeNewest; registerMenu(); refresh();
-    }, { id: 'includeNewest', autoClose: false });
-    GM_registerMenuCommand('Refresh this video\'s comment timestamps', () => refresh(), { id: 'refresh' });
-    GM_registerMenuCommand(`Skip chapter-list comments: ${onOff(settings.skipChapterLists)}`, () => {
-      settings.skipChapterLists = !settings.skipChapterLists; registerMenu(); reload();
-    }, { id: 'skipChapterLists', autoClose: false });
+    const keepOpen = (id) => ({ id, autoClose: false });
+    GM_registerMenuCommand(`Pop up comments as the video plays: ${popupLabel(settings.popupPosition).toLowerCase()}`, () => {
+      setters.popupPosition(next(POPUP_CHOICES.map((p) => p.id), settings.popupPosition)); registerMenu();
+    }, keepOpen('commentPopups'));
+    GM_registerMenuCommand(`Pop-ups only for comments with likes: ${minLikesLabel(settings.minPopupLikes).toLowerCase()}`, () => {
+      setters.minPopupLikes(next(MIN_LIKES_CHOICES, settings.minPopupLikes)); registerMenu();
+    }, keepOpen('minPopupLikes'));
     GM_registerMenuCommand(`Peek markers in full screen while playing: ${onOff(settings.fullscreenPeek)}`, () => {
-      settings.fullscreenPeek = !settings.fullscreenPeek; registerMenu();
-    }, { id: 'fullscreenPeek', autoClose: false });
-    // Each click moves to the next position: off → top left → top → … → left → off.
-    GM_registerMenuCommand(`Pop up comments as the video plays: ${popupLabel(settings.popupPosition)}`, () => {
-      const i = POPUP_CHOICES.indexOf(settings.popupPosition);
-      settings.popupPosition = POPUP_CHOICES[(i + 1) % POPUP_CHOICES.length];
-      registerMenu();
-      document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
-    }, { id: 'commentPopups', autoClose: false });
+      setters.fullscreenPeek(!settings.fullscreenPeek); registerMenu();
+    }, keepOpen('fullscreenPeek'));
+    GM_registerMenuCommand(`Comment pages to scan per sort: ${settings.maxPages}`, () => {
+      setters.maxPages(next(PAGE_CHOICES, settings.maxPages) || PAGE_CHOICES[0]); registerMenu();
+    }, keepOpen('maxPages'));
+    GM_registerMenuCommand(`Also scan newest comments: ${onOff(settings.includeNewest)}`, () => {
+      setters.includeNewest(!settings.includeNewest); registerMenu();
+    }, keepOpen('includeNewest'));
+    GM_registerMenuCommand(`Skip chapter-list comments: ${onOff(settings.skipChapterLists)}`, () => {
+      setters.skipChapterLists(!settings.skipChapterLists); registerMenu();
+    }, keepOpen('skipChapterLists'));
+    GM_registerMenuCommand('Rescan this video\'s comments', () => refresh(), { id: 'refresh' });
   }
   registerMenu();
 
@@ -136,40 +156,59 @@
     return null;
   }
 
+  // "1.2K", "1,2 mil", "15 mil", "3.4M", "987" → number. YouTube only gives the short form.
+  function parseCount(label) {
+    const m = String(label || '').replace(/\s/g, '').match(/^([\d.,]+)(\D*)/);
+    if (!m) return 0;
+    const suffix = m[2].toLowerCase();
+    let mult = 1;
+    if (/^(k|mil|tsd|тыс)/.test(suffix)) mult = 1e3;
+    else if (/^(m|mi|mln|mio|млн)/.test(suffix)) mult = 1e6;
+    else if (/^(b|bi|mrd)/.test(suffix)) mult = 1e9;
+    const num = mult > 1 ? parseFloat(m[1].replace(',', '.')) : parseInt(m[1].replace(/[.,]/g, ''), 10);
+    return Number.isFinite(num) ? Math.round(num * mult) : 0;
+  }
+
   function parseComments(response) {
     const entities = new Map();
     for (const m of response?.frameworkUpdates?.entityBatchUpdate?.mutations || []) {
       if (m.payload?.commentEntityPayload) entities.set(m.entityKey, m.payload.commentEntityPayload);
     }
     const comments = [];
-    let next = null;
+    let nextToken = null;
     for (const item of continuationItems(response)) {
       const thread = item.commentThreadRenderer;
       if (thread?.commentViewModel) {
         const p = entities.get(thread.commentViewModel.commentViewModel?.commentKey);
         if (p) {
+          const likesLabel = p.toolbar?.likeCountNotliked || '';
           comments.push({
             id: p.properties?.commentId,
             author: p.author?.displayName || '',
             avatar: p.author?.avatarThumbnailUrl || '',
             text: p.properties?.content?.content || '',
+            likes: parseCount(likesLabel),
+            likesLabel: likesLabel.trim(),
           });
         }
       } else if (thread?.comment?.commentRenderer) {
         // Older response shape.
         const cr = thread.comment.commentRenderer;
+        const likesLabel = cr.voteCount?.simpleText || '';
         comments.push({
           id: cr.commentId,
           author: cr.authorText?.simpleText || '',
           avatar: cr.authorThumbnail?.thumbnails?.[0]?.url || '',
           text: (cr.contentText?.runs || []).map((r) => r.text).join(''),
+          likes: parseCount(likesLabel),
+          likesLabel: likesLabel.trim(),
         });
       } else if (item.continuationItemRenderer) {
-        next = item.continuationItemRenderer.continuationEndpoint?.continuationCommand?.token ||
+        nextToken = item.continuationItemRenderer.continuationEndpoint?.continuationCommand?.token ||
           item.continuationItemRenderer.button?.buttonRenderer?.command?.continuationCommand?.token || null;
       }
     }
-    return { comments, next };
+    return { comments, next: nextToken };
   }
 
   // Reads up to maxPages pages from one sort order, one at a time with a pause in between.
@@ -182,9 +221,9 @@
       const response = await innertubeNext({ continuation: token });
       if (isStale()) return { first, complete: false, stale: true };
       if (page === 0) first = response;
-      const { comments, next } = parseComments(response);
+      const { comments, next: nextToken } = parseComments(response);
       onPage(comments);
-      token = next !== token ? next : null;
+      token = nextToken !== token ? nextToken : null;
     }
     return { first, complete: !token, stale: false };
   }
@@ -226,17 +265,23 @@
       author: comment.author,
       avatar: comment.avatar,
       text: multi ? lineAround(comment.text, s.index) : comment.text,
+      likes: comment.likes || 0,
+      likesLabel: comment.likesLabel || '',
       commentId: comment.id,
       key: `${comment.id}@${s.time}`,
     }));
   }
 
+  const byLikes = (a, b) => (b.likes || 0) - (a.likes || 0);
+
   // ---------------------------------------------------------------------------
   // Cache: only comments that contain a timestamp, per video, for CACHE_TTL_MS
   // ---------------------------------------------------------------------------
 
+  if (GM_getValue('cache', null)) GM_setValue('cache', {}); // free the old cache's space
+
   function readCache() {
-    const cache = GM_getValue('cache', {});
+    const cache = GM_getValue(CACHE_KEY, {});
     const now = Date.now();
     for (const [id, entry] of Object.entries(cache)) {
       if (now - entry.t > CACHE_TTL_MS) delete cache[id];
@@ -253,13 +298,13 @@
     cache[videoId] = { t: Date.now(), comments };
     const ids = Object.keys(cache).sort((a, b) => cache[b].t - cache[a].t);
     for (const id of ids.slice(CACHE_MAX_VIDEOS)) delete cache[id];
-    GM_setValue('cache', cache);
+    GM_setValue(CACHE_KEY, cache);
   }
 
   function dropCache(videoId) {
     const cache = readCache();
     delete cache[videoId];
-    GM_setValue('cache', cache);
+    GM_setValue(CACHE_KEY, cache);
   }
 
   // ---------------------------------------------------------------------------
@@ -270,11 +315,13 @@
     /* Also carries YouTube's ytp-progress-list class, so it grows and shrinks exactly like the red bar. */
     .${PREFIX}-bar {
       position: absolute !important; inset: 0; background: transparent !important;
-      pointer-events: none; z-index: 35;
+      pointer-events: none; z-index: 35; overflow: visible !important;
     }
+    /* --heat runs from 0 (a lone comment) to 1 (the most talked-about moment): busier moments rise higher and brighter. */
     .${PREFIX}-stamp {
-      position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px;
-      background: rgba(255, 255, 255, 0.9); border-radius: 1px;
+      position: absolute; bottom: 0; height: calc(100% + var(--heat, 0) * ${TALL_TICK_PX}px);
+      width: 3px; margin-left: -1.5px; border-radius: 1px;
+      background: rgba(255, 255, 255, calc(0.6 + var(--heat, 0) * 0.4));
     }
     /* Sits right on top of the thumbnail, same width, in place of YouTube's "Pull up" hint. */
     .${PREFIX}-previews {
@@ -289,6 +336,9 @@
     }
     .${PREFIX}-author { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: #aaa; }
     .${PREFIX}-author img { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+    .${PREFIX}-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .${PREFIX}-likes { margin-left: auto; display: flex; align-items: center; gap: 3px; flex: none; font-weight: 400; }
+    .${PREFIX}-likes svg { width: 14px; height: 14px; fill: currentColor; }
     .${PREFIX}-text {
       margin-top: 4px; font-size: 13px; line-height: 18px; font-weight: 400;
       display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
@@ -351,19 +401,39 @@
     .${PREFIX}-popup.${PREFIX}-out { opacity: 0; transform: translate(var(--${PREFIX}-dx), var(--${PREFIX}-dy)); }
     .${PREFIX}-popup .${PREFIX}-author { color: rgba(255, 255, 255, 0.75); }
     .${PREFIX}-popup .${PREFIX}-text { -webkit-line-clamp: 3; font-size: 14px; line-height: 20px; }
+    .${PREFIX}-popup .${PREFIX}-more { margin-top: 6px; text-align: left; color: rgba(255, 255, 255, 0.7); }
     .ytp-fullscreen .${PREFIX}-popup .${PREFIX}-text { font-size: 16px; line-height: 22px; }
     @keyframes ${PREFIX}-in {
       from { opacity: 0; transform: translate(var(--${PREFIX}-dx), var(--${PREFIX}-dy)); }
       to { opacity: 1; transform: none; }
     }
+
+    /* Our sub-panels in the player's gear menu: YouTube's own ytp-panel markup, plus a scroll cap. */
+    .${PREFIX}-panel .ytp-panel-menu { overflow-y: auto; }
+    .${PREFIX}-panel .ytp-menuitem[aria-haspopup="true"] .ytp-menuitem-content { white-space: nowrap; }
   `);
 
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
-    if (cls) n.className = `${PREFIX}-${cls}`;
+    if (cls) n.className = cls.split(' ').map((c) => (c.startsWith('ytp-') ? c : `${PREFIX}-${c}`)).join(' ');
     if (text != null) n.textContent = text;
     return n;
   };
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgIcon(d, size = 24) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', size);
+    svg.setAttribute('height', size);
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'white');
+    svg.appendChild(path);
+    return svg;
+  }
+  const THUMB_UP = 'M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM1 21h4V9H1v12z';
+  const COMMENT_CLOCK = 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM12.5 6H11v5l4.25 2.52.75-1.23-3.5-2.08V6z';
 
   const getPlayer = () => document.getElementById('movie_player');
   const getVideo = () => getPlayer()?.querySelector('video');
@@ -375,7 +445,29 @@
     return player.getDuration?.() || getVideo()?.duration || 0;
   }
 
-  let state = { videoId: null, markers: [], keys: new Set(), withTimestamps: new Map() };
+  let state = { videoId: null, markers: [], keys: new Set(), withTimestamps: new Map(), loading: false };
+
+  // How much each moment is talked about: the comments within a short window around it,
+  // each counting a bit more when it has lots of likes. Scaled to 0..1 across the video.
+  function heatLevels(markers, duration) {
+    const span = Math.max(3, duration * 0.005);
+    const weight = (m) => 1 + Math.log10(1 + (m.likes || 0));
+    const sorted = [...markers].sort((a, b) => a.time - b.time);
+    const heat = new Map();
+    let lo = 0;
+    let hi = 0;
+    let sum = 0;
+    for (const m of sorted) {
+      while (hi < sorted.length && sorted[hi].time <= m.time + span) sum += weight(sorted[hi++]);
+      while (sorted[lo].time < m.time - span) sum -= weight(sorted[lo++]);
+      heat.set(m, sum);
+    }
+    const values = [...heat.values()];
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    for (const [m, h] of heat) heat.set(m, max > min ? (h - min) / (max - min) : 0);
+    return heat;
+  }
 
   function render() {
     const container = document.querySelector('#movie_player .ytp-chapters-container') ||
@@ -391,11 +483,15 @@
       bar = container.appendChild(el('div', 'bar'));
       bar.classList.add('ytp-progress-list');
     }
+    const markers = state.markers.filter((m) => m.time <= duration);
+    const heat = heatLevels(markers, duration);
+    // Hottest last, so it's drawn on top of quieter ticks at the same spot.
+    markers.sort((a, b) => heat.get(a) - heat.get(b));
     const frag = document.createDocumentFragment();
-    for (const m of state.markers) {
-      if (m.time > duration) continue;
+    for (const m of markers) {
       const s = el('div', 'stamp');
       s.style.left = `${(m.time / duration) * 100}%`;
+      s.style.setProperty('--heat', heat.get(m).toFixed(2));
       frag.appendChild(s);
     }
     bar.replaceChildren(frag);
@@ -412,7 +508,10 @@
         added = true;
       }
     }
-    if (added) render();
+    if (added) {
+      render();
+      updateGearItem();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -431,11 +530,13 @@
       .sort((a, b) => Math.abs(a.pos - x) - Math.abs(b.pos - x));
     if (!near.length) return [];
     // Only the closest tick, plus any drawn on top of it; separate ticks get their own card.
+    // Most-liked first, so the best comment is the one you see.
     const closest = near[0].pos;
     return near
       .filter(({ pos }) => Math.abs(pos - closest) < OVERLAP_PX)
       .map(({ m }) => m)
-      .filter((m, i, all) => all.findIndex((o) => o.commentId === m.commentId) === i);
+      .filter((m, i, all) => all.findIndex((o) => o.commentId === m.commentId) === i)
+      .sort(byLikes);
   }
 
   function previewNode(m) {
@@ -447,7 +548,12 @@
       img.referrerPolicy = 'no-referrer';
       author.appendChild(img);
     }
-    author.appendChild(el('span', null, m.author));
+    author.appendChild(el('span', 'name', m.author));
+    if (m.likes) {
+      const likes = el('span', 'likes');
+      likes.append(svgIcon(THUMB_UP, 14), m.likesLabel || String(m.likes));
+      author.appendChild(likes);
+    }
     const text = el('div', 'text');
     const i = m.label ? m.text.indexOf(m.label) : -1;
     if (i >= 0) {
@@ -521,22 +627,27 @@
     player.appendChild(tick);
   }
 
+  // Comments reaching the same moment share one card: the most-liked one, plus "+N more".
   function popup(player, markers) {
+    const shown = markers
+      .map((m) => ({ ...m, text: withoutTimestamps(m.text), label: '' }))
+      .filter((m) => m.text)
+      .sort(byLikes);
+    if (!shown.length) return;
     let box = player.querySelector(`.${PREFIX}-popups`);
     if (!box) box = player.appendChild(el('div', 'popups'));
     box.className = `${PREFIX}-popups ${PREFIX}-pos-${settings.popupPosition}`;
-    for (const m of markers) {
-      const text = withoutTimestamps(m.text);
-      if (!text) continue;
-      const card = previewNode({ ...m, text, label: '' });
-      card.className = `${PREFIX}-popup`;
-      box.appendChild(card);
-      const ms = Math.min(10000, 4000 + text.length * 45);
-      setTimeout(() => {
-        card.classList.add(`${PREFIX}-out`);
-        setTimeout(() => card.remove(), 300);
-      }, ms);
+    const card = previewNode(shown[0]);
+    card.className = `${PREFIX}-popup`;
+    if (shown.length > 1) {
+      card.appendChild(el('div', 'more', `+${shown.length - 1} more comment${shown.length > 2 ? 's' : ''} at this moment`));
     }
+    box.appendChild(card);
+    const ms = Math.min(10000, 4000 + shown[0].text.length * 45);
+    setTimeout(() => {
+      card.classList.add(`${PREFIX}-out`);
+      setTimeout(() => card.remove(), 300);
+    }, ms);
     while (box.children.length > MAX_POPUPS) box.firstElementChild.remove();
   }
 
@@ -559,12 +670,222 @@
       for (const time of new Set(passed.map((m) => m.time))) peek(player, time, duration);
     }
     if (popups) {
-      popup(player, passed.filter((m, i, all) => all.findIndex((o) => o.commentId === m.commentId) === i));
+      const minLikes = settings.minPopupLikes;
+      const liked = passed
+        .filter((m) => (m.likes || 0) >= minLikes)
+        .filter((m, i, all) => all.findIndex((o) => o.commentId === m.commentId) === i);
+      if (liked.length) popup(player, liked);
     }
   }
 
   document.addEventListener('timeupdate', onTimeUpdate, true);
   document.addEventListener('seeking', () => { lastTime = null; }, true);
+
+  // ---------------------------------------------------------------------------
+  // Settings in the player's gear menu, built from YouTube's own menu markup
+  // ---------------------------------------------------------------------------
+
+  const gear = { stack: [], mainPanel: null, mainSize: null };
+
+  function gearMenu() {
+    return getPlayer()?.querySelector('.ytp-settings-menu') || null;
+  }
+
+  function gearItemValue() {
+    if (state.loading && !state.markers.length) return 'Loading…';
+    const n = new Set(state.markers.map((m) => m.commentId)).size;
+    return n ? `${n} found` : 'None';
+  }
+
+  function updateGearItem() {
+    const content = gearMenu()?.querySelector(`.${PREFIX}-menuitem .ytp-menuitem-content`);
+    if (content) content.textContent = gearItemValue();
+  }
+
+  function menuItem({ label, icon, role = 'menuitem', checked, value, submenu, onClick }) {
+    const item = el('div', 'ytp-menuitem');
+    item.setAttribute('role', role);
+    item.tabIndex = 0;
+    if (checked != null) item.setAttribute('aria-checked', String(checked));
+    if (submenu) item.setAttribute('aria-haspopup', 'true');
+    if (icon !== undefined) {
+      const iconBox = el('div', 'ytp-menuitem-icon');
+      if (icon) iconBox.appendChild(svgIcon(icon));
+      item.appendChild(iconBox);
+    }
+    item.appendChild(el('div', 'ytp-menuitem-label', label));
+    if (role === 'menuitemcheckbox') {
+      const content = el('div', 'ytp-menuitem-content');
+      content.appendChild(el('div', 'ytp-menuitem-toggle-checkbox'));
+      item.appendChild(content);
+    } else if (value != null) {
+      item.appendChild(el('div', 'ytp-menuitem-content', value));
+    }
+    const activate = (event) => {
+      event.stopPropagation();
+      event.preventDefault();
+      onClick(item);
+    };
+    item.addEventListener('click', activate);
+    item.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') activate(event);
+    });
+    return item;
+  }
+
+  // The root panel and its sub-panels. Each is rebuilt when shown, so values are always current.
+  function rootPanel() {
+    const toggle = (label, key) => ({
+      label, role: 'menuitemcheckbox', checked: settings[key],
+      onClick: (item) => {
+        setters[key](!settings[key]);
+        item.setAttribute('aria-checked', String(settings[key]));
+      },
+    });
+    const choice = (label, key, choices, labelOf) => ({
+      label, submenu: true, value: labelOf(settings[key]),
+      onClick: () => pushPanel(() => ({
+        title: label,
+        items: choices.map((c) => ({
+          label: labelOf(c), role: 'menuitemradio', checked: c === settings[key],
+          onClick: () => { setters[key](c); popPanel(); },
+        })),
+      })),
+    });
+    const pages = PAGE_CHOICES.includes(settings.maxPages)
+      ? PAGE_CHOICES : [...PAGE_CHOICES, settings.maxPages].sort((a, b) => a - b);
+    return {
+      title: 'Comment timestamps',
+      items: [
+        choice('Pop-ups while playing', 'popupPosition', POPUP_CHOICES.map((p) => p.id), popupLabel),
+        choice('Pop-up minimum likes', 'minPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
+        toggle('Peek ticks in full screen', 'fullscreenPeek'),
+        choice('Comment pages per sort', 'maxPages', pages, (n) => `${n} (~${n * 20} comments)`),
+        toggle('Also scan newest comments', 'includeNewest'),
+        toggle('Skip chapter lists', 'skipChapterLists'),
+        {
+          label: 'Rescan this video', value: '',
+          onClick: () => { refresh(); closeGear(); },
+        },
+      ],
+    };
+  }
+
+  function buildPanel({ title, items }) {
+    const panel = el('div', 'ytp-panel panel');
+    const header = el('div', 'ytp-panel-header');
+    const backBox = el('div', 'ytp-panel-back-button-container');
+    const back = el('button', 'ytp-button ytp-panel-back-button');
+    back.setAttribute('aria-label', 'Back to previous menu');
+    back.addEventListener('click', (event) => { event.stopPropagation(); popPanel(); });
+    backBox.appendChild(back);
+    const heading = el('span', 'ytp-panel-title', title);
+    heading.setAttribute('role', 'heading');
+    header.append(backBox, heading);
+    const list = el('div', 'ytp-panel-menu');
+    list.setAttribute('role', 'menu');
+    list.append(...items.map(menuItem));
+    panel.append(header, list);
+    return panel;
+  }
+
+  // Shows a panel in place of the current one and sizes the menu to fit it, like YouTube's own sub-menus.
+  function showPanel(panel) {
+    const menu = gearMenu();
+    const content = menu?.querySelector('.ytp-popup-content');
+    if (!content) return;
+    content.querySelectorAll(`.${PREFIX}-panel`).forEach((p) => p.remove());
+    if (gear.mainPanel) gear.mainPanel.style.display = 'none';
+    content.appendChild(panel);
+    const player = getPlayer();
+    const maxHeight = Math.max(160, (player?.clientHeight || 400) - 90);
+    const width = Math.max(gear.mainSize?.width || 250, panel.scrollWidth);
+    const height = Math.min(panel.scrollHeight, maxHeight);
+    const list = panel.querySelector('.ytp-panel-menu');
+    list.style.height = `${height - panel.querySelector('.ytp-panel-header').offsetHeight}px`;
+    for (const n of [menu, panel]) {
+      n.style.width = `${width}px`;
+      n.style.height = `${height}px`;
+    }
+    (list.querySelector('[aria-checked="true"]') || list.firstElementChild)?.focus({ preventScroll: true });
+  }
+
+  function pushPanel(build) {
+    gear.stack.push(build);
+    showPanel(buildPanel(build()));
+  }
+
+  function popPanel() {
+    gear.stack.pop();
+    const build = gear.stack[gear.stack.length - 1];
+    if (build) showPanel(buildPanel(build()));
+    else restoreMainPanel();
+  }
+
+  function restoreMainPanel() {
+    const menu = gearMenu();
+    menu?.querySelectorAll(`.${PREFIX}-panel`).forEach((p) => p.remove());
+    gear.stack = [];
+    if (gear.mainPanel) {
+      gear.mainPanel.style.display = '';
+      if (gear.mainSize && menu) {
+        menu.style.width = `${gear.mainSize.width}px`;
+        menu.style.height = `${gear.mainSize.height}px`;
+      }
+    }
+    updateGearItem();
+  }
+
+  function closeGear() {
+    getPlayer()?.querySelector('.ytp-settings-button')?.click();
+  }
+
+  // Adds our entry to the main gear panel (above Quality) and grows the menu to fit it.
+  function ensureGearItem() {
+    const menu = gearMenu();
+    if (!menu || menu.style.display === 'none' || gear.stack.length) return;
+    const panels = [...menu.querySelectorAll('.ytp-popup-content > .ytp-panel')];
+    // Only the main panel has no header; inside a YouTube sub-menu there's nothing to do.
+    const main = panels.find((p) => !p.classList.contains(`${PREFIX}-panel`) && !p.querySelector('.ytp-panel-header'));
+    const list = main?.querySelector('.ytp-panel-menu');
+    if (!list) return;
+    gear.mainPanel = main;
+    if (!list.querySelector(`.${PREFIX}-menuitem`)) {
+      const item = menuItem({
+        label: 'Comment timestamps', icon: COMMENT_CLOCK, submenu: true, value: gearItemValue(),
+        onClick: () => pushPanel(rootPanel),
+      });
+      item.classList.add(`${PREFIX}-menuitem`);
+      const quality = [...list.children].pop();
+      list.insertBefore(item, quality);
+    }
+    updateGearItem();
+    // YouTube sized the menu before our entry was there.
+    const player = getPlayer();
+    const maxHeight = Math.max(160, (player?.clientHeight || 400) - 90);
+    const height = Math.min(list.scrollHeight, maxHeight);
+    if (Math.abs(parseFloat(list.style.height) - height) > 1) {
+      for (const n of [list, main, menu]) n.style.height = `${height}px`;
+    }
+    gear.mainSize = { width: menu.offsetWidth, height: menu.offsetHeight };
+  }
+
+  // Watch the gear menu open and close (YouTube toggles display on it, and swaps its panels).
+  let gearObserver = null;
+  function watchGear() {
+    const menu = gearMenu();
+    if (!menu || gearObserver?.menu === menu) return;
+    gearObserver?.disconnect();
+    gearObserver = new MutationObserver(() => {
+      if (menu.style.display === 'none') {
+        if (gear.stack.length) restoreMainPanel();
+        return;
+      }
+      ensureGearItem();
+    });
+    gearObserver.menu = menu;
+    gearObserver.observe(menu, { attributes: true, attributeFilter: ['style'], childList: true, subtree: true });
+  }
 
   // ---------------------------------------------------------------------------
   // Loading per video
@@ -584,16 +905,23 @@
   }
 
   async function load(videoId) {
-    state = { videoId, markers: [], keys: new Set(), withTimestamps: new Map() };
+    state = { videoId, markers: [], keys: new Set(), withTimestamps: new Map(), loading: !!videoId };
     lastTime = null;
     document.querySelectorAll(`.${PREFIX}-popups, .${PREFIX}-peek`).forEach((n) => n.remove());
     render();
+    updateGearItem();
     if (!videoId) return;
     const isStale = () => state.videoId !== videoId;
+    const done = () => {
+      if (isStale()) return;
+      state.loading = false;
+      updateGearItem();
+    };
 
     const cached = cachedComments(videoId);
     if (cached) {
       addComments(cached);
+      done();
       return;
     }
 
@@ -615,6 +943,8 @@
       saveCache(videoId, [...state.withTimestamps.values()]);
     } catch (e) {
       console.warn('[comment-timestamps]', e);
+    } finally {
+      done();
     }
   }
 
@@ -630,6 +960,7 @@
   }
 
   function onNavigate() {
+    watchGear();
     const id = getVideoId();
     if (id !== state.videoId) load(id);
     else render();
@@ -638,6 +969,6 @@
   document.addEventListener('yt-navigate-finish', onNavigate);
   // Redraw when the duration becomes known or an ad ends.
   document.addEventListener('durationchange', render, true);
-  document.addEventListener('playing', render, true);
+  document.addEventListener('playing', () => { watchGear(); render(); }, true);
   onNavigate();
 })();

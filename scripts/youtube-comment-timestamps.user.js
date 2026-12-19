@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-19.6
+// @version      2026-12-19.7
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -26,7 +26,7 @@
   const OVERLAP_PX = 2; // ticks closer than this look like one
   const MIN_TICK_OPACITY = 0.3; // a lone comment's tick; the busiest moment's is fully opaque
   const PAGE_DELAY_MS = [600, 1200]; // random pause between comment pages, to go easy on YouTube
-  const CACHE_KEY = 'cache2'; // 'cache' held comments without like counts
+  const CACHE_KEY = 'cache3'; // 'cache' held comments without like counts, 'cache2' without like state
   const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // reuse a video's results for 6 hours
   const CACHE_MAX_VIDEOS = 50;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -105,19 +105,38 @@
   // Innertube requests (key, version and context come from the page itself)
   // ---------------------------------------------------------------------------
 
-  async function innertubeNext(body) {
+  // Signed in, requests go as the user (the same way YouTube's own page sends them), so comments come
+  // with whether you liked them and the actions to like or unlike them. Signed out, they go anonymously.
+  async function authHeaders() {
+    const sapisid = W.ytcfg?.get('LOGGED_IN') &&
+      (document.cookie.match(/(?:^|;\s*)(?:SAPISID|__Secure-3PAPISID)=([^;]+)/) || [])[1];
+    if (!sapisid) return null;
+    const ts = Math.floor(Date.now() / 1000);
+    const origin = location.origin;
+    const digest = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(`${ts} ${sapisid} ${origin}`));
+    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return {
+      Authorization: `SAPISIDHASH ${ts}_${hex}`,
+      'X-Origin': origin,
+      'X-Goog-AuthUser': String(W.ytcfg.get('SESSION_INDEX') ?? 0),
+    };
+  }
+
+  async function innertube(endpoint, body) {
     const cfg = W.ytcfg;
     const key = cfg?.get('INNERTUBE_API_KEY');
-    const url = '/youtubei/v1/next?prettyPrint=false' + (key ? `&key=${encodeURIComponent(key)}` : '');
+    const url = `/youtubei/v1/${endpoint}?prettyPrint=false` + (key ? `&key=${encodeURIComponent(key)}` : '');
+    const auth = await authHeaders();
     const res = await fetch(url, {
       method: 'POST',
-      credentials: 'omit',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: auth ? 'include' : 'omit',
+      headers: { 'Content-Type': 'application/json', ...auth },
       body: JSON.stringify({ context: cfg.get('INNERTUBE_CONTEXT'), ...body }),
     });
-    if (!res.ok) throw new Error(`youtubei/next ${res.status}`);
+    if (!res.ok) throw new Error(`youtubei/${endpoint} ${res.status}`);
     return res.json();
   }
+  const innertubeNext = (body) => innertube('next', body);
 
   // Token for the first page of comments, from the watch-next response.
   function firstCommentsToken(watchNext) {
@@ -156,19 +175,25 @@
     return Number.isFinite(num) ? Math.round(num * mult) : 0;
   }
 
+  // The token YouTube's own like/unlike button sends; signed out, the button only asks you to sign in.
+  const commentAction = (command) => command?.innertubeCommand?.performCommentActionEndpoint?.action || null;
+
   function parseComments(response) {
     const entities = new Map();
     for (const m of response?.frameworkUpdates?.entityBatchUpdate?.mutations || []) {
-      if (m.payload?.commentEntityPayload) entities.set(m.entityKey, m.payload.commentEntityPayload);
+      if (m.payload) entities.set(m.entityKey, m.payload);
     }
     const comments = [];
     let nextToken = null;
     for (const item of continuationItems(response)) {
       const thread = item.commentThreadRenderer;
       if (thread?.commentViewModel) {
-        const p = entities.get(thread.commentViewModel.commentViewModel?.commentKey);
+        const vm = thread.commentViewModel.commentViewModel || {};
+        const p = entities.get(vm.commentKey)?.commentEntityPayload;
         if (p) {
           const likesLabel = p.toolbar?.likeCountNotliked || '';
+          const toolbar = entities.get(vm.toolbarStateKey)?.engagementToolbarStateEntityPayload;
+          const surface = entities.get(vm.toolbarSurfaceKey)?.engagementToolbarSurfaceEntityPayload;
           comments.push({
             id: p.properties?.commentId,
             author: p.author?.displayName || '',
@@ -176,6 +201,10 @@
             text: p.properties?.content?.content || '',
             likes: parseCount(likesLabel),
             likesLabel: likesLabel.trim(),
+            likedLabel: (p.toolbar?.likeCountLiked || '').trim(),
+            liked: toolbar?.likeState === 'TOOLBAR_LIKE_STATE_LIKED',
+            likeAction: commentAction(surface?.likeCommand),
+            unlikeAction: commentAction(surface?.unlikeCommand),
           });
         }
       } else if (thread?.comment?.commentRenderer) {
@@ -265,7 +294,7 @@
   // Cache: only comments that contain a timestamp, per video, for CACHE_TTL_MS
   // ---------------------------------------------------------------------------
 
-  if (GM_getValue('cache', null)) GM_setValue('cache', {}); // free the old cache's space
+  for (const old of ['cache', 'cache2']) if (GM_getValue(old, null)) GM_setValue(old, {}); // free old caches' space
 
   function readCache() {
     const cache = GM_getValue(CACHE_KEY, {});
@@ -285,6 +314,14 @@
     cache[videoId] = { t: Date.now(), comments };
     const ids = Object.keys(cache).sort((a, b) => cache[b].t - cache[a].t);
     for (const id of ids.slice(CACHE_MAX_VIDEOS)) delete cache[id];
+    GM_setValue(CACHE_KEY, cache);
+  }
+
+  function cacheLiked(videoId, id, liked) {
+    const cache = readCache();
+    const comment = cache[videoId]?.comments.find((c) => c.id === id);
+    if (!comment) return;
+    comment.liked = liked;
     GM_setValue(CACHE_KEY, cache);
   }
 
@@ -326,6 +363,15 @@
     .${PREFIX}-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .${PREFIX}-likes { margin-left: auto; display: flex; align-items: center; gap: 3px; flex: none; font-weight: 400; }
     .${PREFIX}-likes svg { width: 14px; height: 14px; fill: currentColor; }
+    .${PREFIX}-likes svg path { fill: currentColor; }
+    .${PREFIX}-likes.${PREFIX}-liked { color: #fff; }
+    /* In pop-ups the like count is YouTube's like button: click to like or unlike. */
+    .${PREFIX}-likes.${PREFIX}-can-like {
+      pointer-events: auto; cursor: pointer; border-radius: 12px;
+      padding: 2px 6px; margin: -2px -6px -2px auto; transition: background-color 0.1s;
+    }
+    .${PREFIX}-likes.${PREFIX}-can-like:hover { background: rgba(255, 255, 255, 0.2); }
+    .${PREFIX}-likes.${PREFIX}-busy { opacity: 0.6; cursor: progress; }
     .${PREFIX}-text {
       margin-top: 4px; font-size: 13px; line-height: 18px; font-weight: 400;
       display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
@@ -334,18 +380,17 @@
     .${PREFIX}-text b { color: #3ea6ff; font-weight: 500; }
     .${PREFIX}-more { font-size: 12px; color: #aaa; text-align: center; }
 
-    /* Full screen, controls hidden: the white tick peeks up from the bottom edge as playback passes it. */
-    .${PREFIX}-peek {
-      position: absolute; bottom: 0; width: 3px; height: 7px; margin-left: -1.5px;
+    /* Full screen, controls hidden: a white pixel shoots up from the bottom edge as playback passes a comment.
+       Busier moments shoot a brighter one, like their tick on the progress bar. */
+    .${PREFIX}-spark {
+      position: absolute; bottom: 0; width: 3px; height: 3px; margin-left: -1.5px;
       background: rgba(255, 255, 255, calc(${MIN_TICK_OPACITY} + var(--heat, 0) * ${1 - MIN_TICK_OPACITY}));
-      border-radius: 1px 1px 0 0;
-      box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); pointer-events: none; z-index: 60;
-      animation: ${PREFIX}-peek 3.5s ease forwards;
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.6); pointer-events: none; z-index: 60;
+      animation: ${PREFIX}-spark 1.2s cubic-bezier(0.2, 0.8, 0.4, 1) forwards;
     }
-    @keyframes ${PREFIX}-peek {
+    @keyframes ${PREFIX}-spark {
       0% { transform: translateY(100%); opacity: 1; }
-      10%, 75% { transform: translateY(0); opacity: 1; }
-      100% { transform: translateY(0); opacity: 0; }
+      100% { transform: translateY(-48px); opacity: 0; }
     }
 
     /* Comment pop-ups, styled like YouTube's own in-player notices, in the corner or edge picked in the menu. */
@@ -427,10 +472,10 @@
     path.setAttribute('d', d);
     path.setAttribute('fill', 'white');
     svg.appendChild(path);
-    if (d === ICONS.peek) svg.appendChild(shootingPixel());
+    if (d === ICONS.spark) svg.appendChild(shootingPixel());
     return svg;
   }
-  // The peek icon's pixel: shoots up off the bar and fades, then waits a beat and goes again.
+  // The spark icon's pixel: shoots up off the bar and fades, then waits a beat and goes again.
   function shootingPixel() {
     const px = document.createElementNS(SVG_NS, 'rect');
     for (const [k, v] of Object.entries({ x: 11, y: 14, width: 2, height: 2, fill: 'white' })) px.setAttribute(k, v);
@@ -450,8 +495,8 @@
   const ICONS = {
     popup: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z',
     likes: 'M21 8h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2zm0 4l-3 7H9V9l4.34-4.34L12.23 10H21v2zM1 9h4v12H1z',
-    // The progress bar; svgIcon adds the pixel that shoots up off it.
-    peek: 'M3 17h18v3H3z',
+    // The progress bar; svgIcon adds the pixel that shoots up off it, like the sparks in full screen.
+    spark: 'M3 17h18v3H3z',
     pages: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
     newest: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z',
     chapters: 'M2 17h2v.5H3v1h1v.5H2v1h3v-4H2v1zm1-9h1V4H2v1h1v3zm-1 3h1.8L2 13.1v.9h3v-1H3.2L5 10.9V10H2v1zm5-6v2h14V5H7zm0 14h14v-2H7v2zm0-6h14v-2H7v2z',
@@ -582,7 +627,59 @@
       .sort(byLikes);
   }
 
-  function previewNode(m) {
+  // Outlined thumb until you've liked the comment, then filled, like YouTube's own button.
+  function likeNode(c, canLike) {
+    const likes = el('span', `likes${c.liked ? ' liked' : ''}${canLike ? ' can-like' : ''}`);
+    likes.dataset.comment = c.id || '';
+    const label = c.liked ? c.likedLabel || String((c.likes || 0) + 1) : c.likesLabel || (c.likes ? String(c.likes) : '');
+    likes.append(svgIcon(c.liked ? THUMB_UP : ICONS.likes, 14), label);
+    if (canLike) {
+      likes.title = c.liked ? 'Unlike' : 'Like';
+      likes.setAttribute('role', 'button');
+      likes.setAttribute('aria-pressed', String(!!c.liked));
+      // Keep the click to the button: the player would otherwise pause, or go full screen on a double click.
+      for (const type of ['mousedown', 'mouseup', 'dblclick', 'pointerdown', 'pointerup']) {
+        likes.addEventListener(type, (event) => event.stopPropagation());
+      }
+      likes.addEventListener('click', (event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        toggleLike(c);
+      });
+    }
+    return likes;
+  }
+
+  function redrawLikes(c) {
+    document.querySelectorAll(`.${PREFIX}-likes[data-comment="${CSS.escape(c.id)}"]`).forEach((n) => {
+      n.replaceWith(likeNode(c, n.classList.contains(`${PREFIX}-can-like`)));
+    });
+  }
+
+  // Shown as done straight away; put back if YouTube refuses it.
+  const liking = new Set();
+  async function toggleLike(c) {
+    if (liking.has(c.id)) return;
+    liking.add(c.id);
+    const videoId = state.videoId;
+    const liked = !c.liked;
+    c.liked = liked;
+    redrawLikes(c);
+    document.querySelectorAll(`.${PREFIX}-likes[data-comment="${CSS.escape(c.id)}"]`)
+      .forEach((n) => n.classList.add(`${PREFIX}-busy`));
+    try {
+      await innertube('comment/perform_comment_action', { actions: [liked ? c.likeAction : c.unlikeAction] });
+      cacheLiked(videoId, c.id, liked);
+    } catch (e) {
+      console.warn('[comment-timestamps] like failed', e);
+      c.liked = !liked;
+    } finally {
+      liking.delete(c.id);
+      redrawLikes(c);
+    }
+  }
+
+  function previewNode(m, clickable = false) {
     const card = el('div', 'preview');
     const author = el('div', 'author');
     if (m.avatar) {
@@ -592,11 +689,9 @@
       author.appendChild(img);
     }
     author.appendChild(el('span', 'name', m.author));
-    if (m.likes) {
-      const likes = el('span', 'likes');
-      likes.append(svgIcon(THUMB_UP, 14), m.likesLabel || String(m.likes));
-      author.appendChild(likes);
-    }
+    const comment = state.withTimestamps.get(m.commentId) || m;
+    const canLike = clickable && !!(comment.likeAction && comment.unlikeAction);
+    if (comment.likes || comment.liked || canLike) author.appendChild(likeNode(comment, canLike));
     const text = el('div', 'text');
     const i = m.label ? m.text.indexOf(m.label) : -1;
     if (i >= 0) {
@@ -622,7 +717,7 @@
     if (box && key === shownKey) return;
     shownKey = key;
     if (!box) box = tooltip.appendChild(el('div', 'previews'));
-    box.replaceChildren(...near.slice(0, MAX_PREVIEWS).map(previewNode));
+    box.replaceChildren(...near.slice(0, MAX_PREVIEWS).map((m) => previewNode(m)));
     if (near.length > MAX_PREVIEWS) box.appendChild(el('div', 'more', `+${near.length - MAX_PREVIEWS} more`));
   }
 
@@ -642,7 +737,7 @@
   }, true);
 
   // ---------------------------------------------------------------------------
-  // While playing: full-screen peek ticks and comment pop-ups (both off by default)
+  // While playing: full-screen sparks and comment pop-ups (both off by default)
   // ---------------------------------------------------------------------------
 
   const MAX_POPUPS = 2;
@@ -658,17 +753,17 @@
       .trim();
   }
 
-  function peek(player, time, duration, heat) {
+  function spark(player, time, duration, heat) {
     if (!player.classList.contains('ytp-fullscreen') || !player.classList.contains('ytp-autohide')) return;
     const bar = player.querySelector('.ytp-progress-bar');
     if (!bar) return;
     const p = player.getBoundingClientRect();
     const b = bar.getBoundingClientRect();
-    const tick = el('div', 'peek');
-    tick.style.left = `${b.left - p.left + (time / duration) * b.width}px`;
-    tick.style.setProperty('--heat', heat.toFixed(2));
-    tick.addEventListener('animationend', () => tick.remove());
-    player.appendChild(tick);
+    const px = el('div', 'spark');
+    px.style.left = `${b.left - p.left + (time / duration) * b.width}px`;
+    px.style.setProperty('--heat', heat.toFixed(2));
+    px.addEventListener('animationend', () => px.remove());
+    player.appendChild(px);
   }
 
   // Comments reaching the same moment share one card: the most-liked one, plus "+N more".
@@ -681,7 +776,7 @@
     let box = player.querySelector(`.${PREFIX}-popups`);
     if (!box) box = player.appendChild(el('div', 'popups'));
     box.className = `${PREFIX}-popups ${PREFIX}-pos-${popupPosition()}${isShorts() ? ` ${PREFIX}-shorts` : ''}`;
-    const card = previewNode(shown[0]);
+    const card = previewNode(shown[0], true);
     card.className = `${PREFIX}-popup`;
     if (shown.length > 1) {
       card.appendChild(el('div', 'more', `+${shown.length - 1} more comment${shown.length > 2 ? 's' : ''} at this moment`));
@@ -705,18 +800,18 @@
     if (prev == null || video.paused || now <= prev || now - prev > MAX_JUMP_S) return;
     if (!state.markers.length || getVideoId() !== state.videoId) return;
     const popups = popupPosition() !== 'off';
-    const peeks = settings.fullscreenPeek && !isShorts();
-    if (!peeks && !popups) return;
+    const sparks = settings.fullscreenPeek && !isShorts();
+    if (!sparks && !popups) return;
     const duration = videoDuration();
     if (!duration) return;
     const passed = state.markers.filter((m) => m.time > prev && m.time <= now);
     if (!passed.length) return;
-    if (peeks) {
+    if (sparks) {
       // Same opacity as the tick on the progress bar: the busiest marker at that moment.
       const heat = heatLevels(state.markers.filter((m) => m.time <= duration), duration);
       const byTime = new Map();
       for (const m of passed) byTime.set(m.time, Math.max(byTime.get(m.time) ?? 0, heat.get(m) ?? 0));
-      for (const [time, h] of byTime) peek(player, time, duration, h);
+      for (const [time, h] of byTime) spark(player, time, duration, h);
     }
     if (popups) {
       const minLikes = minPopupLikes();
@@ -815,7 +910,7 @@
       items: [
         choice(ICONS.popup, 'Pop-ups while playing', 'popupPosition', POPUP_CHOICES.map((p) => p.id), popupLabel),
         choice(ICONS.likes, 'Pop-up minimum likes', 'minPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
-        toggle(ICONS.peek, 'Peek ticks in full screen', 'fullscreenPeek'),
+        toggle(ICONS.spark, 'Comment sparks in full screen', 'fullscreenPeek'),
         choice(ICONS.pages, 'Comment pages per sort', 'maxPages', pages, String),
         toggle(ICONS.newest, 'Also scan newest comments', 'includeNewest'),
         toggle(ICONS.chapters, 'Skip chapter lists', 'skipChapterLists'),
@@ -1198,7 +1293,7 @@
   async function load(videoId) {
     state = { videoId, markers: [], keys: new Set(), withTimestamps: new Map(), loading: !!videoId, popped: new Set() };
     lastTime = null;
-    document.querySelectorAll(`.${PREFIX}-popups, .${PREFIX}-peek`).forEach((n) => n.remove());
+    document.querySelectorAll(`.${PREFIX}-popups, .${PREFIX}-spark`).forEach((n) => n.remove());
     render();
     updateGearItem();
     if (!videoId) return;

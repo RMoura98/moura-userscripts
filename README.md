@@ -4,7 +4,7 @@
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Fill screen button (and Z key) that zooms the video to fill the player, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-19 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to the videos in the notifications menu | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-19 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to notifications and to hover previews in feeds | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar (videos and Shorts), with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-16 |
@@ -262,11 +262,14 @@ Hides videos with YouTube's **Members only** or **Members first** badge, so chan
 
 ## YouTube Notification Queue
 
-Adds YouTube's **Add to queue** button to the videos in the notifications (bell) menu. Hover a notification and click the queue icon on its thumbnail: the video goes into your queue (miniplayer) without opening it, and YouTube shows its usual "Added to Queue" toast.
+Adds YouTube's **Add to queue** button where YouTube leaves it out, so you can queue videos without opening them. The video goes into your queue (miniplayer) and YouTube shows its usual "Added to Queue" toast.
 
-- Uses the same command as YouTube's own "Add to queue" menu item, so the queue behaves exactly like YouTube's.
-- The icon turns into a check once the video is queued.
-- Works for videos and Shorts; notifications without a video (posts, etc.) get no button.
+- **Notifications menu:** hover a notification and click the queue icon on its thumbnail.
+- **Hover previews:** when a video starts playing on hover in your feeds, a round queue button sits under the mute and captions buttons, in the same style.
+- Uses the same command as YouTube's own "Add to queue" menu item, so the queue behaves exactly like YouTube's. The icon turns into a check once the video is queued.
+- Each place can be turned off in the Tampermonkey menu (both on by default). Works for videos and Shorts.
+
+![Queue button on a hover preview](previews/youtube-notification-queue-preview.png)
 
 [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js)
 

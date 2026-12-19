@@ -3,7 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar, with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-18 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar, with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-16 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js) | 2026-12-16 |
 | ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js) | 2026-11-25 |
@@ -219,7 +219,12 @@ Puts a small white marker on the progress bar for every timestamp people mention
 - On comments with many timestamps, the hover card shows only the line with that timestamp. Ticks that land on the same spot show their comments stacked.
 - Replaces the [YouTube Timestamps](https://github.com/ris58h/youtube-timestamps) extension; turn that off so you don't get two sets of markers.
 
-Settings in the Tampermonkey menu: how many pages of comments to read per sort (about 20 comments a page, 10 pages by default), whether to also scan Newest, whether to skip chapter-list comments, and **Refresh this video's comment timestamps** to ignore the cache.
+Two extras while the video plays, both off by default and switched on from the Tampermonkey menu:
+
+- **Peek markers in full screen while playing** — in full screen, with the controls hidden, the white tick peeks up from the bottom edge for a moment as the video passes a comment's timestamp.
+- **Pop up comments as the video plays** — when the video reaches a comment's timestamp, the comment (with the timestamp taken out) pops up in the top-right corner for a few seconds.
+
+Settings in the Tampermonkey menu: how many pages of comments to read per sort (about 20 comments a page, 10 pages by default), whether to also scan Newest, whether to skip chapter-list comments, the two extras above, and **Refresh this video's comment timestamps** to ignore the cache.
 
 [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js)
 

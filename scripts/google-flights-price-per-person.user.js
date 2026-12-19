@@ -3,6 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=flights.google.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
+// @license      AGPL-3.0-or-later
 // @version      2026-11-23
 // @description  On Google Flights with more than one passenger, hovering a total price shows the price per person in a Google-style tooltip.
 // @match        https://www.google.com/travel/flights

@@ -3,6 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=rubyonrails.org
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
+// @license      AGPL-3.0-or-later
 // @version      2026-11-17
 // @description  Makes the rack-mini-profiler timing badge nearly transparent on local Rails apps (localhost:3000) so it doesn't cover the page.
 // @match        http://localhost:3000/*

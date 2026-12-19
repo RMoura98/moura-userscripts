@@ -4,6 +4,7 @@
 // @version      2026-10-07
 // @description  Replaces the chord labels with inline chords
 // @author       @RMoura98 (https://github.com/RMoura98)
+// @license      AGPL-3.0-or-later
 // @match        https://tabs.ultimate-guitar.com/*
 // @match        https://www.ultimate-guitar.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=ultimate-guitar.com

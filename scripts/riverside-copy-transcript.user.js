@@ -3,6 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=riverside.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
+// @license      AGPL-3.0-or-later
 // @version      2026-11-19
 // @description  Adds a "Copy transcript" button to the Riverside editor header that copies the full transcript (with speakers and timestamps) to the clipboard.
 // @match        https://riverside.com/*

@@ -3,6 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=claude.ai
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
+// @license      AGPL-3.0-or-later
 // @version      2026-11-17
 // @description  Prefills the email field on the Claude.ai login and signup pages with an email you set from the Tampermonkey menu.
 // @match        https://claude.ai/login*

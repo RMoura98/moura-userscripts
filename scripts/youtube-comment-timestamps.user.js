@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-19.4
+// @version      2026-12-19.5
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -24,7 +24,7 @@
   const HOVER_RADIUS_PX = 4; // how close the mouse must be to a marker to show its comment
   const MAX_PREVIEWS = 3; // comments shown at once when markers overlap
   const OVERLAP_PX = 2; // ticks closer than this look like one
-  const TALL_TICK_PX = 6; // how far the busiest moment's tick rises above the bar
+  const MIN_TICK_OPACITY = 0.3; // a lone comment's tick; the busiest moment's is fully opaque
   const PAGE_DELAY_MS = [600, 1200]; // random pause between comment pages, to go easy on YouTube
   const CACHE_KEY = 'cache2'; // 'cache' held comments without like counts
   const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // reuse a video's results for 6 hours
@@ -304,11 +304,11 @@
       position: absolute !important; inset: 0; background: transparent !important;
       pointer-events: none; z-index: 35; overflow: visible !important;
     }
-    /* --heat runs from 0 (a lone comment) to 1 (the most talked-about moment): busier moments rise higher and brighter. */
+    /* --heat runs from 0 (a lone comment) to 1 (the most talked-about moment): busier moments are more opaque. */
     .${PREFIX}-stamp {
-      position: absolute; bottom: 0; height: calc(100% + var(--heat, 0) * ${TALL_TICK_PX}px);
+      position: absolute; bottom: 0; height: 100%;
       width: 3px; margin-left: -1.5px; border-radius: 1px;
-      background: rgba(255, 255, 255, calc(0.6 + var(--heat, 0) * 0.4));
+      background: rgba(255, 255, 255, calc(${MIN_TICK_OPACITY} + var(--heat, 0) * ${1 - MIN_TICK_OPACITY}));
     }
     /* Sits right on top of the thumbnail, same width, in place of YouTube's "Pull up" hint. */
     .${PREFIX}-previews {
@@ -337,7 +337,8 @@
     /* Full screen, controls hidden: the white tick peeks up from the bottom edge as playback passes it. */
     .${PREFIX}-peek {
       position: absolute; bottom: 0; width: 3px; height: 7px; margin-left: -1.5px;
-      background: rgba(255, 255, 255, 0.9); border-radius: 1px 1px 0 0;
+      background: rgba(255, 255, 255, calc(${MIN_TICK_OPACITY} + var(--heat, 0) * ${1 - MIN_TICK_OPACITY}));
+      border-radius: 1px 1px 0 0;
       box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); pointer-events: none; z-index: 60;
       animation: ${PREFIX}-peek 3.5s ease forwards;
     }
@@ -433,7 +434,8 @@
   const ICONS = {
     popup: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z',
     likes: 'M21 8h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2zm0 4l-3 7H9V9l4.34-4.34L12.23 10H21v2zM1 9h4v12H1z',
-    peek: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
+    // Ticks rising off the progress bar.
+    peek: 'M3 17h18v3H3zM11 9h2v8h-2zM6 13h2v4H6zM16 11h2v6h-2zM12 3l-3.5 4h7z',
     pages: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
     newest: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z',
     chapters: 'M2 17h2v.5H3v1h1v.5H2v1h3v-4H2v1zm1-9h1V4H2v1h1v3zm-1 3h1.8L2 13.1v.9h3v-1H3.2L5 10.9V10H2v1zm5-6v2h14V5H7zm0 14h14v-2H7v2zm0-6h14v-2H7v2z',
@@ -640,7 +642,7 @@
       .trim();
   }
 
-  function peek(player, time, duration) {
+  function peek(player, time, duration, heat) {
     if (!player.classList.contains('ytp-fullscreen') || !player.classList.contains('ytp-autohide')) return;
     const bar = player.querySelector('.ytp-progress-bar');
     if (!bar) return;
@@ -648,6 +650,7 @@
     const b = bar.getBoundingClientRect();
     const tick = el('div', 'peek');
     tick.style.left = `${b.left - p.left + (time / duration) * b.width}px`;
+    tick.style.setProperty('--heat', heat.toFixed(2));
     tick.addEventListener('animationend', () => tick.remove());
     player.appendChild(tick);
   }
@@ -693,7 +696,11 @@
     const passed = state.markers.filter((m) => m.time > prev && m.time <= now);
     if (!passed.length) return;
     if (peeks) {
-      for (const time of new Set(passed.map((m) => m.time))) peek(player, time, duration);
+      // Same opacity as the tick on the progress bar: the busiest marker at that moment.
+      const heat = heatLevels(state.markers.filter((m) => m.time <= duration), duration);
+      const byTime = new Map();
+      for (const m of passed) byTime.set(m.time, Math.max(byTime.get(m.time) ?? 0, heat.get(m) ?? 0));
+      for (const [time, h] of byTime) peek(player, time, duration, h);
     }
     if (popups) {
       const minLikes = minPopupLikes();

@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-19.7
+// @version      2026-12-19.8
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -48,6 +48,13 @@
   ];
   const POPUP_CHOICES = [{ id: 'off', label: 'Off' }, ...POPUP_POSITIONS];
   const popupLabel = (id) => POPUP_CHOICES.find((p) => p.id === id)?.label || 'Off';
+  // The picker's 3×3 layout, read left to right, top to bottom; each tile's bar sits where its pop-ups would.
+  const POPUP_GRID = [
+    ['top-left', 'top: 6px; left: 6px;'], ['top', 'top: 6px; left: calc(50% - 9px);'], ['top-right', 'top: 6px; right: 6px;'],
+    ['left', 'top: calc(50% - 2px); left: 6px;'], ['off', ''], ['right', 'top: calc(50% - 2px); right: 6px;'],
+    ['bottom-left', 'bottom: 6px; left: 6px;'], ['bottom', 'bottom: 6px; left: calc(50% - 9px);'], ['bottom-right', 'bottom: 6px; right: 6px;'],
+  ];
+  const OFF_ICON = 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z';
   const MIN_LIKES_CHOICES = [0, 10, 100, 1000, 10000];
   const minLikesLabel = (n) => (n ? `${n.toLocaleString('en-US')}+` : 'Any');
   const PAGE_CHOICES = [3, 5, 10, 20, 50];
@@ -453,6 +460,41 @@
     .${PREFIX}-panel .ytp-panel-menu { overflow-y: auto; }
     .${PREFIX}-panel .ytp-menuitem-label, .${PREFIX}-panel .ytp-menuitem-content,
     .${PREFIX}-menuitem .ytp-menuitem-label, .${PREFIX}-menuitem .ytp-menuitem-content { white-space: nowrap; }
+
+    /* Pop-up position picker: a 3×3 grid shaped like the player, "Off" in the middle. Tiles look like
+       YouTube's chips: a faint layer, brighter on hover, solid when picked. The gear menu is always dark;
+       the Shorts menu follows YouTube's theme through its own colour variables. */
+    .${PREFIX}-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px;
+      --${PREFIX}-tile: rgba(255, 255, 255, 0.1); --${PREFIX}-tile-hover: rgba(255, 255, 255, 0.2);
+      --${PREFIX}-tile-on: #f1f1f1; --${PREFIX}-tile-on-fg: #0f0f0f; color: #eee;
+    }
+    .${PREFIX}-panel .ytp-panel-menu:has(> .${PREFIX}-grid) { display: block; }
+    .${PREFIX}-grid.${PREFIX}-sheet-grid {
+      padding: 8px 16px 16px;
+      --${PREFIX}-tile: var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1));
+      --${PREFIX}-tile-hover: var(--yt-spec-20-percent-layer, rgba(255, 255, 255, 0.2));
+      --${PREFIX}-tile-on: var(--yt-spec-text-primary, #f1f1f1);
+      --${PREFIX}-tile-on-fg: var(--yt-spec-text-primary-inverse, #0f0f0f);
+      color: var(--yt-spec-text-primary, #f1f1f1);
+    }
+    .${PREFIX}-tile {
+      position: relative; aspect-ratio: 16 / 10; min-width: 64px; border-radius: 8px; cursor: pointer;
+      background: var(--${PREFIX}-tile); color: inherit; display: flex; align-items: center; justify-content: center;
+      outline: none; transition: background-color 0.1s;
+    }
+    .${PREFIX}-tile:hover, .${PREFIX}-tile:focus-visible { background: var(--${PREFIX}-tile-hover); }
+    .${PREFIX}-tile[aria-checked="true"] { background: var(--${PREFIX}-tile-on); color: var(--${PREFIX}-tile-on-fg); }
+    .${PREFIX}-tile svg { fill: currentColor; }
+    .${PREFIX}-tile svg path { fill: currentColor; }
+    .${PREFIX}-tile-bar {
+      position: absolute; width: 18px; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.6;
+    }
+    .${PREFIX}-tile[aria-checked="true"] .${PREFIX}-tile-bar { opacity: 0.9; }
+    .${PREFIX}-grid-note {
+      grid-column: 1 / -1; font-size: 12px; line-height: 16px; opacity: 0.7; padding-top: 2px;
+      font-family: Roboto, Arial, sans-serif;
+    }
   `);
 
   const el = (tag, cls, text) => {
@@ -490,6 +532,48 @@
     px.append(anim('y', '14;3;3'), anim('opacity', '1;0;0'));
     return px;
   }
+  // The pop-up position picker for both menus. Arrow keys move between tiles; Enter, Space or a click picks.
+  function positionGrid(current, onPick, extraClass = '') {
+    const grid = el('div', `grid${extraClass ? ` ${extraClass}` : ''}`);
+    grid.setAttribute('role', 'radiogroup');
+    grid.setAttribute('aria-label', 'Pop-ups while playing');
+    const tiles = POPUP_GRID.map(([id, barPos]) => {
+      const tile = el('div', 'tile');
+      tile.setAttribute('role', 'menuitemradio');
+      tile.setAttribute('aria-checked', String(id === current));
+      tile.setAttribute('aria-label', popupLabel(id));
+      tile.title = popupLabel(id);
+      tile.tabIndex = id === current ? 0 : -1;
+      if (id === 'off') {
+        tile.appendChild(svgIcon(OFF_ICON, 20));
+      } else {
+        const bar = el('span', 'tile-bar');
+        bar.style.cssText = barPos;
+        tile.appendChild(bar);
+      }
+      const pick = (event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        onPick(id);
+      };
+      tile.addEventListener('click', pick);
+      tile.addEventListener('keydown', (event) => {
+        const i = tiles.indexOf(tile);
+        const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[event.key];
+        if (event.key === 'Enter' || event.key === ' ') pick(event);
+        else if (move && tiles[i + move] && !(Math.abs(move) === 1 && Math.floor((i + move) / 3) !== Math.floor(i / 3))) {
+          event.stopPropagation();
+          event.preventDefault();
+          tiles[i + move].focus();
+        }
+      });
+      return tile;
+    });
+    grid.append(...tiles);
+    grid.appendChild(el('div', 'grid-note', current === 'off' ? 'Pop-ups are off' : `Pop-ups appear: ${popupLabel(current).toLowerCase()}`));
+    return grid;
+  }
+
   const THUMB_UP = 'M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM1 21h4V9H1v12z';
   // Material icons for the settings panel, so it lines up with YouTube's own icon column.
   const ICONS = {
@@ -908,7 +992,13 @@
     return {
       title: 'Comment timestamps',
       items: [
-        choice(ICONS.popup, 'Pop-ups while playing', 'popupPosition', POPUP_CHOICES.map((p) => p.id), popupLabel),
+        {
+          icon: ICONS.popup, label: 'Pop-ups while playing', submenu: true, value: popupLabel(settings.popupPosition),
+          onClick: () => pushPanel(() => ({
+            title: 'Pop-ups while playing',
+            grid: (pick) => positionGrid(settings.popupPosition, (id) => { setters.popupPosition(id); pick(); }),
+          })),
+        },
         choice(ICONS.likes, 'Pop-up minimum likes', 'minPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
         toggle(ICONS.spark, 'Comment sparks in full screen', 'fullscreenPeek'),
         choice(ICONS.pages, 'Comment pages per sort', 'maxPages', pages, String),
@@ -922,7 +1012,7 @@
     };
   }
 
-  function buildPanel({ title, items }) {
+  function buildPanel({ title, items, grid }) {
     const panel = el('div', 'ytp-panel panel');
     const header = el('div', 'ytp-panel-header');
     const backBox = el('div', 'ytp-panel-back-button-container');
@@ -935,7 +1025,8 @@
     header.append(backBox, heading);
     const list = el('div', 'ytp-panel-menu');
     list.setAttribute('role', 'menu');
-    list.append(...items.map(menuItem));
+    if (grid) list.appendChild(grid(popPanel));
+    else list.append(...items.map(menuItem));
     panel.append(header, list);
     return panel;
   }
@@ -1173,7 +1264,16 @@
     return {
       title: 'Comment timestamps',
       items: [
-        choice(ICONS.popup, 'Pop-ups while playing', 'shortsPopupPosition', POPUP_CHOICES.map((p) => p.id), popupLabel),
+        {
+          icon: ICONS.popup, label: 'Pop-ups while playing', chevron: true, value: popupLabel(settings.shortsPopupPosition),
+          onClick: () => showSheet(() => ({
+            title: 'Pop-ups while playing',
+            grid: () => positionGrid(settings.shortsPopupPosition, (id) => {
+              setters.shortsPopupPosition(id);
+              showSheet(shortsRootPanel);
+            }, 'sheet-grid'),
+          })),
+        },
         choice(ICONS.likes, 'Pop-up minimum likes', 'shortsMinPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
         choice(ICONS.pages, 'Comment pages per sort', 'maxPages', pages, String),
         toggle(ICONS.newest, 'Also scan newest comments', 'includeNewest'),
@@ -1190,7 +1290,7 @@
   function showSheet(build) {
     const { layout, dropdown } = sheet;
     if (!layout?.isConnected) return;
-    const { title, items } = build();
+    const { title, items, grid } = build();
     layout.querySelectorAll(`:scope > .${PREFIX}-sheet`).forEach((n) => n.remove());
     for (const c of layout.children) {
       if (c.hasAttribute(`data-${PREFIX}-hidden`)) continue;
@@ -1205,7 +1305,8 @@
     const content = layout.appendChild(yt('div', `ytContextualSheetLayoutContentContainer ${PREFIX}-sheet`));
     const list = content.appendChild(yt('div', 'ytListViewModelHost'));
     list.setAttribute('role', 'menu');
-    list.append(...items.map(sheetRow));
+    if (grid) list.appendChild(grid());
+    else list.append(...items.map(sheetRow));
     sheet.open = true;
     dropdown?.refit?.();
     (list.querySelector('[aria-checked="true"]') || list.firstElementChild)?.focus({ preventScroll: true });

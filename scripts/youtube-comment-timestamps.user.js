@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-19.3
+// @version      2026-12-19.4
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -70,7 +70,18 @@
     set popupPosition(v) { GM_setValue('popupPosition', v); },
     get minPopupLikes() { return GM_getValue('minPopupLikes', 0); },
     set minPopupLikes(v) { GM_setValue('minPopupLikes', v); },
+    // Shorts have their own pop-up settings (set from the Short's ⋮ menu); until changed they follow the video ones.
+    get shortsPopupPosition() {
+      const v = GM_getValue('shortsPopupPosition', null);
+      return POPUP_CHOICES.some((p) => p.id === v) ? v : this.popupPosition;
+    },
+    set shortsPopupPosition(v) { GM_setValue('shortsPopupPosition', v); },
+    get shortsMinPopupLikes() { return GM_getValue('shortsMinPopupLikes', null) ?? this.minPopupLikes; },
+    set shortsMinPopupLikes(v) { GM_setValue('shortsMinPopupLikes', v); },
   };
+  // The pop-up settings for what's on screen.
+  const popupPosition = () => (isShorts() ? settings.shortsPopupPosition : settings.popupPosition);
+  const minPopupLikes = () => (isShorts() ? settings.shortsMinPopupLikes : settings.minPopupLikes);
 
   // Every setting change goes through here, so it takes effect right away.
   const setters = {
@@ -83,6 +94,11 @@
       document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
     },
     minPopupLikes(n) { settings.minPopupLikes = n; },
+    shortsPopupPosition(id) {
+      settings.shortsPopupPosition = id;
+      document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
+    },
+    shortsMinPopupLikes(n) { settings.shortsMinPopupLikes = n; },
   };
 
   // ---------------------------------------------------------------------------
@@ -645,7 +661,7 @@
     if (!shown.length) return;
     let box = player.querySelector(`.${PREFIX}-popups`);
     if (!box) box = player.appendChild(el('div', 'popups'));
-    box.className = `${PREFIX}-popups ${PREFIX}-pos-${settings.popupPosition}${isShorts() ? ` ${PREFIX}-shorts` : ''}`;
+    box.className = `${PREFIX}-popups ${PREFIX}-pos-${popupPosition()}${isShorts() ? ` ${PREFIX}-shorts` : ''}`;
     const card = previewNode(shown[0]);
     card.className = `${PREFIX}-popup`;
     if (shown.length > 1) {
@@ -669,17 +685,18 @@
     lastTime = now;
     if (prev == null || video.paused || now <= prev || now - prev > MAX_JUMP_S) return;
     if (!state.markers.length || getVideoId() !== state.videoId) return;
-    const popups = settings.popupPosition !== 'off';
-    if (!settings.fullscreenPeek && !popups) return;
+    const popups = popupPosition() !== 'off';
+    const peeks = settings.fullscreenPeek && !isShorts();
+    if (!peeks && !popups) return;
     const duration = videoDuration();
     if (!duration) return;
     const passed = state.markers.filter((m) => m.time > prev && m.time <= now);
     if (!passed.length) return;
-    if (settings.fullscreenPeek) {
+    if (peeks) {
       for (const time of new Set(passed.map((m) => m.time))) peek(player, time, duration);
     }
     if (popups) {
-      const minLikes = settings.minPopupLikes;
+      const minLikes = minPopupLikes();
       // Shorts loop, so there each comment pops up only the first time round.
       const liked = passed
         .filter((m) => (m.likes || 0) >= minLikes)
@@ -714,6 +731,8 @@
     const value = gearItemValue();
     // Only on a real change: the menu observer would otherwise see this write and loop.
     if (content && content.textContent !== value) content.textContent = value;
+    const entry = document.querySelector(`.${PREFIX}-sheet-entry .${LI}TrailingSelectionText`);
+    if (entry && entry.textContent !== value) entry.textContent = value;
   }
 
   function menuItem({ label, icon, role = 'menuitem', checked, value, submenu, onClick }) {
@@ -926,6 +945,212 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Settings in the Short's ⋮ menu, built from YouTube's own sheet markup
+  // ---------------------------------------------------------------------------
+
+  const LI = 'ytListItemViewModel';
+  const CHECK = 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z';
+  const CHEVRON = 'M9.4 18.4 8.7 17.7l5.6-5.6-5.6-5.7.7-.7 6.3 6.4z';
+  const sheet = { dropdown: null, layout: null, chevron: null, open: false };
+
+  // Like el(), but YouTube's class names as they are.
+  const yt = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+
+  function sheetIcon(d) {
+    const wrap = yt('span', 'ytIconWrapperHost');
+    const shape = wrap.appendChild(yt('span', 'yt-icon-shape ytSpecIconShapeHost'));
+    const box = shape.appendChild(yt('div'));
+    box.style.cssText = 'width: 100%; height: 100%; display: block; fill: currentcolor;';
+    if (d) {
+      const svg = svgIcon(d);
+      svg.querySelector('path').removeAttribute('fill');
+      box.appendChild(svg);
+    }
+    return wrap;
+  }
+
+  // YouTube's own chevron when we've seen one, so it matches exactly.
+  function chevronNode() {
+    if (sheet.chevron) return sheet.chevron.cloneNode(true);
+    const n = sheetIcon(CHEVRON);
+    n.classList.add(`${LI}ChevronIcon`);
+    return n;
+  }
+
+  function sheetRow({ icon, label, value, chevron, toggle, checked, radio, onClick }) {
+    const host = yt('div', `${PREFIX}-sheet-item`);
+    host.setAttribute('role', radio ? 'menuitemradio' : toggle ? 'menuitemcheckbox' : 'menuitem');
+    if (checked != null) host.setAttribute('aria-checked', String(checked));
+    host.tabIndex = 0;
+    const trailingText = value != null;
+    const wrap = host.appendChild(yt('div', `${LI}LayoutWrapper ${LI}Container ${LI}Compact ${LI}Tappable ${LI}InPopup${trailingText ? '' : ` ${LI}NoTrailingText`}`));
+    const main = wrap.appendChild(yt('div', `${LI}MainContainer`));
+    const lead = main.appendChild(yt('div', `${LI}ImageContainer ${LI}Leading`));
+    const iconPath = radio ? (checked ? CHECK : '') : icon;
+    if (iconPath !== undefined) {
+      const ic = lead.appendChild(sheetIcon(iconPath));
+      ic.classList.add(`${LI}Accessory`, `${LI}Image`);
+    }
+    const textWrap = main.appendChild(yt('div', `${LI}TextWrapper`));
+    textWrap.appendChild(yt('div', `${LI}TitleWrapper`))
+      .appendChild(yt('span', `ytAttributedStringHost ${LI}Title ytAttributedStringWhiteSpacePreWrap`, label));
+    if (trailingText) {
+      main.appendChild(yt('span', `ytAttributedStringHost ${LI}SelectionText ${LI}TrailingSelectionText ytAttributedStringWhiteSpacePreWrap`, value));
+    }
+    if (chevron) main.appendChild(chevronNode());
+    let track = null;
+    let knob = null;
+    if (toggle) {
+      const button = main.appendChild(yt('div', `${LI}Trailing`))
+        .appendChild(yt('div', 'ytSwitchButtonViewModelHost'))
+        .appendChild(yt('div', 'ytSwitchButtonViewModelButton ytSwitchButtonViewModelTappable'));
+      const shape = button.appendChild(yt('div', 'ytSwitchShapeHost'));
+      track = shape.appendChild(yt('div', 'ytSwitchShapeTrack'));
+      knob = shape.appendChild(yt('div', 'ytSwitchShapeKnob'));
+    }
+    const paint = (on) => {
+      track?.classList.toggle('ytSwitchShapeTrackActive', on);
+      knob?.classList.toggle('ytSwitchShapeKnobActive', on);
+    };
+    if (toggle) paint(checked);
+    const activate = (event) => {
+      event.stopPropagation();
+      event.preventDefault();
+      onClick(host, paint);
+    };
+    host.addEventListener('click', activate);
+    host.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') activate(event);
+    });
+    return host;
+  }
+
+  // Shorts settings: their own pop-up settings, and the comment-reading ones shared with videos.
+  function shortsRootPanel() {
+    const toggle = (icon, label, key) => ({
+      icon, label, toggle: true, checked: settings[key],
+      onClick: (row, paint) => {
+        setters[key](!settings[key]);
+        row.setAttribute('aria-checked', String(settings[key]));
+        paint(settings[key]);
+      },
+    });
+    const choice = (icon, label, key, choices, labelOf) => ({
+      icon, label, chevron: true, value: labelOf(settings[key]),
+      onClick: () => showSheet(() => ({
+        title: label,
+        items: choices.map((c) => ({
+          label: labelOf(c), radio: true, checked: c === settings[key],
+          onClick: () => { setters[key](c); showSheet(shortsRootPanel); },
+        })),
+      })),
+    });
+    const pages = PAGE_CHOICES.includes(settings.maxPages)
+      ? PAGE_CHOICES : [...PAGE_CHOICES, settings.maxPages].sort((a, b) => a - b);
+    return {
+      title: 'Comment timestamps',
+      items: [
+        choice(ICONS.popup, 'Pop-ups while playing', 'shortsPopupPosition', POPUP_CHOICES.map((p) => p.id), popupLabel),
+        choice(ICONS.likes, 'Pop-up minimum likes', 'shortsMinPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
+        choice(ICONS.pages, 'Comment pages per sort', 'maxPages', pages, String),
+        toggle(ICONS.newest, 'Also scan newest comments', 'includeNewest'),
+        toggle(ICONS.chapters, 'Skip chapter lists', 'skipChapterLists'),
+        {
+          icon: ICONS.rescan, label: 'Rescan this Short',
+          onClick: () => { refresh(); sheet.dropdown?.close?.(); },
+        },
+      ],
+    };
+  }
+
+  // Shows our panel in the open menu in place of YouTube's, the way its Captions sub-menu does.
+  function showSheet(build) {
+    const { layout, dropdown } = sheet;
+    if (!layout?.isConnected) return;
+    const { title, items } = build();
+    layout.querySelectorAll(`:scope > .${PREFIX}-sheet`).forEach((n) => n.remove());
+    for (const c of layout.children) {
+      if (c.hasAttribute(`data-${PREFIX}-hidden`)) continue;
+      c.setAttribute(`data-${PREFIX}-hidden`, c.style.display);
+      c.style.display = 'none';
+    }
+    const header = layout.appendChild(yt('div', `ytContextualSheetLayoutHeaderContainer ${PREFIX}-sheet`));
+    header.appendChild(yt('div', 'ytPanelHeaderViewModelHost'))
+      .appendChild(yt('div', 'ytPanelHeaderViewModelTitleWrapper'))
+      .appendChild(yt('h2', 'ytPanelHeaderViewModelTitleHeader ytPanelHeaderViewModelTitleHeaderNonInteractive'))
+      .appendChild(yt('span', 'ytAttributedStringHost ytPanelHeaderViewModelTitle ytAttributedStringWhiteSpacePreWrap', title));
+    const content = layout.appendChild(yt('div', `ytContextualSheetLayoutContentContainer ${PREFIX}-sheet`));
+    const list = content.appendChild(yt('div', 'ytListViewModelHost'));
+    list.setAttribute('role', 'menu');
+    list.append(...items.map(sheetRow));
+    sheet.open = true;
+    dropdown?.refit?.();
+    (list.querySelector('[aria-checked="true"]') || list.firstElementChild)?.focus({ preventScroll: true });
+  }
+
+  // Puts YouTube's menu back as it was (and takes our entry out, in case the menu is reused for another).
+  function restoreSheet() {
+    const { layout } = sheet;
+    document.querySelectorAll(`.${PREFIX}-sheet, .${PREFIX}-sheet-entry`).forEach((n) => n.remove());
+    layout?.querySelectorAll(`[data-${PREFIX}-hidden]`).forEach((c) => {
+      c.style.display = c.getAttribute(`data-${PREFIX}-hidden`);
+      c.removeAttribute(`data-${PREFIX}-hidden`);
+    });
+    Object.assign(sheet, { dropdown: null, layout: null, open: false });
+  }
+
+  function openShortsMenu() {
+    const container = document.querySelector('ytd-popup-container');
+    if (!container) return null;
+    return [...container.querySelectorAll('tp-yt-iron-dropdown')].find((d) =>
+      d.style.display !== 'none' && d.getAttribute('aria-hidden') !== 'true' &&
+      d.positionTarget?.closest?.('ytd-shorts-player-controls')) || null;
+  }
+
+  // Adds our entry under YouTube's own sub-menus (Captions, Playback speed) when a Short's ⋮ menu opens.
+  function checkShortsMenu() {
+    const dropdown = isShorts() ? openShortsMenu() : null;
+    if (sheet.dropdown && sheet.dropdown !== dropdown) restoreSheet();
+    if (!dropdown || sheet.open) return;
+    const list = dropdown.querySelector('yt-sheet-view-model yt-list-view-model');
+    if (!list) return;
+    sheet.dropdown = dropdown;
+    sheet.layout = list.closest('yt-contextual-sheet-layout');
+    if (list.querySelector(`.${PREFIX}-sheet-entry`)) return;
+    const rows = [...list.children];
+    const after = rows.filter((r) => r.querySelector(`.${LI}ChevronIcon`)).pop() || rows[rows.length - 1];
+    const chevron = after?.querySelector(`.${LI}ChevronIcon`);
+    if (chevron) sheet.chevron = chevron.cloneNode(true);
+    const entry = sheetRow({
+      icon: COMMENT_CLOCK, label: 'Comment timestamps', value: gearItemValue(), chevron: true,
+      onClick: () => showSheet(shortsRootPanel),
+    });
+    entry.classList.add(`${PREFIX}-sheet-entry`);
+    list.insertBefore(entry, after ? after.nextSibling : null);
+    dropdown.refit?.();
+  }
+
+  let sheetObserver = null;
+  let sheetQueued = false;
+  function watchShortsMenu() {
+    const container = document.querySelector('ytd-popup-container');
+    if (!container || sheetObserver?.container === container) return;
+    sheetObserver?.disconnect();
+    sheetObserver = new MutationObserver(() => {
+      if (sheetQueued) return;
+      sheetQueued = true;
+      requestAnimationFrame(() => { sheetQueued = false; checkShortsMenu(); });
+    });
+    sheetObserver.container = container;
+    sheetObserver.observe(container, { attributes: true, attributeFilter: ['style', 'aria-hidden'], childList: true, subtree: true });
+  }
+
+  // ---------------------------------------------------------------------------
   // Loading per video
   // ---------------------------------------------------------------------------
 
@@ -999,6 +1224,7 @@
 
   function onNavigate() {
     watchGear();
+    watchShortsMenu();
     const id = getVideoId();
     if (id !== state.videoId) load(id);
     else render();
@@ -1007,6 +1233,6 @@
   document.addEventListener('yt-navigate-finish', onNavigate);
   // Redraw when the duration becomes known or an ad ends.
   document.addEventListener('durationchange', render, true);
-  document.addEventListener('playing', () => { watchGear(); render(); }, true);
+  document.addEventListener('playing', () => { watchGear(); watchShortsMenu(); render(); }, true);
   onNavigate();
 })();

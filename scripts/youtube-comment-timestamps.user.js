@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-19
+// @version      2026-12-19.1
 // @description  Marks the timestamps people mention in a video's comments on the progress bar, with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -34,6 +34,19 @@
   // Settings (Tampermonkey menu)
   // ---------------------------------------------------------------------------
 
+  const POPUP_POSITIONS = [
+    { id: 'top-left', label: 'top left' },
+    { id: 'top', label: 'top' },
+    { id: 'top-right', label: 'top right' },
+    { id: 'right', label: 'right' },
+    { id: 'bottom-right', label: 'bottom right' },
+    { id: 'bottom', label: 'bottom' },
+    { id: 'bottom-left', label: 'bottom left' },
+    { id: 'left', label: 'left' },
+  ];
+  const POPUP_CHOICES = ['off', ...POPUP_POSITIONS.map((p) => p.id)];
+  const popupLabel = (id) => POPUP_POSITIONS.find((p) => p.id === id)?.label || 'off';
+
   const settings = {
     get maxPages() { return GM_getValue('maxPages', 10); },
     set maxPages(v) { GM_setValue('maxPages', v); },
@@ -43,8 +56,13 @@
     set skipChapterLists(v) { GM_setValue('skipChapterLists', v); },
     get fullscreenPeek() { return GM_getValue('fullscreenPeek', false); },
     set fullscreenPeek(v) { GM_setValue('fullscreenPeek', v); },
-    get commentPopups() { return GM_getValue('commentPopups', false); },
-    set commentPopups(v) { GM_setValue('commentPopups', v); },
+    // 'off' or one of POPUP_POSITIONS. Older installs had an on/off toggle; "on" meant top right.
+    get popupPosition() {
+      const v = GM_getValue('popupPosition', null);
+      if (v === 'off' || POPUP_POSITIONS.some((p) => p.id === v)) return v;
+      return GM_getValue('commentPopups', false) ? 'top-right' : 'off';
+    },
+    set popupPosition(v) { GM_setValue('popupPosition', v); },
   };
 
   // Registered with fixed ids so a toggle can relabel its own entry in place (Tampermonkey 4.18+).
@@ -65,9 +83,12 @@
     GM_registerMenuCommand(`Peek markers in full screen while playing: ${onOff(settings.fullscreenPeek)}`, () => {
       settings.fullscreenPeek = !settings.fullscreenPeek; registerMenu();
     }, { id: 'fullscreenPeek' });
-    GM_registerMenuCommand(`Pop up comments as the video plays: ${onOff(settings.commentPopups)}`, () => {
-      settings.commentPopups = !settings.commentPopups; registerMenu();
-      if (!settings.commentPopups) document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
+    // Each click moves to the next position: off → top left → top → … → left → off.
+    GM_registerMenuCommand(`Pop up comments as the video plays: ${popupLabel(settings.popupPosition)}`, () => {
+      const i = POPUP_CHOICES.indexOf(settings.popupPosition);
+      settings.popupPosition = POPUP_CHOICES[(i + 1) % POPUP_CHOICES.length];
+      registerMenu();
+      document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
     }, { id: 'commentPopups' });
   }
   registerMenu();
@@ -288,13 +309,36 @@
       100% { transform: translateY(0); opacity: 0; }
     }
 
-    /* Comment pop-ups in the top-right corner, like YouTube's own in-player notices. */
+    /* Comment pop-ups, styled like YouTube's own in-player notices, in the corner or edge picked in the menu. */
     .${PREFIX}-popups {
-      position: absolute; top: 16px; right: 16px; z-index: 61; width: min(340px, 40%);
-      display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
-      pointer-events: none; transition: top 0.25s cubic-bezier(0.4, 0, 1, 1);
+      position: absolute; z-index: 61; width: min(340px, 40%);
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+      transition: top 0.25s cubic-bezier(0.4, 0, 1, 1), bottom 0.25s cubic-bezier(0.4, 0, 1, 1);
+      --${PREFIX}-dx: 0px; --${PREFIX}-dy: 0px;
     }
-    .ytp-fullscreen:not(.ytp-autohide) .${PREFIX}-popups { top: 72px; }
+    /* Vertical: top edge clears the full-screen title bar, bottom edge clears the controls while they show. */
+    .${PREFIX}-pos-top-left, .${PREFIX}-pos-top, .${PREFIX}-pos-top-right { top: 16px; }
+    .ytp-fullscreen:not(.ytp-autohide) .${PREFIX}-pos-top-left,
+    .ytp-fullscreen:not(.ytp-autohide) .${PREFIX}-pos-top,
+    .ytp-fullscreen:not(.ytp-autohide) .${PREFIX}-pos-top-right { top: 72px; }
+    .${PREFIX}-pos-bottom-left, .${PREFIX}-pos-bottom, .${PREFIX}-pos-bottom-right { bottom: 68px; }
+    .ytp-fullscreen .${PREFIX}-pos-bottom-left,
+    .ytp-fullscreen .${PREFIX}-pos-bottom,
+    .ytp-fullscreen .${PREFIX}-pos-bottom-right { bottom: 96px; }
+    .ytp-autohide .${PREFIX}-pos-bottom-left,
+    .ytp-autohide .${PREFIX}-pos-bottom,
+    .ytp-autohide .${PREFIX}-pos-bottom-right { bottom: 16px; }
+    .${PREFIX}-pos-left, .${PREFIX}-pos-right { top: 50%; transform: translateY(-50%); }
+    /* Horizontal, and which way the cards slide in from. */
+    .${PREFIX}-pos-top-left, .${PREFIX}-pos-left, .${PREFIX}-pos-bottom-left {
+      left: 16px; align-items: flex-start; --${PREFIX}-dx: -12px;
+    }
+    .${PREFIX}-pos-top-right, .${PREFIX}-pos-right, .${PREFIX}-pos-bottom-right {
+      right: 16px; align-items: flex-end; --${PREFIX}-dx: 12px;
+    }
+    .${PREFIX}-pos-top, .${PREFIX}-pos-bottom { left: 50%; transform: translateX(-50%); align-items: center; }
+    .${PREFIX}-pos-top { --${PREFIX}-dy: -12px; }
+    .${PREFIX}-pos-bottom { --${PREFIX}-dy: 12px; }
     .${PREFIX}-popup {
       max-width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px;
       background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -303,11 +347,14 @@
       animation: ${PREFIX}-in 0.25s ease-out;
       transition: opacity 0.3s, transform 0.3s;
     }
-    .${PREFIX}-popup.${PREFIX}-out { opacity: 0; transform: translateX(12px); }
+    .${PREFIX}-popup.${PREFIX}-out { opacity: 0; transform: translate(var(--${PREFIX}-dx), var(--${PREFIX}-dy)); }
     .${PREFIX}-popup .${PREFIX}-author { color: rgba(255, 255, 255, 0.75); }
     .${PREFIX}-popup .${PREFIX}-text { -webkit-line-clamp: 3; font-size: 14px; line-height: 20px; }
     .ytp-fullscreen .${PREFIX}-popup .${PREFIX}-text { font-size: 16px; line-height: 22px; }
-    @keyframes ${PREFIX}-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+    @keyframes ${PREFIX}-in {
+      from { opacity: 0; transform: translate(var(--${PREFIX}-dx), var(--${PREFIX}-dy)); }
+      to { opacity: 1; transform: none; }
+    }
   `);
 
   const el = (tag, cls, text) => {
@@ -476,6 +523,7 @@
   function popup(player, markers) {
     let box = player.querySelector(`.${PREFIX}-popups`);
     if (!box) box = player.appendChild(el('div', 'popups'));
+    box.className = `${PREFIX}-popups ${PREFIX}-pos-${settings.popupPosition}`;
     for (const m of markers) {
       const text = withoutTimestamps(m.text);
       if (!text) continue;
@@ -500,7 +548,8 @@
     lastTime = now;
     if (prev == null || video.paused || now <= prev || now - prev > MAX_JUMP_S) return;
     if (!state.markers.length || getVideoId() !== state.videoId) return;
-    if (!settings.fullscreenPeek && !settings.commentPopups) return;
+    const popups = settings.popupPosition !== 'off';
+    if (!settings.fullscreenPeek && !popups) return;
     const duration = videoDuration();
     if (!duration) return;
     const passed = state.markers.filter((m) => m.time > prev && m.time <= now);
@@ -508,7 +557,7 @@
     if (settings.fullscreenPeek) {
       for (const time of new Set(passed.map((m) => m.time))) peek(player, time, duration);
     }
-    if (settings.commentPopups) {
+    if (popups) {
       popup(player, passed.filter((m, i, all) => all.findIndex((o) => o.commentId === m.commentId) === i));
     }
   }

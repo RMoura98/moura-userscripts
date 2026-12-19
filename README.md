@@ -223,7 +223,7 @@ Puts a small white marker on the progress bar for every timestamp people mention
 
 Two extras while the video plays, both off by default:
 
-- **Pop-ups while playing** — when the video reaches a comment's timestamp, the comment (with the timestamp taken out) pops up over the video for a few seconds, in the corner or edge you pick: top left, top, top right, right, bottom right, bottom, bottom left or left. Comments reaching the same moment share one card (the most-liked one, plus "+N more"), and **Pop-up minimum likes** keeps only well-liked comments (any, 10+, 100+, 1,000+ or 10,000+). When you're signed in, click the thumb on a pop-up to like the comment (click again to unlike).
+- **Pop-ups while playing** — when the video reaches a comment's timestamp, the comment (with the timestamp taken out) pops up over the video for a few seconds, in the corner or edge you pick from a 3×3 grid shaped like the player (each tile shows where the pop-ups go; the middle tile turns them off). Use the arrow keys or click a tile. Comments reaching the same moment share one card (the most-liked one, plus "+N more"), and **Pop-up minimum likes** keeps only well-liked comments (any, 10+, 100+, 1,000+ or 10,000+). When you're signed in, click the thumb on a pop-up to like the comment (click again to unlike).
 - **Comment sparks in full screen** — in full screen, with the controls hidden, a white pixel shoots up from the bottom edge as the video passes a comment's timestamp, brighter for busier moments (the same opacity as its tick on the progress bar).
 
 ### Settings

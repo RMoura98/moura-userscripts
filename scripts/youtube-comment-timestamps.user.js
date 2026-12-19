@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-19.8
+// @version      2026-12-19.9
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -25,6 +25,7 @@
   const MAX_PREVIEWS = 3; // comments shown at once when markers overlap
   const OVERLAP_PX = 2; // ticks closer than this look like one
   const MIN_TICK_OPACITY = 0.3; // a lone comment's tick; the busiest moment's is fully opaque
+  const PREVIEW_WIDTH_PX = 280; // hover cards are this wide (narrower only if the bar is)
   const PAGE_DELAY_MS = [600, 1200]; // random pause between comment pages, to go easy on YouTube
   const CACHE_KEY = 'cache3'; // 'cache' held comments without like counts, 'cache2' without like state
   const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // reuse a video's results for 6 hours
@@ -354,10 +355,12 @@
       width: 3px; margin-left: -1.5px; border-radius: 1px;
       background: rgba(255, 255, 255, calc(${MIN_TICK_OPACITY} + var(--heat, 0) * ${1 - MIN_TICK_OPACITY}));
     }
-    /* Sits right on top of the thumbnail, same width, in place of YouTube's "Pull up" hint. */
+    /* Sits right on top of the thumbnail, in place of YouTube's "Pull up" hint. Wider than the thumbnail so the
+       comment is readable; centred on it, then nudged (--shift) so it never runs past the progress bar's ends. */
     .${PREFIX}-previews {
-      position: absolute; bottom: calc(100% + 6px); left: 0; right: 0;
-      display: flex; flex-direction: column; gap: 4px; pointer-events: none; text-align: left;
+      position: absolute; bottom: calc(100% + 6px); left: 50%; width: ${PREVIEW_WIDTH_PX}px;
+      transform: translateX(calc(-50% + var(--${PREFIX}-shift, 0px)));
+      display: flex; flex-direction: column; gap: 4px; pointer-events: none; text-align: left; z-index: 70;
     }
     .${PREFIX}-has-preview .ytp-tooltip-edu { display: none !important; }
     .${PREFIX}-preview {
@@ -691,7 +694,7 @@
   // ---------------------------------------------------------------------------
 
   function markersNear(event) {
-    const progress = getPlayer()?.querySelector('.ytp-progress-bar');
+    const progress = progressBar();
     const duration = videoDuration();
     if (!progress || !duration || !state.markers.length) return [];
     const rect = progress.getBoundingClientRect();
@@ -787,9 +790,29 @@
     return card;
   }
 
+  // The bar the mouse measures against, and the box YouTube shows the thumbnail in while hovering it.
+  // Shorts use their own progress bar and storyboard instead of the watch player's .ytp-* ones.
+  const progressBar = () => (isShorts() ? shortsProgressLine() : getPlayer()?.querySelector('.ytp-progress-bar'));
+  const hoverTooltip = () => (isShorts()
+    ? shortsProgressLine()?.closest('yt-progress-bar')?.querySelector('.ytPlayerStoryboardHost')
+    : getPlayer()?.querySelector('.ytp-tooltip'));
+  const BAR_SELECTOR = '#movie_player .ytp-progress-bar-container, ytd-reel-video-renderer yt-progress-bar';
+
+  // Keep the card within the progress bar's ends, so it isn't cut off near the start or end of the video.
+  function keepInside(box) {
+    const bar = progressBar()?.getBoundingClientRect();
+    if (!bar) return;
+    box.style.width = `${Math.min(PREVIEW_WIDTH_PX, bar.width)}px`;
+    box.style.setProperty(`--${PREFIX}-shift`, '0px');
+    const r = box.getBoundingClientRect();
+    const shift = r.left < bar.left ? bar.left - r.left : r.right > bar.right ? bar.right - r.right : 0;
+    box.style.setProperty(`--${PREFIX}-shift`, `${shift}px`);
+  }
+
   let shownKey = '';
   function showPreviews(near) {
-    const tooltip = getPlayer()?.querySelector('.ytp-tooltip');
+    const tooltip = hoverTooltip();
+    document.querySelectorAll(`.${PREFIX}-previews`).forEach((b) => { if (b.parentElement !== tooltip) b.remove(); });
     let box = tooltip?.querySelector(`.${PREFIX}-previews`);
     const key = near.slice(0, MAX_PREVIEWS).map((m) => m.key).join('|');
     tooltip?.classList.toggle(`${PREFIX}-has-preview`, near.length > 0);
@@ -798,26 +821,33 @@
       shownKey = '';
       return;
     }
-    if (box && key === shownKey) return;
-    shownKey = key;
-    if (!box) box = tooltip.appendChild(el('div', 'previews'));
-    box.replaceChildren(...near.slice(0, MAX_PREVIEWS).map((m) => previewNode(m)));
-    if (near.length > MAX_PREVIEWS) box.appendChild(el('div', 'more', `+${near.length - MAX_PREVIEWS} more`));
+    if (!box || key !== shownKey) {
+      shownKey = key;
+      if (!box) box = tooltip.appendChild(el('div', 'previews'));
+      box.replaceChildren(...near.slice(0, MAX_PREVIEWS).map((m) => previewNode(m)));
+      if (near.length > MAX_PREVIEWS) box.appendChild(el('div', 'more', `+${near.length - MAX_PREVIEWS} more`));
+    }
+    // The thumbnail follows the mouse, so re-check the edges every move.
+    keepInside(box);
   }
 
   document.addEventListener('mousemove', (event) => {
     if (!state.markers.length) return;
-    const onBar = event.target instanceof Element && event.target.closest('#movie_player .ytp-progress-bar-container');
+    const onBar = event.target instanceof Element && event.target.closest(BAR_SELECTOR);
     showPreviews(onBar ? markersNear(event) : []);
   }, { passive: true });
 
   // Snap to the exact comment time: at this zoom a pixel can be several seconds.
   document.addEventListener('mouseup', (event) => {
-    if (!(event.target instanceof Element) || !event.target.closest('#movie_player .ytp-progress-bar-container')) return;
+    if (!(event.target instanceof Element) || !event.target.closest(BAR_SELECTOR)) return;
     const near = markersNear(event);
     if (!near.length) return;
     const time = near[0].time;
-    setTimeout(() => getPlayer()?.seekTo?.(time, true), 0);
+    setTimeout(() => {
+      const player = getPlayer();
+      if (player?.seekTo) player.seekTo(time, true);
+      else if (getVideo()) getVideo().currentTime = time;
+    }, 0);
   }, true);
 
   // ---------------------------------------------------------------------------

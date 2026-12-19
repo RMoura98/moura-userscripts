@@ -218,7 +218,7 @@ Puts a small white marker on the progress bar for every timestamp people mention
 - Goes easy on YouTube: pages are read one at a time with a short random pause, videos opened in background tabs wait until you look at them, and results are cached for 6 hours so revisiting a video sends no requests.
 - Busier moments stand out: a tick rises taller and brighter the more comments (and likes) point at that moment, like YouTube's "Most replayed" graph.
 - Hover cards show each comment's like count, most-liked first. On comments with many timestamps, the card shows only the line with that timestamp; ticks that land on the same spot show their comments stacked.
-- Works on **Shorts** too: ticks on the Short's progress line and pop-ups (each comment pops up once, not on every loop), using the same settings.
+- Works on **Shorts** too: ticks on the Short's progress line and pop-ups (each comment pops up once, not on every loop).
 - Replaces the [YouTube Timestamps](https://github.com/ris58h/youtube-timestamps) extension; turn that off so you don't get two sets of markers.
 
 Two extras while the video plays, both off by default:
@@ -229,6 +229,8 @@ Two extras while the video plays, both off by default:
 ### Settings
 
 Open the player's gear menu and pick **Comment timestamps** (it also shows how many comments with timestamps it found). Besides the two extras above: how many pages of comments to read per sort (about 20 comments a page, 10 by default), whether to also scan Newest, whether to skip chapter-list comments, and **Rescan this video** to ignore the cache.
+
+On **Shorts**, open the Short's ⋮ menu and pick **Comment timestamps** (under Playback speed). Shorts have their own **Pop-ups while playing** and **Pop-up minimum likes** settings (they start out the same as the video ones), so pop-ups can sit somewhere else on the tall Shorts player. The comment-reading settings are shared with videos, and there's no full-screen peek on Shorts.
 
 | Gear menu | Comment timestamps settings |
 |-----------|-----------------------------|

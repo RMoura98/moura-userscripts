@@ -3,13 +3,12 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-19.2
-// @description  Marks the timestamps people mention in a video's comments on the progress bar, with the comment shown when you hover a marker.
+// @version      2026-12-19.3
+// @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @grant        GM_registerMenuCommand
 // @grant        GM_addStyle
 // @grant        unsafeWindow
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js
@@ -34,7 +33,7 @@
   const pageDelay = () => sleep(PAGE_DELAY_MS[0] + Math.random() * (PAGE_DELAY_MS[1] - PAGE_DELAY_MS[0]));
 
   // ---------------------------------------------------------------------------
-  // Settings (stored with GM_setValue; changed from the player's gear menu or the Tampermonkey menu)
+  // Settings (stored with GM_setValue; changed from the player's gear menu)
   // ---------------------------------------------------------------------------
 
   const POPUP_POSITIONS = [
@@ -73,7 +72,7 @@
     set minPopupLikes(v) { GM_setValue('minPopupLikes', v); },
   };
 
-  // Every setting change goes through here, so both menus behave the same.
+  // Every setting change goes through here, so it takes effect right away.
   const setters = {
     maxPages(n) { settings.maxPages = n; refresh(); },
     includeNewest(v) { settings.includeNewest = v; refresh(); },
@@ -85,34 +84,6 @@
     },
     minPopupLikes(n) { settings.minPopupLikes = n; },
   };
-  const next = (list, current) => list[(list.indexOf(current) + 1) % list.length];
-
-  // Backup for the gear menu. Fixed ids let an entry relabel itself in place (Tampermonkey 4.18+);
-  // autoClose: false keeps the menu open so you can see the new value and click again to cycle.
-  function registerMenu() {
-    const onOff = (v) => (v ? 'on' : 'off');
-    const keepOpen = (id) => ({ id, autoClose: false });
-    GM_registerMenuCommand(`Pop up comments as the video plays: ${popupLabel(settings.popupPosition).toLowerCase()}`, () => {
-      setters.popupPosition(next(POPUP_CHOICES.map((p) => p.id), settings.popupPosition)); registerMenu();
-    }, keepOpen('commentPopups'));
-    GM_registerMenuCommand(`Pop-ups only for comments with likes: ${minLikesLabel(settings.minPopupLikes).toLowerCase()}`, () => {
-      setters.minPopupLikes(next(MIN_LIKES_CHOICES, settings.minPopupLikes)); registerMenu();
-    }, keepOpen('minPopupLikes'));
-    GM_registerMenuCommand(`Peek markers in full screen while playing: ${onOff(settings.fullscreenPeek)}`, () => {
-      setters.fullscreenPeek(!settings.fullscreenPeek); registerMenu();
-    }, keepOpen('fullscreenPeek'));
-    GM_registerMenuCommand(`Comment pages to scan per sort: ${settings.maxPages}`, () => {
-      setters.maxPages(next(PAGE_CHOICES, settings.maxPages) || PAGE_CHOICES[0]); registerMenu();
-    }, keepOpen('maxPages'));
-    GM_registerMenuCommand(`Also scan newest comments: ${onOff(settings.includeNewest)}`, () => {
-      setters.includeNewest(!settings.includeNewest); registerMenu();
-    }, keepOpen('includeNewest'));
-    GM_registerMenuCommand(`Skip chapter-list comments: ${onOff(settings.skipChapterLists)}`, () => {
-      setters.skipChapterLists(!settings.skipChapterLists); registerMenu();
-    }, keepOpen('skipChapterLists'));
-    GM_registerMenuCommand('Rescan this video\'s comments', () => refresh(), { id: 'refresh' });
-  }
-  registerMenu();
 
   // ---------------------------------------------------------------------------
   // Innertube requests (key, version and context come from the page itself)
@@ -390,6 +361,14 @@
     .${PREFIX}-pos-top, .${PREFIX}-pos-bottom { left: 50%; transform: translateX(-50%); align-items: center; }
     .${PREFIX}-pos-top { --${PREFIX}-dy: -12px; }
     .${PREFIX}-pos-bottom { --${PREFIX}-dy: 12px; }
+    /* Shorts: narrow, tall player with buttons along the top and the title and channel along the bottom. */
+    .${PREFIX}-popups.${PREFIX}-shorts { width: min(340px, 84%); }
+    .${PREFIX}-popups.${PREFIX}-shorts.${PREFIX}-pos-top-left,
+    .${PREFIX}-popups.${PREFIX}-shorts.${PREFIX}-pos-top,
+    .${PREFIX}-popups.${PREFIX}-shorts.${PREFIX}-pos-top-right { top: 72px; }
+    .${PREFIX}-popups.${PREFIX}-shorts.${PREFIX}-pos-bottom-left,
+    .${PREFIX}-popups.${PREFIX}-shorts.${PREFIX}-pos-bottom,
+    .${PREFIX}-popups.${PREFIX}-shorts.${PREFIX}-pos-bottom-right { bottom: 140px; }
     .${PREFIX}-popup {
       max-width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px;
       background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -446,9 +425,24 @@
   };
   const COMMENT_CLOCK = 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM12.5 6H11v5l4.25 2.52.75-1.23-3.5-2.08V6z';
 
-  const getPlayer = () => document.getElementById('movie_player');
+  // Shorts have their own player and progress bar; the watch player (#movie_player) stays in the page, hidden.
+  const isShorts = () => location.pathname.startsWith('/shorts/');
+  const getPlayer = () => document.getElementById(isShorts() ? 'shorts-player' : 'movie_player');
   const getVideo = () => getPlayer()?.querySelector('video');
-  const getVideoId = () => (location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null);
+  function getVideoId() {
+    if (location.pathname === '/watch') return new URLSearchParams(location.search).get('v');
+    if (isShorts()) return location.pathname.split('/')[2] || null;
+    return null;
+  }
+
+  // The Shorts progress line of the Short on screen (each Short in the feed has its own).
+  function shortsProgressLine() {
+    return [...document.querySelectorAll('ytd-reel-video-renderer yt-progress-bar .ytProgressBarLineHost')]
+      .find((n) => {
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && r.bottom > 0 && r.top < innerHeight;
+      }) || null;
+  }
 
   function videoDuration() {
     const player = getPlayer();
@@ -456,7 +450,7 @@
     return player.getDuration?.() || getVideo()?.duration || 0;
   }
 
-  let state = { videoId: null, markers: [], keys: new Set(), withTimestamps: new Map(), loading: false };
+  let state = { videoId: null, markers: [], keys: new Set(), withTimestamps: new Map(), loading: false, popped: new Set() };
 
   // How much each moment is talked about: the comments within a short window around it,
   // each counting a bit more when it has lots of likes. Scaled to 0..1 across the video.
@@ -481,8 +475,12 @@
   }
 
   function render() {
-    const container = document.querySelector('#movie_player .ytp-chapters-container') ||
-      document.querySelector('#movie_player .ytp-progress-bar');
+    const shorts = isShorts();
+    const container = shorts ? shortsProgressLine()
+      : document.querySelector('#movie_player .ytp-chapters-container') ||
+        document.querySelector('#movie_player .ytp-progress-bar');
+    // A bar left on another Short's line (or on the hidden watch player) is stale.
+    document.querySelectorAll(`.${PREFIX}-bar`).forEach((b) => { if (b.parentElement !== container) b.remove(); });
     if (!container) return;
     let bar = container.querySelector(`.${PREFIX}-bar`);
     const duration = videoDuration();
@@ -492,7 +490,7 @@
     }
     if (!bar) {
       bar = container.appendChild(el('div', 'bar'));
-      bar.classList.add('ytp-progress-list');
+      if (!shorts) bar.classList.add('ytp-progress-list');
     }
     const markers = state.markers.filter((m) => m.time <= duration);
     const heat = heatLevels(markers, duration);
@@ -647,7 +645,7 @@
     if (!shown.length) return;
     let box = player.querySelector(`.${PREFIX}-popups`);
     if (!box) box = player.appendChild(el('div', 'popups'));
-    box.className = `${PREFIX}-popups ${PREFIX}-pos-${settings.popupPosition}`;
+    box.className = `${PREFIX}-popups ${PREFIX}-pos-${settings.popupPosition}${isShorts() ? ` ${PREFIX}-shorts` : ''}`;
     const card = previewNode(shown[0]);
     card.className = `${PREFIX}-popup`;
     if (shown.length > 1) {
@@ -682,9 +680,12 @@
     }
     if (popups) {
       const minLikes = settings.minPopupLikes;
+      // Shorts loop, so there each comment pops up only the first time round.
       const liked = passed
         .filter((m) => (m.likes || 0) >= minLikes)
+        .filter((m) => !isShorts() || !state.popped.has(m.key))
         .filter((m, i, all) => all.findIndex((o) => o.commentId === m.commentId) === i);
+      liked.forEach((m) => state.popped.add(m.key));
       if (liked.length) popup(player, liked);
     }
   }
@@ -942,7 +943,7 @@
   }
 
   async function load(videoId) {
-    state = { videoId, markers: [], keys: new Set(), withTimestamps: new Map(), loading: !!videoId };
+    state = { videoId, markers: [], keys: new Set(), withTimestamps: new Map(), loading: !!videoId, popped: new Set() };
     lastTime = null;
     document.querySelectorAll(`.${PREFIX}-popups, .${PREFIX}-peek`).forEach((n) => n.remove());
     render();

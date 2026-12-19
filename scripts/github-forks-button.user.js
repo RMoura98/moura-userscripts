@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-11-25
+// @version      2026-12-19
 // @description  Adds a small forks-list icon button joined to the Fork button on repos you can administer (where the Settings tab is visible).
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -29,7 +29,20 @@
   const FALLBACK_BTN_CLASS = "prc-Button-ButtonBase-9n-Xk prc-Button-IconButton-fyge7";
   const FALLBACK_TIP_CLASS = "prc-TooltipV2-Tooltip-tLeuB";
 
+  // GitHub has shipped Fork as "fork-button" (+ separate caret) and, since Dec 2026,
+  // as a single "fork-dropdown-button" that opens the forks menu.
+  const FORK_SELECTORS = ['[data-testid="fork-button"]', '[data-testid="fork-dropdown-button"]'];
+
   let uid = 0;
+
+  /** The visible Fork button in the repo header, whichever markup GitHub is serving. */
+  function findForkButton() {
+    for (const sel of FORK_SELECTORS) {
+      const el = document.querySelector(sel);
+      if (el) return el;
+    }
+    return null;
+  }
 
   /** "/owner/repo" for the current page, or null. */
   function repoPath() {
@@ -59,7 +72,7 @@
     style.id = STYLE_ID;
     style.textContent = `
       li:has(> [${ITEM_ATTR}][data-joined]) { display: flex; align-items: center; }
-      li:has(> [${ITEM_ATTR}][data-joined]) > [data-testid="fork-button"] {
+      li:has(> [${ITEM_ATTR}][data-joined]) > :is([data-testid="fork-button"], [data-testid="fork-dropdown-button"]) {
         border-top-right-radius: 0;
         border-bottom-right-radius: 0;
       }
@@ -179,7 +192,7 @@
 
   function sync() {
     const base = repoPath();
-    const forkBtn = document.querySelector('[data-testid="fork-button"]');
+    const forkBtn = findForkButton();
     const existing = document.querySelectorAll(`[${ITEM_ATTR}]`);
     const wanted = !!(base && forkBtn && hasSettingsTab(base));
     const place = wanted ? placement(forkBtn) : null;

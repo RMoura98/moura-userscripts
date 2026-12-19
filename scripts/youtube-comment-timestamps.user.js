@@ -410,7 +410,8 @@
 
     /* Our sub-panels in the player's gear menu: YouTube's own ytp-panel markup, plus a scroll cap. */
     .${PREFIX}-panel .ytp-panel-menu { overflow-y: auto; }
-    .${PREFIX}-panel .ytp-menuitem[aria-haspopup="true"] .ytp-menuitem-content { white-space: nowrap; }
+    .${PREFIX}-panel .ytp-menuitem-label, .${PREFIX}-panel .ytp-menuitem-content,
+    .${PREFIX}-menuitem .ytp-menuitem-label, .${PREFIX}-menuitem .ytp-menuitem-content { white-space: nowrap; }
   `);
 
   const el = (tag, cls, text) => {
@@ -762,7 +763,7 @@
         choice('Pop-ups while playing', 'popupPosition', POPUP_CHOICES.map((p) => p.id), popupLabel),
         choice('Pop-up minimum likes', 'minPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
         toggle('Peek ticks in full screen', 'fullscreenPeek'),
-        choice('Comment pages per sort', 'maxPages', pages, (n) => `${n} (~${n * 20} comments)`),
+        choice('Comment pages per sort', 'maxPages', pages, String),
         toggle('Also scan newest comments', 'includeNewest'),
         toggle('Skip chapter lists', 'skipChapterLists'),
         {
@@ -801,7 +802,7 @@
     content.appendChild(panel);
     const player = getPlayer();
     const maxHeight = Math.max(160, (player?.clientHeight || 400) - 90);
-    const width = Math.max(gear.mainSize?.width || 250, panel.scrollWidth);
+    const width = Math.min(neededWidth(panel), (player?.clientWidth || 600) - 24);
     const height = Math.min(panel.scrollHeight, maxHeight);
     const list = panel.querySelector('.ytp-panel-menu');
     list.style.height = `${height - panel.querySelector('.ytp-panel-header').offsetHeight}px`;
@@ -810,6 +811,12 @@
       n.style.height = `${height}px`;
     }
     (list.querySelector('[aria-checked="true"]') || list.firstElementChild)?.focus({ preventScroll: true });
+  }
+
+  // Labels don't wrap, so a too-narrow panel overflows: widen it to its content (never narrower than YouTube's).
+  function neededWidth(panel) {
+    const list = panel.querySelector('.ytp-panel-menu');
+    return Math.ceil(Math.max(gear.mainSize?.width || 250, panel.scrollWidth, list?.scrollWidth || 0));
   }
 
   function pushPanel(build) {
@@ -868,6 +875,10 @@
     const height = Math.min(list.scrollHeight, maxHeight);
     if (Math.abs(parseFloat(list.style.height) - height) > 1) {
       for (const n of [list, main, menu]) n.style.height = `${height}px`;
+    }
+    const width = Math.min(Math.ceil(list.scrollWidth), (player?.clientWidth || 600) - 24);
+    if (width > menu.offsetWidth + 1) {
+      for (const n of [main, menu]) n.style.width = `${width}px`;
     }
     gear.mainSize = { width: menu.offsetWidth, height: menu.offsetHeight };
   }

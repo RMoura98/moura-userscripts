@@ -1,14 +1,18 @@
 // ==UserScript==
-// @name         YouTube Notification Queue – "Add to queue" on notifications
+// @name         YouTube Notification Queue – "Add to queue" on notifications and hover previews
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-19
-// @description  Adds YouTube's "Add to queue" button to the videos in the notifications (bell) menu, so you can queue them without opening each one.
+// @version      2026-12-19.1
+// @description  Adds YouTube's "Add to queue" button to the videos in the notifications (bell) menu and to the hover previews in feeds (under the mute and captions buttons), so you can queue videos without opening them.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
-// @grant        none
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_registerMenuCommand
+// @grant        GM_unregisterMenuCommand
+// @grant        unsafeWindow
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js
 // @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js
 // ==/UserScript==
@@ -16,8 +20,12 @@
 (function () {
   'use strict';
 
+  // YouTube's app object lives in the page; the script manager may run us in a separate world.
+  const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
   const MARK = 'data-moura-nq'; // set on notifications that already have the button
   const BTN_CLASS = 'moura-nq-btn';
+  const PREVIEW_CLASS = 'moura-nq-preview';
   const STYLE_ID = 'moura-nq-style';
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -26,6 +34,13 @@
     queue: 'M21 16h-7v-1h7v1zm0-5H9v1h12v-1zm0-4H3v1h18V7zm-11 8-7-4v8l7-4z',
     done: 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z',
   };
+
+  // Each place has its own toggle in the Tampermonkey menu; both on by default.
+  const PLACES = [
+    { key: 'notifications', label: 'Notifications menu' },
+    { key: 'previews', label: 'Hover previews' },
+  ];
+  const enabled = (key) => GM_getValue(key, true);
 
   // ---------------------------------------------------------------------------
   // Queueing: the same command YouTube's own "Add to queue" menu item sends
@@ -54,16 +69,17 @@
 
   // Hands the command to YouTube's app, which adds the video, opens the miniplayer queue and shows its toast.
   function addToQueue(videoId) {
-    const app = document.querySelector('ytd-app');
+    const app = W.document.querySelector('ytd-app');
     if (typeof app?.handleCommandWithCommandHandler !== 'function') {
       throw new Error('YouTube command handler not found.');
     }
-    app.handleCommandWithCommandHandler(queueCommand(videoId), app);
+    // Built in the page's world so YouTube's code can read it.
+    const command = W.JSON.parse(JSON.stringify(queueCommand(videoId)));
+    app.handleCommandWithCommandHandler(command, app);
   }
 
-  /** Video id of a notification: /watch?v=ID or /shorts/ID; null for posts and other kinds. */
-  function videoIdOf(notification) {
-    const href = notification.querySelector('a.yt-simple-endpoint[href]')?.getAttribute('href');
+  /** Video id from a /watch?v=ID or /shorts/ID link; null for posts and other kinds. */
+  function videoIdFromHref(href) {
     if (!href) return null;
     const url = new URL(href, location.origin);
     if (url.pathname === '/watch') return url.searchParams.get('v');
@@ -72,7 +88,103 @@
   }
 
   // ---------------------------------------------------------------------------
-  // UI: the small dark square YouTube shows on hovered thumbnails
+  // Shared button behaviour
+  // ---------------------------------------------------------------------------
+
+  function svgIcon(size) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', ICONS.queue);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function setDone(btn, done) {
+    btn.querySelector('path').setAttribute('d', done ? ICONS.done : ICONS.queue);
+    const label = done ? 'Added to queue' : 'Add to queue';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.toggleAttribute('data-done', done);
+  }
+
+  // Notifications and previews are links: keep presses on the button from opening the video.
+  function wire(btn, getVideoId) {
+    btn.type = 'button';
+    setDone(btn, false);
+    const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
+    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'tap']) btn.addEventListener(type, swallow, true);
+    btn.addEventListener('click', (e) => {
+      swallow(e);
+      const videoId = getVideoId();
+      if (!videoId) return;
+      try {
+        addToQueue(videoId);
+        btn.dataset.videoId = videoId;
+        setDone(btn, true);
+      } catch (err) {
+        console.warn('[YouTube Notification Queue]', err);
+      }
+    }, true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Notifications menu: the small dark square YouTube shows on hovered thumbnails
+  // ---------------------------------------------------------------------------
+
+  function decorateNotification(notification) {
+    const videoId = videoIdFromHref(notification.querySelector('a.yt-simple-endpoint[href]')?.getAttribute('href'));
+    const thumb = notification.querySelector('.thumbnail-container');
+    // Re-check when YouTube reuses the element for another notification.
+    if (notification.getAttribute(MARK) === (videoId || '-')) return;
+    notification.querySelector(`.${BTN_CLASS}`)?.remove();
+    notification.setAttribute(MARK, videoId || '-');
+    if (!videoId || !thumb) return;
+    const btn = document.createElement('button');
+    btn.className = BTN_CLASS;
+    btn.appendChild(svgIcon(20));
+    wire(btn, () => videoId);
+    thumb.appendChild(btn);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hover previews: a round button under YouTube's mute and captions buttons
+  // ---------------------------------------------------------------------------
+
+  /** The video playing in the shared preview element that holds these controls. */
+  function previewVideoId(controls) {
+    const preview = controls.closest('#video-preview, ytd-video-preview, [class*="VideoPreviewContainer"]') || document;
+    const link = preview.querySelector('a[href*="/watch?v="], a[href^="/shorts/"]');
+    return videoIdFromHref(link?.getAttribute('href'));
+  }
+
+  function decoratePreview(controls) {
+    let wrap = controls.querySelector(`.${PREVIEW_CLASS}`);
+    if (!wrap) {
+      // Same markup as the mute/captions buttons, so YouTube's own styles apply.
+      wrap = document.createElement('div');
+      wrap.className = `ytInlinePlayerControlsTopRightControlsCircleButton ${PREVIEW_CLASS}`;
+      const icon = document.createElement('div');
+      icon.className = 'ytInlinePlayerControlsButtonIcon';
+      const btn = document.createElement('button');
+      btn.className = 'ytmMuteButtonButton';
+      btn.appendChild(svgIcon(24));
+      wire(btn, () => previewVideoId(controls));
+      icon.appendChild(btn);
+      wrap.appendChild(icon);
+      controls.appendChild(wrap);
+    }
+    // The preview element is reused for every card: reset the check when it moves to another video.
+    const btn = wrap.querySelector('button');
+    if (btn.hasAttribute('data-done') && btn.dataset.videoId !== previewVideoId(controls)) setDone(btn, false);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Setup
   // ---------------------------------------------------------------------------
 
   function ensureStyle() {
@@ -91,67 +203,48 @@
       ytd-notification-renderer:hover .${BTN_CLASS},
       .${BTN_CLASS}:focus-visible,
       .${BTN_CLASS}[data-done] { opacity: 1; }
-      .${BTN_CLASS} svg { width: 20px; height: 20px; fill: currentColor; pointer-events: none; }
+      .${BTN_CLASS} svg, .${PREVIEW_CLASS} svg { fill: currentColor; pointer-events: none; }
+      .${PREVIEW_CLASS} button { color: #fff; cursor: pointer; }
     `;
     document.head.appendChild(style);
   }
 
-  // Built node by node: YouTube's Trusted Types policy blocks innerHTML.
-  function buildButton(videoId) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = BTN_CLASS;
-    btn.title = 'Add to queue';
-    btn.setAttribute('aria-label', 'Add to queue');
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', ICONS.queue);
-    svg.appendChild(path);
-    btn.appendChild(svg);
-
-    // The whole notification is a link: keep presses on the button from opening the video.
-    const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
-    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'tap']) btn.addEventListener(type, swallow, true);
-    btn.addEventListener('click', (e) => {
-      swallow(e);
-      try {
-        addToQueue(videoId);
-        path.setAttribute('d', ICONS.done);
-        btn.title = 'Added to queue';
-        btn.setAttribute('aria-label', 'Added to queue');
-        btn.setAttribute('data-done', '');
-      } catch (err) {
-        console.warn('[YouTube Notification Queue]', err);
-      }
-    }, true);
-    return btn;
+  function run() {
+    if (enabled('notifications')) document.querySelectorAll('ytd-notification-renderer').forEach(decorateNotification);
+    if (enabled('previews')) document.querySelectorAll('.ytInlinePlayerControlsTopRightControls').forEach(decoratePreview);
   }
 
-  function decorate(notification) {
-    const videoId = videoIdOf(notification);
-    const thumb = notification.querySelector('.thumbnail-container');
-    // Re-check when YouTube reuses the element for another notification.
-    if (notification.getAttribute(MARK) === (videoId || '-')) return;
-    notification.querySelector(`.${BTN_CLASS}`)?.remove();
-    notification.setAttribute(MARK, videoId || '-');
-    if (!videoId || !thumb) return;
-    ensureStyle();
-    thumb.appendChild(buildButton(videoId));
+  function removeAll() {
+    document.querySelectorAll(`.${BTN_CLASS}, .${PREVIEW_CLASS}`).forEach((el) => el.remove());
+    document.querySelectorAll(`[${MARK}]`).forEach((el) => el.removeAttribute(MARK));
   }
 
-  // The bell menu is rendered lazily and re-rendered when it reopens: check on DOM changes, once per frame.
+  const menuIds = [];
+  function registerMenu() {
+    if (typeof GM_unregisterMenuCommand === 'function') menuIds.splice(0).forEach((id) => GM_unregisterMenuCommand(id));
+    for (const { key, label } of PLACES) {
+      menuIds.push(GM_registerMenuCommand(`${enabled(key) ? '✓' : '✗'} Queue button on ${label}`, () => {
+        GM_setValue(key, !enabled(key));
+        removeAll();
+        run();
+        registerMenu();
+      }));
+    }
+  }
+
+  // Both the bell menu and the hover preview are rendered lazily and reused: check on DOM changes, once per frame.
   let queued = false;
   function schedule() {
     if (queued) return;
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      document.querySelectorAll('ytd-notification-renderer').forEach(decorate);
+      run();
     });
   }
 
+  ensureStyle();
+  registerMenu();
   schedule();
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
 })();

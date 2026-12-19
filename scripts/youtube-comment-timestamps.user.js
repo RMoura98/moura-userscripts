@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-18.1
+// @version      2026-12-19
 // @description  Marks the timestamps people mention in a video's comments on the progress bar, with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -41,20 +41,36 @@
     set includeNewest(v) { GM_setValue('includeNewest', v); },
     get skipChapterLists() { return GM_getValue('skipChapterLists', false); },
     set skipChapterLists(v) { GM_setValue('skipChapterLists', v); },
+    get fullscreenPeek() { return GM_getValue('fullscreenPeek', false); },
+    set fullscreenPeek(v) { GM_setValue('fullscreenPeek', v); },
+    get commentPopups() { return GM_getValue('commentPopups', false); },
+    set commentPopups(v) { GM_setValue('commentPopups', v); },
   };
 
-  GM_registerMenuCommand(`Comment pages to scan per sort (now ${settings.maxPages})`, () => {
-    const answer = prompt('How many pages of comments to read per sort order? Each page is about 20 comments.', settings.maxPages);
-    const n = parseInt(answer, 10);
-    if (n > 0) { settings.maxPages = n; refresh(); }
-  });
-  GM_registerMenuCommand(`Also scan newest comments: ${settings.includeNewest ? 'on' : 'off'}`, () => {
-    settings.includeNewest = !settings.includeNewest; refresh();
-  });
-  GM_registerMenuCommand('Refresh this video\'s comment timestamps', () => refresh());
-  GM_registerMenuCommand(`Skip chapter-list comments: ${settings.skipChapterLists ? 'on' : 'off'}`, () => {
-    settings.skipChapterLists = !settings.skipChapterLists; reload();
-  });
+  // Registered with fixed ids so a toggle can relabel its own entry in place (Tampermonkey 4.18+).
+  function registerMenu() {
+    const onOff = (v) => (v ? 'on' : 'off');
+    GM_registerMenuCommand(`Comment pages to scan per sort (now ${settings.maxPages})`, () => {
+      const answer = prompt('How many pages of comments to read per sort order? Each page is about 20 comments.', settings.maxPages);
+      const n = parseInt(answer, 10);
+      if (n > 0) { settings.maxPages = n; registerMenu(); refresh(); }
+    }, { id: 'maxPages' });
+    GM_registerMenuCommand(`Also scan newest comments: ${onOff(settings.includeNewest)}`, () => {
+      settings.includeNewest = !settings.includeNewest; registerMenu(); refresh();
+    }, { id: 'includeNewest' });
+    GM_registerMenuCommand('Refresh this video\'s comment timestamps', () => refresh(), { id: 'refresh' });
+    GM_registerMenuCommand(`Skip chapter-list comments: ${onOff(settings.skipChapterLists)}`, () => {
+      settings.skipChapterLists = !settings.skipChapterLists; registerMenu(); reload();
+    }, { id: 'skipChapterLists' });
+    GM_registerMenuCommand(`Peek markers in full screen while playing: ${onOff(settings.fullscreenPeek)}`, () => {
+      settings.fullscreenPeek = !settings.fullscreenPeek; registerMenu();
+    }, { id: 'fullscreenPeek' });
+    GM_registerMenuCommand(`Pop up comments as the video plays: ${onOff(settings.commentPopups)}`, () => {
+      settings.commentPopups = !settings.commentPopups; registerMenu();
+      if (!settings.commentPopups) document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
+    }, { id: 'commentPopups' });
+  }
+  registerMenu();
 
   // ---------------------------------------------------------------------------
   // Innertube requests (key, version and context come from the page itself)
@@ -258,6 +274,40 @@
     }
     .${PREFIX}-text b { color: #3ea6ff; font-weight: 500; }
     .${PREFIX}-more { font-size: 12px; color: #aaa; text-align: center; }
+
+    /* Full screen, controls hidden: the white tick peeks up from the bottom edge as playback passes it. */
+    .${PREFIX}-peek {
+      position: absolute; bottom: 0; width: 3px; height: 7px; margin-left: -1.5px;
+      background: rgba(255, 255, 255, 0.9); border-radius: 1px 1px 0 0;
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); pointer-events: none; z-index: 60;
+      animation: ${PREFIX}-peek 3.5s ease forwards;
+    }
+    @keyframes ${PREFIX}-peek {
+      0% { transform: translateY(100%); opacity: 1; }
+      10%, 75% { transform: translateY(0); opacity: 1; }
+      100% { transform: translateY(0); opacity: 0; }
+    }
+
+    /* Comment pop-ups in the top-right corner, like YouTube's own in-player notices. */
+    .${PREFIX}-popups {
+      position: absolute; top: 16px; right: 16px; z-index: 61; width: min(340px, 40%);
+      display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+      pointer-events: none; transition: top 0.25s cubic-bezier(0.4, 0, 1, 1);
+    }
+    .ytp-fullscreen:not(.ytp-autohide) .${PREFIX}-popups { top: 72px; }
+    .${PREFIX}-popup {
+      max-width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px;
+      background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      color: #fff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.5); text-align: left;
+      font-family: "YouTube Noto", "Roboto", Arial, sans-serif;
+      animation: ${PREFIX}-in 0.25s ease-out;
+      transition: opacity 0.3s, transform 0.3s;
+    }
+    .${PREFIX}-popup.${PREFIX}-out { opacity: 0; transform: translateX(12px); }
+    .${PREFIX}-popup .${PREFIX}-author { color: rgba(255, 255, 255, 0.75); }
+    .${PREFIX}-popup .${PREFIX}-text { -webkit-line-clamp: 3; font-size: 14px; line-height: 20px; }
+    .ytp-fullscreen .${PREFIX}-popup .${PREFIX}-text { font-size: 16px; line-height: 22px; }
+    @keyframes ${PREFIX}-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
   `);
 
   const el = (tag, cls, text) => {
@@ -351,7 +401,7 @@
     }
     author.appendChild(el('span', null, m.author));
     const text = el('div', 'text');
-    const i = m.text.indexOf(m.label);
+    const i = m.label ? m.text.indexOf(m.label) : -1;
     if (i >= 0) {
       text.append(m.text.slice(0, i), el('b', null, m.label), m.text.slice(i + m.label.length));
     } else {
@@ -395,6 +445,78 @@
   }, true);
 
   // ---------------------------------------------------------------------------
+  // While playing: full-screen peek ticks and comment pop-ups (both off by default)
+  // ---------------------------------------------------------------------------
+
+  const MAX_POPUPS = 2;
+  const MAX_JUMP_S = 2; // a bigger jump between time updates is a seek, so nothing in between "plays"
+  let lastTime = null;
+
+  // The comment with every timestamp taken out, plus leftover separators at the start/end.
+  function withoutTimestamps(text) {
+    return text
+      .replace(TIMESTAMP, ' ')
+      .split('\n').map((line) => line.replace(/[ \t]+/g, ' ').trim()).filter(Boolean).join('\n')
+      .replace(/^[\s\-–—:|,.@]+|[\s\-–—:|,@]+$/g, '')
+      .trim();
+  }
+
+  function peek(player, time, duration) {
+    if (!player.classList.contains('ytp-fullscreen') || !player.classList.contains('ytp-autohide')) return;
+    const bar = player.querySelector('.ytp-progress-bar');
+    if (!bar) return;
+    const p = player.getBoundingClientRect();
+    const b = bar.getBoundingClientRect();
+    const tick = el('div', 'peek');
+    tick.style.left = `${b.left - p.left + (time / duration) * b.width}px`;
+    tick.addEventListener('animationend', () => tick.remove());
+    player.appendChild(tick);
+  }
+
+  function popup(player, markers) {
+    let box = player.querySelector(`.${PREFIX}-popups`);
+    if (!box) box = player.appendChild(el('div', 'popups'));
+    for (const m of markers) {
+      const text = withoutTimestamps(m.text);
+      if (!text) continue;
+      const card = previewNode({ ...m, text, label: '' });
+      card.className = `${PREFIX}-popup`;
+      box.appendChild(card);
+      const ms = Math.min(10000, 4000 + text.length * 45);
+      setTimeout(() => {
+        card.classList.add(`${PREFIX}-out`);
+        setTimeout(() => card.remove(), 300);
+      }, ms);
+    }
+    while (box.children.length > MAX_POPUPS) box.firstElementChild.remove();
+  }
+
+  function onTimeUpdate(event) {
+    const video = event.target;
+    const player = getPlayer();
+    if (!(video instanceof HTMLVideoElement) || !player?.contains(video)) return;
+    const now = video.currentTime;
+    const prev = lastTime;
+    lastTime = now;
+    if (prev == null || video.paused || now <= prev || now - prev > MAX_JUMP_S) return;
+    if (!state.markers.length || getVideoId() !== state.videoId) return;
+    if (!settings.fullscreenPeek && !settings.commentPopups) return;
+    const duration = videoDuration();
+    if (!duration) return;
+    const passed = state.markers.filter((m) => m.time > prev && m.time <= now);
+    if (!passed.length) return;
+    if (settings.fullscreenPeek) {
+      for (const time of new Set(passed.map((m) => m.time))) peek(player, time, duration);
+    }
+    if (settings.commentPopups) {
+      popup(player, passed.filter((m, i, all) => all.findIndex((o) => o.commentId === m.commentId) === i));
+    }
+  }
+
+  document.addEventListener('timeupdate', onTimeUpdate, true);
+  document.addEventListener('seeking', () => { lastTime = null; }, true);
+
+  // ---------------------------------------------------------------------------
   // Loading per video
   // ---------------------------------------------------------------------------
 
@@ -413,6 +535,8 @@
 
   async function load(videoId) {
     state = { videoId, markers: [], keys: new Set(), withTimestamps: new Map() };
+    lastTime = null;
+    document.querySelectorAll(`.${PREFIX}-popups, .${PREFIX}-peek`).forEach((n) => n.remove());
     render();
     if (!videoId) return;
     const isStale = () => state.videoId !== videoId;

@@ -686,7 +686,7 @@
   // Settings in the player's gear menu, built from YouTube's own menu markup
   // ---------------------------------------------------------------------------
 
-  const gear = { stack: [], mainPanel: null, mainSize: null };
+  const gear = { stack: [], mainPanel: null, mainSize: null, panelSize: null };
 
   function gearMenu() {
     return getPlayer()?.querySelector('.ytp-settings-menu') || null;
@@ -806,11 +806,21 @@
     const height = Math.min(panel.scrollHeight, maxHeight);
     const list = panel.querySelector('.ytp-panel-menu');
     list.style.height = `${height - panel.querySelector('.ytp-panel-header').offsetHeight}px`;
-    for (const n of [menu, panel]) {
-      n.style.width = `${width}px`;
-      n.style.height = `${height}px`;
-    }
+    gear.panelSize = { width, height };
+    applyPanelSize();
     (list.querySelector('[aria-checked="true"]') || list.firstElementChild)?.focus({ preventScroll: true });
+  }
+
+  // YouTube resizes the menu to its own (hidden) main panel after a click, so this is re-applied whenever it does.
+  function applyPanelSize() {
+    const menu = gearMenu();
+    const panel = menu?.querySelector(`.${PREFIX}-panel`);
+    if (!panel || !gear.panelSize) return;
+    const { width, height } = gear.panelSize;
+    for (const n of [menu, panel]) {
+      if (n.style.width !== `${width}px`) n.style.width = `${width}px`;
+      if (n.style.height !== `${height}px`) n.style.height = `${height}px`;
+    }
   }
 
   // Labels don't wrap, so a too-narrow panel overflows: widen it to its content (never narrower than YouTube's).
@@ -835,6 +845,7 @@
     const menu = gearMenu();
     menu?.querySelectorAll(`.${PREFIX}-panel`).forEach((p) => p.remove());
     gear.stack = [];
+    gear.panelSize = null;
     if (gear.mainPanel) {
       gear.mainPanel.style.display = '';
       if (gear.mainSize && menu) {
@@ -894,7 +905,8 @@
         if (gear.stack.length) restoreMainPanel();
         return;
       }
-      ensureGearItem();
+      if (gear.stack.length) applyPanelSize();
+      else ensureGearItem();
       // Drop the records our own changes just made, so they don't call us again.
       gearObserver.takeRecords();
     });

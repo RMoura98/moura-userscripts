@@ -434,6 +434,16 @@
     return svg;
   }
   const THUMB_UP = 'M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM1 21h4V9H1v12z';
+  // Material icons for the settings panel, so it lines up with YouTube's own icon column.
+  const ICONS = {
+    popup: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z',
+    likes: 'M21 8h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2zm0 4l-3 7H9V9l4.34-4.34L12.23 10H21v2zM1 9h4v12H1z',
+    peek: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
+    pages: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
+    newest: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z',
+    chapters: 'M2 17h2v.5H3v1h1v.5H2v1h3v-4H2v1zm1-9h1V4H2v1h1v3zm-1 3h1.8L2 13.1v.9h3v-1H3.2L5 10.9V10H2v1zm5-6v2h14V5H7zm0 14h14v-2H7v2zm0-6h14v-2H7v2z',
+    rescan: 'M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+  };
   const COMMENT_CLOCK = 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM12.5 6H11v5l4.25 2.52.75-1.23-3.5-2.08V6z';
 
   const getPlayer = () => document.getElementById('movie_player');
@@ -738,15 +748,15 @@
 
   // The root panel and its sub-panels. Each is rebuilt when shown, so values are always current.
   function rootPanel() {
-    const toggle = (label, key) => ({
-      label, role: 'menuitemcheckbox', checked: settings[key],
+    const toggle = (icon, label, key) => ({
+      icon, label, role: 'menuitemcheckbox', checked: settings[key],
       onClick: (item) => {
         setters[key](!settings[key]);
         item.setAttribute('aria-checked', String(settings[key]));
       },
     });
-    const choice = (label, key, choices, labelOf) => ({
-      label, submenu: true, value: labelOf(settings[key]),
+    const choice = (icon, label, key, choices, labelOf) => ({
+      icon, label, submenu: true, value: labelOf(settings[key]),
       onClick: () => pushPanel(() => ({
         title: label,
         items: choices.map((c) => ({
@@ -760,14 +770,14 @@
     return {
       title: 'Comment timestamps',
       items: [
-        choice('Pop-ups while playing', 'popupPosition', POPUP_CHOICES.map((p) => p.id), popupLabel),
-        choice('Pop-up minimum likes', 'minPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
-        toggle('Peek ticks in full screen', 'fullscreenPeek'),
-        choice('Comment pages per sort', 'maxPages', pages, String),
-        toggle('Also scan newest comments', 'includeNewest'),
-        toggle('Skip chapter lists', 'skipChapterLists'),
+        choice(ICONS.popup, 'Pop-ups while playing', 'popupPosition', POPUP_CHOICES.map((p) => p.id), popupLabel),
+        choice(ICONS.likes, 'Pop-up minimum likes', 'minPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
+        toggle(ICONS.peek, 'Peek ticks in full screen', 'fullscreenPeek'),
+        choice(ICONS.pages, 'Comment pages per sort', 'maxPages', pages, String),
+        toggle(ICONS.newest, 'Also scan newest comments', 'includeNewest'),
+        toggle(ICONS.chapters, 'Skip chapter lists', 'skipChapterLists'),
         {
-          label: 'Rescan this video', value: '',
+          icon: ICONS.rescan, label: 'Rescan this video', value: '',
           onClick: () => { refresh(); closeGear(); },
         },
       ],

@@ -1121,6 +1121,11 @@
     if (!list) return;
     sheet.dropdown = dropdown;
     sheet.layout = list.closest('yt-contextual-sheet-layout');
+    // YouTube reuses the list for its own sub-menus (which have a title): the entry only belongs on the main one.
+    if (sheet.layout?.querySelector(':scope > .ytContextualSheetLayoutHeaderContainer yt-panel-header-view-model')) {
+      list.querySelectorAll(`.${PREFIX}-sheet-entry`).forEach((n) => n.remove());
+      return;
+    }
     if (list.querySelector(`.${PREFIX}-sheet-entry`)) return;
     const rows = [...list.children];
     const after = rows.filter((r) => r.querySelector(`.${LI}ChevronIcon`)).pop() || rows[rows.length - 1];

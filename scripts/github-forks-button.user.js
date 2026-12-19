@@ -4,11 +4,14 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-19
-// @description  Adds a small forks-list icon button joined to the Fork button on repos you can administer (where the Settings tab is visible).
+// @version      2026-12-19.1
+// @description  Adds a small forks-list icon button joined to the Fork button, on repos you can administer by default or on every repo via a menu toggle.
 // @match        https://github.com/*
 // @run-at       document-idle
-// @grant        none
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_registerMenuCommand
+// @grant        GM_unregisterMenuCommand
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js
 // @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js
 // ==/UserScript==
@@ -34,6 +37,20 @@
   const FORK_SELECTORS = ['[data-testid="fork-button"]', '[data-testid="fork-dropdown-button"]'];
 
   let uid = 0;
+
+  // Off: only on repos you can administer (where the Settings tab shows). On: every repo.
+  let showAll = GM_getValue("showAll", false);
+  let menuId = null;
+
+  function registerMenu() {
+    if (menuId !== null && typeof GM_unregisterMenuCommand === "function") GM_unregisterMenuCommand(menuId);
+    menuId = GM_registerMenuCommand(`${showAll ? "✓" : "✗"} Show on all repos`, () => {
+      showAll = !showAll;
+      GM_setValue("showAll", showAll);
+      registerMenu();
+      schedule();
+    });
+  }
 
   /** The visible Fork button in the repo header, whichever markup GitHub is serving. */
   function findForkButton() {
@@ -194,7 +211,7 @@
     const base = repoPath();
     const forkBtn = findForkButton();
     const existing = document.querySelectorAll(`[${ITEM_ATTR}]`);
-    const wanted = !!(base && forkBtn && hasSettingsTab(base));
+    const wanted = !!(base && forkBtn && (showAll || hasSettingsTab(base)));
     const place = wanted ? placement(forkBtn) : null;
 
     // Drop stale buttons (other repo, lost permissions, re-rendered header).
@@ -226,6 +243,7 @@
     });
   }
 
+  registerMenu();
   sync();
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
   ["turbo:load", "turbo:render", "soft-nav:end", "popstate"].forEach((ev) =>

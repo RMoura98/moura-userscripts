@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-19.10
+// @version      2026-12-19.11
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -515,7 +515,8 @@
        YouTube's chips: a faint layer, brighter on hover, solid when picked. The gear menu is always dark;
        the Shorts menu follows YouTube's theme through its own colour variables. */
     .${PREFIX}-grid {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px;
+      display: grid; grid-template-columns: repeat(3, var(--${PREFIX}-tile-w, 1fr)); justify-content: center;
+      gap: 6px; padding: 12px;
       --${PREFIX}-tile: rgba(255, 255, 255, 0.1); --${PREFIX}-tile-hover: rgba(255, 255, 255, 0.2);
       --${PREFIX}-tile-on: #f1f1f1; --${PREFIX}-tile-on-fg: #0f0f0f; color: #eee;
     }
@@ -529,7 +530,7 @@
       color: var(--yt-spec-text-primary, #f1f1f1);
     }
     .${PREFIX}-tile {
-      position: relative; aspect-ratio: 16 / 10; min-width: 64px; border-radius: 8px; cursor: pointer;
+      position: relative; aspect-ratio: 16 / 10; min-width: 48px; border-radius: 8px; cursor: pointer;
       background: var(--${PREFIX}-tile); color: inherit; display: flex; align-items: center; justify-content: center;
       outline: none; transition: background-color 0.1s;
     }
@@ -1089,6 +1090,24 @@
     };
   }
 
+  // A menu too short for the position grid would need a scrollbar: shrink the tiles (keeping the player's
+  // shape) until the whole grid fits in whatever scrolls it.
+  const MIN_TILE_H = 30;
+  function fitGrid(grid) {
+    if (!grid?.isConnected) return;
+    grid.style.removeProperty(`--${PREFIX}-tile-w`);
+    let box = grid.parentElement;
+    while (box && box !== document.body &&
+      !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) {
+      box = box.parentElement;
+    }
+    const tile = grid.querySelector(`.${PREFIX}-tile`);
+    if (!box || box === document.body || !tile) return;
+    const extra = box.scrollHeight - box.clientHeight;
+    const height = Math.max(MIN_TILE_H, tile.offsetHeight - Math.ceil(extra / 3));
+    grid.style.setProperty(`--${PREFIX}-tile-w`, `${Math.floor(height * 1.6)}px`);
+  }
+
   function buildPanel({ title, items, grid }) {
     const panel = el('div', 'ytp-panel panel');
     const header = el('div', 'ytp-panel-header');
@@ -1119,9 +1138,17 @@
     const player = getPlayer();
     const maxHeight = Math.max(160, (player?.clientHeight || 400) - 90);
     const width = Math.min(neededWidth(panel), (player?.clientWidth || 600) - 24);
-    const height = Math.min(panel.scrollHeight, maxHeight);
     const list = panel.querySelector('.ytp-panel-menu');
-    list.style.height = `${height - panel.querySelector('.ytp-panel-header').offsetHeight}px`;
+    const headerHeight = panel.querySelector('.ytp-panel-header').offsetHeight;
+    let height = Math.min(panel.scrollHeight, maxHeight);
+    list.style.height = `${height - headerHeight}px`;
+    const grid = list.querySelector(`.${PREFIX}-grid`);
+    if (grid) {
+      fitGrid(grid);
+      list.style.height = '';
+      height = Math.min(panel.scrollHeight, maxHeight);
+      list.style.height = `${height - headerHeight}px`;
+    }
     gear.panelSize = { width, height };
     applyPanelSize();
     (list.querySelector('[aria-checked="true"]') || list.firstElementChild)?.focus({ preventScroll: true });
@@ -1386,6 +1413,8 @@
     else list.append(...items.map(sheetRow));
     sheet.open = true;
     dropdown?.refit?.();
+    const sheetGrid = list.querySelector(`.${PREFIX}-grid`);
+    if (sheetGrid) requestAnimationFrame(() => { fitGrid(sheetGrid); dropdown?.refit?.(); });
     (list.querySelector('[aria-checked="true"]') || list.firstElementChild)?.focus({ preventScroll: true });
   }
 

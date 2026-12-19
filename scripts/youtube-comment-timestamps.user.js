@@ -699,7 +699,9 @@
 
   function updateGearItem() {
     const content = gearMenu()?.querySelector(`.${PREFIX}-menuitem .ytp-menuitem-content`);
-    if (content) content.textContent = gearItemValue();
+    const value = gearItemValue();
+    // Only on a real change: the menu observer would otherwise see this write and loop.
+    if (content && content.textContent !== value) content.textContent = value;
   }
 
   function menuItem({ label, icon, role = 'menuitem', checked, value, submenu, onClick }) {
@@ -882,6 +884,8 @@
         return;
       }
       ensureGearItem();
+      // Drop the records our own changes just made, so they don't call us again.
+      gearObserver.takeRecords();
     });
     gearObserver.menu = menu;
     gearObserver.observe(menu, { attributes: true, attributeFilter: ['style'], childList: true, subtree: true });

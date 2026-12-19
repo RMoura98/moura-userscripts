@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-19.5
+// @version      2026-12-19.6
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -427,15 +427,31 @@
     path.setAttribute('d', d);
     path.setAttribute('fill', 'white');
     svg.appendChild(path);
+    if (d === ICONS.peek) svg.appendChild(shootingPixel());
     return svg;
+  }
+  // The peek icon's pixel: shoots up off the bar and fades, then waits a beat and goes again.
+  function shootingPixel() {
+    const px = document.createElementNS(SVG_NS, 'rect');
+    for (const [k, v] of Object.entries({ x: 11, y: 14, width: 2, height: 2, fill: 'white' })) px.setAttribute(k, v);
+    const anim = (attr, values) => {
+      const a = document.createElementNS(SVG_NS, 'animate');
+      for (const [k, v] of Object.entries({
+        attributeName: attr, values, keyTimes: '0;0.45;1', dur: '1.8s', repeatCount: 'indefinite',
+        calcMode: 'spline', keySplines: '0.2 0.8 0.4 1;0 0 1 1',
+      })) a.setAttribute(k, v);
+      return a;
+    };
+    px.append(anim('y', '14;3;3'), anim('opacity', '1;0;0'));
+    return px;
   }
   const THUMB_UP = 'M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM1 21h4V9H1v12z';
   // Material icons for the settings panel, so it lines up with YouTube's own icon column.
   const ICONS = {
     popup: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z',
     likes: 'M21 8h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2zm0 4l-3 7H9V9l4.34-4.34L12.23 10H21v2zM1 9h4v12H1z',
-    // Ticks rising off the progress bar.
-    peek: 'M3 17h18v3H3zM11 9h2v8h-2zM6 13h2v4H6zM16 11h2v6h-2zM12 3l-3.5 4h7z',
+    // The progress bar; svgIcon adds the pixel that shoots up off it.
+    peek: 'M3 17h18v3H3z',
     pages: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
     newest: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z',
     chapters: 'M2 17h2v.5H3v1h1v.5H2v1h3v-4H2v1zm1-9h1V4H2v1h1v3zm-1 3h1.8L2 13.1v.9h3v-1H3.2L5 10.9V10H2v1zm5-6v2h14V5H7zm0 14h14v-2H7v2zm0-6h14v-2H7v2z',

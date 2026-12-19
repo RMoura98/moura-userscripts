@@ -222,7 +222,7 @@ Puts a small white marker on the progress bar for every timestamp people mention
 Two extras while the video plays, both off by default and switched on from the Tampermonkey menu:
 
 - **Peek markers in full screen while playing** — in full screen, with the controls hidden, the white tick peeks up from the bottom edge for a moment as the video passes a comment's timestamp.
-- **Pop up comments as the video plays** — when the video reaches a comment's timestamp, the comment (with the timestamp taken out) pops up over the video for a few seconds. Off by default; each click on the menu entry moves it to the next spot: top left, top, top right, right, bottom right, bottom, bottom left, left, then back to off. Bottom positions sit above the player controls while they're showing.
+- **Pop up comments as the video plays** — when the video reaches a comment's timestamp, the comment (with the timestamp taken out) pops up over the video for a few seconds. Off by default; each click on the menu entry moves it to the next spot (the menu stays open so you can keep clicking): top left, top, top right, right, bottom right, bottom, bottom left, left, then back to off. Bottom positions sit above the player controls while they're showing.
 
 Settings in the Tampermonkey menu: how many pages of comments to read per sort (about 20 comments a page, 10 pages by default), whether to also scan Newest, whether to skip chapter-list comments, the two extras above, and **Refresh this video's comment timestamps** to ignore the cache.
 

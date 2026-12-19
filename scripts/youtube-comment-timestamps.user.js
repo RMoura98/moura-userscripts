@@ -3,7 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
-// @version      2026-12-19.1
+// @version      2026-12-19.2
 // @description  Marks the timestamps people mention in a video's comments on the progress bar, with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -66,6 +66,7 @@
   };
 
   // Registered with fixed ids so a toggle can relabel its own entry in place (Tampermonkey 4.18+).
+  // Toggles keep the menu open (autoClose: false), so you can see the new value and click again to cycle.
   function registerMenu() {
     const onOff = (v) => (v ? 'on' : 'off');
     GM_registerMenuCommand(`Comment pages to scan per sort (now ${settings.maxPages})`, () => {
@@ -75,21 +76,21 @@
     }, { id: 'maxPages' });
     GM_registerMenuCommand(`Also scan newest comments: ${onOff(settings.includeNewest)}`, () => {
       settings.includeNewest = !settings.includeNewest; registerMenu(); refresh();
-    }, { id: 'includeNewest' });
+    }, { id: 'includeNewest', autoClose: false });
     GM_registerMenuCommand('Refresh this video\'s comment timestamps', () => refresh(), { id: 'refresh' });
     GM_registerMenuCommand(`Skip chapter-list comments: ${onOff(settings.skipChapterLists)}`, () => {
       settings.skipChapterLists = !settings.skipChapterLists; registerMenu(); reload();
-    }, { id: 'skipChapterLists' });
+    }, { id: 'skipChapterLists', autoClose: false });
     GM_registerMenuCommand(`Peek markers in full screen while playing: ${onOff(settings.fullscreenPeek)}`, () => {
       settings.fullscreenPeek = !settings.fullscreenPeek; registerMenu();
-    }, { id: 'fullscreenPeek' });
+    }, { id: 'fullscreenPeek', autoClose: false });
     // Each click moves to the next position: off → top left → top → … → left → off.
     GM_registerMenuCommand(`Pop up comments as the video plays: ${popupLabel(settings.popupPosition)}`, () => {
       const i = POPUP_CHOICES.indexOf(settings.popupPosition);
       settings.popupPosition = POPUP_CHOICES[(i + 1) % POPUP_CHOICES.length];
       registerMenu();
       document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
-    }, { id: 'commentPopups' });
+    }, { id: 'commentPopups', autoClose: false });
   }
   registerMenu();
 

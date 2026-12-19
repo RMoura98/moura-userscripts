@@ -3,7 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar, with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-19 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar (videos and Shorts), with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-16 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js) | 2026-12-16 |
 | ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js) | 2026-11-25 |
@@ -218,6 +218,7 @@ Puts a small white marker on the progress bar for every timestamp people mention
 - Goes easy on YouTube: pages are read one at a time with a short random pause, videos opened in background tabs wait until you look at them, and results are cached for 6 hours so revisiting a video sends no requests.
 - Busier moments stand out: a tick rises taller and brighter the more comments (and likes) point at that moment, like YouTube's "Most replayed" graph.
 - Hover cards show each comment's like count, most-liked first. On comments with many timestamps, the card shows only the line with that timestamp; ticks that land on the same spot show their comments stacked.
+- Works on **Shorts** too: ticks on the Short's progress line and pop-ups (each comment pops up once, not on every loop), using the same settings.
 - Replaces the [YouTube Timestamps](https://github.com/ris58h/youtube-timestamps) extension; turn that off so you don't get two sets of markers.
 
 Two extras while the video plays, both off by default:
@@ -227,7 +228,7 @@ Two extras while the video plays, both off by default:
 
 ### Settings
 
-Open the player's gear menu and pick **Comment timestamps** (it also shows how many comments with timestamps it found). Besides the two extras above: how many pages of comments to read per sort (about 20 comments a page, 10 by default), whether to also scan Newest, whether to skip chapter-list comments, and **Rescan this video** to ignore the cache. The same settings are in the Tampermonkey menu too.
+Open the player's gear menu and pick **Comment timestamps** (it also shows how many comments with timestamps it found). Besides the two extras above: how many pages of comments to read per sort (about 20 comments a page, 10 by default), whether to also scan Newest, whether to skip chapter-list comments, and **Rescan this video** to ignore the cache.
 
 | Gear menu | Comment timestamps settings |
 |-----------|-----------------------------|

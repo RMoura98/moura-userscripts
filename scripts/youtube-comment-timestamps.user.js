@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-19.9
+// @version      2026-12-19.10
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -29,7 +29,10 @@
   const PREVIEW_WIDTH_PX = 280; // hover cards are this wide (narrower only if the bar is)
   const PAGE_DELAY_MS = [600, 1200]; // random pause between comment pages, to go easy on YouTube
   const CACHE_KEY = 'cache3'; // 'cache' held comments without like counts, 'cache2' without like state
-  const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // reuse a video's results for 6 hours
+  const HOUR_MS = 60 * 60 * 1000;
+  const CACHE_TTL_MS = 6 * HOUR_MS; // reuse a video's results for 6 hours…
+  const NEW_VIDEO_TTL_MS = HOUR_MS / 2; // …but only 30 minutes in a video's first day, while comments pour in…
+  const RECENT_VIDEO_TTL_MS = 2 * HOUR_MS; // …and 2 hours in its first week
   const CACHE_MAX_VIDEOS = 50;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const pageDelay = () => sleep(PAGE_DELAY_MS[0] + Math.random() * (PAGE_DELAY_MS[1] - PAGE_DELAY_MS[0]));
@@ -57,8 +60,18 @@
     ['bottom-left', 'bottom: 6px; left: 6px;'], ['bottom', 'bottom: 6px; left: calc(50% - 9px);'], ['bottom-right', 'bottom: 6px; right: 6px;'],
   ];
   const OFF_ICON = 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z';
-  const MIN_LIKES_CHOICES = [0, 10, 100, 1000, 10000];
-  const minLikesLabel = (n) => (n ? `${n.toLocaleString('en-US')}+` : 'Any');
+  // Which comments pop up, ranked by likes against the video's other timestamp comments, so it works the same
+  // on a video out for an hour as on one with years of likes.
+  const POPUP_FILTERS = [
+    { id: 'any', label: 'All comments', share: 1 },
+    { id: 'top50', label: 'Top half', share: 0.5 },
+    { id: 'top25', label: 'Top 25%', share: 0.25 },
+    { id: 'top10', label: 'Top 10%', share: 0.1 },
+  ];
+  const POPUP_FILTER_IDS = POPUP_FILTERS.map((f) => f.id);
+  const popupFilterLabel = (id) => POPUP_FILTERS.find((f) => f.id === id)?.label || 'All comments';
+  // Older installs picked a fixed number of likes (0, 10, 100, 1,000 or 10,000).
+  const toPopupFilter = (v) => (POPUP_FILTER_IDS.includes(v) ? v : !v ? 'any' : v >= 1000 ? 'top10' : 'top25');
   const PAGE_CHOICES = [3, 5, 10, 20, 50];
 
   const settings = {
@@ -77,20 +90,33 @@
       return GM_getValue('commentPopups', false) ? 'top-right' : 'off';
     },
     set popupPosition(v) { GM_setValue('popupPosition', v); },
-    get minPopupLikes() { return GM_getValue('minPopupLikes', 0); },
-    set minPopupLikes(v) { GM_setValue('minPopupLikes', v); },
+    get popupFilter() { return toPopupFilter(GM_getValue('popupFilter', null) ?? GM_getValue('minPopupLikes', 0)); },
+    set popupFilter(v) { GM_setValue('popupFilter', v); },
     // Shorts have their own pop-up settings (set from the Short's ⋮ menu); until changed they follow the video ones.
     get shortsPopupPosition() {
       const v = GM_getValue('shortsPopupPosition', null);
       return POPUP_CHOICES.some((p) => p.id === v) ? v : this.popupPosition;
     },
     set shortsPopupPosition(v) { GM_setValue('shortsPopupPosition', v); },
-    get shortsMinPopupLikes() { return GM_getValue('shortsMinPopupLikes', null) ?? this.minPopupLikes; },
-    set shortsMinPopupLikes(v) { GM_setValue('shortsMinPopupLikes', v); },
+    get shortsPopupFilter() {
+      const v = GM_getValue('shortsPopupFilter', null) ?? GM_getValue('shortsMinPopupLikes', null);
+      return v == null ? this.popupFilter : toPopupFilter(v);
+    },
+    set shortsPopupFilter(v) { GM_setValue('shortsPopupFilter', v); },
   };
   // The pop-up settings for what's on screen.
   const popupPosition = () => (isShorts() ? settings.shortsPopupPosition : settings.popupPosition);
-  const minPopupLikes = () => (isShorts() ? settings.shortsMinPopupLikes : settings.minPopupLikes);
+  const popupFilter = () => (isShorts() ? settings.shortsPopupFilter : settings.popupFilter);
+
+  // The fewest likes a comment needs to pop up on this video: the like count at the cut-off rank, and at least
+  // one like, so a ranked filter never lets through comments nobody liked.
+  function popupMinLikes() {
+    const share = POPUP_FILTERS.find((f) => f.id === popupFilter())?.share ?? 1;
+    if (share >= 1) return 0;
+    const likes = [...state.withTimestamps.values()].map((c) => c.likes || 0).sort((a, b) => b - a);
+    if (!likes.length) return 1;
+    return Math.max(1, likes[Math.ceil(likes.length * share) - 1]);
+  }
 
   // Every setting change goes through here, so it takes effect right away.
   const setters = {
@@ -102,12 +128,12 @@
       settings.popupPosition = id;
       document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
     },
-    minPopupLikes(n) { settings.minPopupLikes = n; },
+    popupFilter(id) { settings.popupFilter = id; },
     shortsPopupPosition(id) {
       settings.shortsPopupPosition = id;
       document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
     },
-    shortsMinPopupLikes(n) { settings.shortsMinPopupLikes = n; },
+    shortsPopupFilter(id) { settings.shortsPopupFilter = id; },
   };
 
   // ---------------------------------------------------------------------------
@@ -300,7 +326,7 @@
   const byLikes = (a, b) => (b.likes || 0) - (a.likes || 0);
 
   // ---------------------------------------------------------------------------
-  // Cache: only comments that contain a timestamp, per video, for CACHE_TTL_MS
+  // Cache: only comments that contain a timestamp, per video, for CACHE_TTL_MS (less for new videos)
   // ---------------------------------------------------------------------------
 
   for (const old of ['cache', 'cache2']) if (GM_getValue(old, null)) GM_setValue(old, {}); // free old caches' space
@@ -309,7 +335,7 @@
     const cache = GM_getValue(CACHE_KEY, {});
     const now = Date.now();
     for (const [id, entry] of Object.entries(cache)) {
-      if (now - entry.t > CACHE_TTL_MS) delete cache[id];
+      if (now - entry.t > (entry.ttl || CACHE_TTL_MS)) delete cache[id];
     }
     return cache;
   }
@@ -318,12 +344,32 @@
     return readCache()[videoId]?.comments || null;
   }
 
-  function saveCache(videoId, comments) {
+  function saveCache(videoId, comments, ttl = CACHE_TTL_MS) {
     const cache = readCache();
-    cache[videoId] = { t: Date.now(), comments };
+    cache[videoId] = { t: Date.now(), ttl, comments };
     const ids = Object.keys(cache).sort((a, b) => cache[b].t - cache[a].t);
     for (const id of ids.slice(CACHE_MAX_VIDEOS)) delete cache[id];
     GM_setValue(CACHE_KEY, cache);
+  }
+
+  // When the video went up (or its stream started), from the player; null when the player doesn't say.
+  function publishedAt(videoId) {
+    const response = getPlayer()?.getPlayerResponse?.();
+    if (response?.videoDetails?.videoId !== videoId) return null;
+    const mf = response.microformat?.playerMicroformatRenderer;
+    const t = Date.parse(mf?.liveBroadcastDetails?.startTimestamp || mf?.publishDate || mf?.uploadDate || '');
+    return Number.isFinite(t) ? t : null;
+  }
+
+  // New videos keep getting comments, so their results are read again sooner. Without a date,
+  // a video whose comments all fit in a few pages is treated as new.
+  function cacheTtl(videoId, commentsRead, readAll) {
+    const published = publishedAt(videoId);
+    if (published == null) return readAll && commentsRead < 200 ? NEW_VIDEO_TTL_MS : CACHE_TTL_MS;
+    const age = Date.now() - published;
+    if (age < 24 * HOUR_MS) return NEW_VIDEO_TTL_MS;
+    if (age < 7 * 24 * HOUR_MS) return RECENT_VIDEO_TTL_MS;
+    return CACHE_TTL_MS;
   }
 
   function cacheLiked(videoId, id, liked) {
@@ -929,7 +975,7 @@
       for (const [time, h] of byTime) spark(player, time, duration, h);
     }
     if (popups) {
-      const minLikes = minPopupLikes();
+      const minLikes = popupMinLikes();
       // Shorts loop, so there each comment pops up only the first time round.
       const liked = passed
         .filter((m) => (m.likes || 0) >= minLikes)
@@ -1030,7 +1076,7 @@
             grid: (pick) => positionGrid(settings.popupPosition, (id) => { setters.popupPosition(id); pick(); }),
           })),
         },
-        choice(ICONS.likes, 'Pop-up minimum likes', 'minPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
+        choice(ICONS.likes, 'Pop-ups for', 'popupFilter', POPUP_FILTER_IDS, popupFilterLabel),
         toggle(ICONS.spark, 'Comment sparks in full screen', 'fullscreenPeek'),
         choice(ICONS.pages, 'Comment pages per sort', 'maxPages', pages, String),
         toggle(ICONS.newest, 'Also scan newest comments', 'includeNewest'),
@@ -1305,7 +1351,7 @@
             }, 'sheet-grid'),
           })),
         },
-        choice(ICONS.likes, 'Pop-up minimum likes', 'shortsMinPopupLikes', MIN_LIKES_CHOICES, minLikesLabel),
+        choice(ICONS.likes, 'Pop-ups for', 'shortsPopupFilter', POPUP_FILTER_IDS, popupFilterLabel),
         choice(ICONS.pages, 'Comment pages per sort', 'maxPages', pages, String),
         toggle(ICONS.newest, 'Also scan newest comments', 'includeNewest'),
         toggle(ICONS.chapters, 'Skip chapter lists', 'skipChapterLists'),
@@ -1448,17 +1494,19 @@
     try {
       const token = firstCommentsToken(await innertubeNext({ videoId }));
       if (!token || isStale()) return;
-      const top = await readPages(token, settings.maxPages, isStale, addComments);
+      let read = 0;
+      const onPage = (comments) => { read += comments.length; addComments(comments); };
+      const top = await readPages(token, settings.maxPages, isStale, onPage);
       if (top.stale) return;
       // If Top reached the end, every comment has been read; Newest would only repeat them.
       if (settings.includeNewest && !top.complete) {
         const newest = newestToken(top.first);
         if (newest) {
           await pageDelay();
-          if ((await readPages(newest, settings.maxPages, isStale, addComments)).stale) return;
+          if ((await readPages(newest, settings.maxPages, isStale, onPage)).stale) return;
         }
       }
-      saveCache(videoId, [...state.withTimestamps.values()]);
+      saveCache(videoId, [...state.withTimestamps.values()], cacheTtl(videoId, read, top.complete));
     } catch (e) {
       console.warn('[comment-timestamps]', e);
     } finally {

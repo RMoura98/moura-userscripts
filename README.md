@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar (videos and Shorts), with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-16 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js) | 2026-12-16 |
@@ -241,3 +242,18 @@ On **Shorts**, open the Short's ⋮ menu and pick **Comment timestamps** (under 
 | Before | After |
 |--------|-------|
 | ![Before](previews/youtube-comment-timestamps-before.png) | ![After](previews/youtube-comment-timestamps-after.png) |
+
+## YouTube Hide Members-Only
+
+Hides videos with YouTube's **Members only** or **Members first** badge, so channel memberships you don't have stop filling your feeds.
+
+- Works on Home, Subscriptions, channel pages, playlists, search and the suggestions next to a video. Each place has its own toggle in the Tampermonkey menu (all on by default).
+- Spots the badge by its style, not its text, so it works with YouTube in any language.
+- Pure CSS, applied before the page renders, so hidden videos never flash in, and the grid closes up around them.
+- A channel's own **Members-only videos** playlist is left alone, since you opened it on purpose.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/youtube-hide-members-only-before.png) | ![After](previews/youtube-hide-members-only-after.png) |

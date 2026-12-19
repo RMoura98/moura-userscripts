@@ -215,7 +215,7 @@ Puts a small white marker on the progress bar for every timestamp people mention
 
 - Reads the comments on its own as soon as a video opens, so there's no need to scroll down to the comments or reload, and it follows you from video to video.
 - Scans **Top** comments, then **Newest** too when Top didn't already cover every comment, so timestamps late in long videos and streams aren't missed.
-- Goes easy on YouTube: pages are read one at a time with a short random pause, videos opened in background tabs wait until you look at them, and results are cached for 6 hours so revisiting a video sends no requests.
+- Goes easy on YouTube: pages are read one at a time with a short random pause, videos opened in background tabs wait until you look at them, and results are cached so revisiting a video sends no requests: 6 hours, or 30 minutes in a video's first day and 2 hours in its first week, while new comments keep coming in.
 - Busier moments stand out: a tick gets more opaque the more comments (and likes) point at that moment, like YouTube's "Most replayed" graph. Quiet moments stay faint.
 - Hover cards show each comment's like count, most-liked first, with a filled thumb on comments you've already liked (when signed in). On comments with many timestamps, the card shows only the line with that timestamp; ticks that land on the same spot show their comments stacked.
 - Works on **Shorts** too: ticks on the Short's progress line and pop-ups (each comment pops up once, not on every loop).
@@ -223,14 +223,14 @@ Puts a small white marker on the progress bar for every timestamp people mention
 
 Two extras while the video plays, both off by default:
 
-- **Pop-ups while playing** — when the video reaches a comment's timestamp, the comment (with the timestamp taken out) pops up over the video for a few seconds, in the corner or edge you pick from a 3×3 grid shaped like the player (each tile shows where the pop-ups go; the middle tile turns them off). Use the arrow keys or click a tile. Comments reaching the same moment share one card (the most-liked one, plus "+N more"), and **Pop-up minimum likes** keeps only well-liked comments (any, 10+, 100+, 1,000+ or 10,000+). When you're signed in, click the thumb on a pop-up to like the comment (click again to unlike).
+- **Pop-ups while playing** — when the video reaches a comment's timestamp, the comment (with the timestamp taken out) pops up over the video for a few seconds, in the corner or edge you pick from a 3×3 grid shaped like the player (each tile shows where the pop-ups go; the middle tile turns them off). Use the arrow keys or click a tile. Comments reaching the same moment share one card (the most-liked one, plus "+N more"), and **Pop-ups for** keeps only the best-liked ones: all comments, or the top half, top 25% or top 10% by likes among the video's timestamp comments. Because it's ranked against the same video, it works on a video that came out an hour ago as well as on one with years of likes (a ranked choice always needs at least one like). When you're signed in, click the thumb on a pop-up to like the comment (click again to unlike).
 - **Comment sparks in full screen** — in full screen, with the controls hidden, a white pixel shoots up from the bottom edge as the video passes a comment's timestamp, brighter for busier moments (the same opacity as its tick on the progress bar).
 
 ### Settings
 
 Open the player's gear menu and pick **Comment timestamps** (it also shows how many comments with timestamps it found). Besides the two extras above: how many pages of comments to read per sort (about 20 comments a page, 10 by default), whether to also scan Newest, whether to skip chapter-list comments, and **Rescan this video** to ignore the cache.
 
-On **Shorts**, open the Short's ⋮ menu and pick **Comment timestamps** (under Playback speed). Shorts have their own **Pop-ups while playing** and **Pop-up minimum likes** settings (they start out the same as the video ones), so pop-ups can sit somewhere else on the tall Shorts player. The comment-reading settings are shared with videos, and there are no full-screen sparks on Shorts.
+On **Shorts**, open the Short's ⋮ menu and pick **Comment timestamps** (under Playback speed). Shorts have their own **Pop-ups while playing** and **Pop-ups for** settings (they start out the same as the video ones), so pop-ups can sit somewhere else on the tall Shorts player. The comment-reading settings are shared with videos, and there are no full-screen sparks on Shorts.
 
 | Gear menu | Comment timestamps settings |
 |-----------|-----------------------------|

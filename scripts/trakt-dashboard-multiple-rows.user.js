@@ -4,6 +4,7 @@
 // @version      2024-10-04
 // @description  Display multiple rows of TV shows on the Trakt dashboard by hiding clutter and increasing row count
 // @author       @RMoura98
+// @license      AGPL-3.0-or-later
 // @match        https://trakt.tv/dashboard
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=trakt.tv
 // @grant        GM_addStyle

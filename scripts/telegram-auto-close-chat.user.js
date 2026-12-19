@@ -3,6 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=telegram.org
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
+// @license      AGPL-3.0-or-later
 // @version      2026-11-17
 // @description  Presses Escape to close the open chat and return to the chat list whenever the Telegram Web tab is hidden.
 // @match        https://*.telegram.org/*

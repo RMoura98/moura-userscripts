@@ -3,6 +3,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=trakt.tv
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
+// @license      AGPL-3.0-or-later
 // @version      2026-11-18
 // @description  Adds Sonarr/Radarr follow, monitor and search controls plus a Jellyfin link to Trakt show/movie pages and MyAnimeList anime pages, and refreshes Trakt's Home page every hour.
 // @match        https://app.trakt.tv/*

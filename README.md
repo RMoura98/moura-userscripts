@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to the videos in the notifications menu | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar (videos and Shorts), with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-16 |
@@ -257,3 +258,17 @@ Hides videos with YouTube's **Members only** or **Members first** badge, so chan
 | Before | After |
 |--------|-------|
 | ![Before](previews/youtube-hide-members-only-before.png) | ![After](previews/youtube-hide-members-only-after.png) |
+
+## YouTube Notification Queue
+
+Adds YouTube's **Add to queue** button to the videos in the notifications (bell) menu. Hover a notification and click the queue icon on its thumbnail: the video goes into your queue (miniplayer) without opening it, and YouTube shows its usual "Added to Queue" toast.
+
+- Uses the same command as YouTube's own "Add to queue" menu item, so the queue behaves exactly like YouTube's.
+- The icon turns into a check once the video is queued.
+- Works for videos and Shorts; notifications without a video (posts, etc.) get no button.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/youtube-notification-queue-before.png) | ![After](previews/youtube-notification-queue-after.png) |

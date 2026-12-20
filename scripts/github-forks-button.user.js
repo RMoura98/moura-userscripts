@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-19.1
+// @version      2026-12-19.2
 // @description  Adds a small forks-list icon button joined to the Fork button, on repos you can administer by default or on every repo via a menu toggle.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -195,12 +195,16 @@
     return item;
   }
 
-  /** Where the button should go: inside a Fork ButtonGroup, or joined to a standalone Fork. */
+  /**
+   * Where the button should go: at the right end of a Fork ButtonGroup (after its ▾ caret, so the
+   * group reads "Fork 86 ▾ | ☰" rather than "Fork 86 | ☰ | ▾"), or joined to a standalone Fork.
+   */
   function placement(forkBtn) {
     const group = forkBtn.closest('[data-component="ButtonGroup"]');
     if (group) {
       const forkItem = [...group.children].find((c) => c.contains(forkBtn));
-      if (forkItem) return { parent: group, after: forkItem, groupItemClass: forkItem.className };
+      const last = [...group.children].filter((c) => !c.hasAttribute(ITEM_ATTR)).pop();
+      if (forkItem && last) return { parent: group, after: last, groupItemClass: forkItem.className };
     }
     const li = forkBtn.closest("li");
     if (li && forkBtn.parentElement === li) return { parent: li, after: forkBtn, joined: true };

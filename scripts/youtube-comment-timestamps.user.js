@@ -62,8 +62,9 @@
     ['bottom-left', 'bottom: 6px; left: 6px;'], ['bottom', 'bottom: 6px; left: calc(50% - 9px);'], ['bottom-right', 'bottom: 6px; right: 6px;'],
   ];
   const PLAY_ICON = 'M8 5v14l11-7z';
-  // Turns pop-ups on and off for what's on screen (video or Short). Not one of YouTube's own player keys.
-  const POPUP_KEY = 'q';
+  // Turns pop-ups on and off for what's on screen (video or Short). Plain P isn't one of YouTube's player keys
+  // (Shift+P, previous video, is, so the shortcut only fires without Shift).
+  const POPUP_KEY = 'p';
   // Which comments pop up, ranked by likes against the video's other timestamp comments, so it works the same
   // on a video out for an hour as on one with years of likes.
   const POPUP_FILTERS = [
@@ -1111,9 +1112,9 @@
     showCard(player, toast, 1500);
   }
 
-  // Ignored while typing (search box, comment box) and with a modifier held, like YouTube's own keys.
+  // Ignored while typing (search box, comment box) and with a modifier held (Shift+P is YouTube's previous video).
   document.addEventListener('keydown', (event) => {
-    if (event.key?.toLowerCase() !== POPUP_KEY || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    if (event.key?.toLowerCase() !== POPUP_KEY || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
     const t = event.target;
     if (t instanceof Element && (t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') ||
       t.isContentEditable)) return;

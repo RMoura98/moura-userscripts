@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-20.13
+// @version      2026-12-20.14
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -953,11 +953,12 @@
     keepInside(box);
   }
 
+  // Capture phase: the Shorts progress bar stops mouse moves from bubbling up to the document.
   document.addEventListener('mousemove', (event) => {
     if (!state.markers.length) return;
     const onBar = event.target instanceof Element && event.target.closest(BAR_SELECTOR);
     showPreviews(onBar ? markersNear(event) : [], event);
-  }, { passive: true });
+  }, { passive: true, capture: true });
 
   // Snap to the exact comment time: at this zoom a pixel can be several seconds.
   document.addEventListener('mouseup', (event) => {

@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-19.11
+// @version      2026-12-20
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -688,36 +688,92 @@
     return heat;
   }
 
+  // The chapters of the watch player's bar, each as the share of the video it covers. YouTube grows only the
+  // hovered chapter, so the ticks go inside each chapter and grow with it. Each chapter is "calc(P% - Gpx)" wide
+  // (G is the gap before the next one); null when there's no chapter to draw into.
+  function chapterBoxes(container) {
+    const nodes = [...container.querySelectorAll(':scope > .ytp-chapter-hover-container')]
+      .filter((n) => n.offsetWidth > 0);
+    if (!nodes.length) return null;
+    const parsed = nodes.map((n) => {
+      const w = n.style.width.replace(/\s+/g, ' ');
+      const m = w.match(/^calc\(([\d.]+)% - ([\d.]+)px\)$/) || w.match(/^([\d.]+)%$/);
+      return m ? { node: n, span: parseFloat(m[1]) / 100, gap: m[2] ? parseFloat(m[2]) : 0 } : null;
+    });
+    let boxes;
+    if (parsed.every(Boolean)) {
+      let start = 0;
+      boxes = parsed.map((b) => { const box = { ...b, start }; start += b.span; return box; });
+    } else {
+      // Unknown width format: measure instead (exact until the player is resized, then redrawn on play).
+      const c = container.getBoundingClientRect();
+      if (!c.width) return null;
+      boxes = nodes.map((n) => {
+        const r = n.getBoundingClientRect();
+        return { node: n, start: (r.left - c.left) / c.width, span: r.width / c.width, gap: 0 };
+      });
+    }
+    return boxes.filter((b) => b.span > 0).length ? boxes.filter((b) => b.span > 0) : null;
+  }
+
+  // Redraw when YouTube (or an extension such as SponsorBlock) rebuilds the chapters.
+  const watchedContainers = new WeakSet();
+  let renderQueued = false;
+  function watchContainer(container) {
+    if (watchedContainers.has(container)) return;
+    watchedContainers.add(container);
+    new MutationObserver((records) => {
+      const ours = (n) => n instanceof Element && n.classList.contains(`${PREFIX}-bar`);
+      if (records.every((r) => [...r.addedNodes, ...r.removedNodes].every(ours)) || renderQueued) return;
+      renderQueued = true;
+      requestAnimationFrame(() => { renderQueued = false; render(); });
+    }).observe(container, { childList: true });
+  }
+
   function render() {
     const shorts = isShorts();
     const container = shorts ? shortsProgressLine()
       : document.querySelector('#movie_player .ytp-chapters-container') ||
         document.querySelector('#movie_player .ytp-progress-bar');
-    // A bar left on another Short's line (or on the hidden watch player) is stale.
-    document.querySelectorAll(`.${PREFIX}-bar`).forEach((b) => { if (b.parentElement !== container) b.remove(); });
-    if (!container) return;
-    let bar = container.querySelector(`.${PREFIX}-bar`);
     const duration = videoDuration();
-    if (!duration || !state.markers.length || getVideoId() !== state.videoId) {
-      bar?.remove();
-      return;
-    }
-    if (!bar) {
-      bar = container.appendChild(el('div', 'bar'));
-      if (!shorts) bar.classList.add('ytp-progress-list');
-    }
+    const show = container && duration && state.markers.length && getVideoId() === state.videoId;
+    const boxes = show && !shorts ? chapterBoxes(container) : null;
+    const hosts = !show ? [] : boxes ? boxes.map((b) => b.node) : [container];
+    // A bar left on another Short's line, the hidden watch player or an old chapter is stale.
+    document.querySelectorAll(`.${PREFIX}-bar`).forEach((b) => { if (!hosts.includes(b.parentElement)) b.remove(); });
+    if (!show) return;
+    if (!shorts) watchContainer(container);
     const markers = state.markers.filter((m) => m.time <= duration);
     const heat = heatLevels(markers, duration);
     // Hottest last, so it's drawn on top of quieter ticks at the same spot.
     markers.sort((a, b) => heat.get(a) - heat.get(b));
-    const frag = document.createDocumentFragment();
+    const frags = hosts.map(() => document.createDocumentFragment());
     for (const m of markers) {
+      const f = m.time / duration;
       const s = el('div', 'stamp');
-      s.style.left = `${(m.time / duration) * 100}%`;
+      if (boxes) {
+        let i = boxes.findIndex((b) => f < b.start + b.span);
+        if (i < 0) i = boxes.length - 1;
+        const b = boxes[i];
+        // Inside the chapter, which is (span × bar width − gap) wide: offset (f − start) × bar width.
+        const k = (f - b.start) / b.span;
+        s.style.left = b.gap ? `calc(${k * 100}% + ${k * b.gap}px)` : `${k * 100}%`;
+        frags[i].appendChild(s);
+      } else {
+        s.style.left = `${f * 100}%`;
+        frags[0].appendChild(s);
+      }
       s.style.setProperty('--heat', heat.get(m).toFixed(2));
-      frag.appendChild(s);
     }
-    bar.replaceChildren(frag);
+    hosts.forEach((host, i) => {
+      let bar = host.querySelector(`:scope > .${PREFIX}-bar`);
+      if (!bar) {
+        bar = host.appendChild(el('div', 'bar'));
+        // Same class and parent as YouTube's red bar, so it grows and shrinks with it.
+        if (!shorts) bar.classList.add('ytp-progress-list');
+      }
+      bar.replaceChildren(frags[i]);
+    });
   }
 
   function addComments(comments) {

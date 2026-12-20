@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-20.12
+// @version      2026-12-20.13
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -410,6 +410,8 @@
       display: flex; flex-direction: column; gap: 4px; pointer-events: none; text-align: left; z-index: 70;
     }
     .${PREFIX}-has-preview .ytp-tooltip-edu { display: none !important; }
+    /* Stands in for the thumbnail on Shorts without one: a point at the top of the bar, under the mouse. */
+    .${PREFIX}-anchor { position: absolute; top: 0; left: 0; width: 0; height: 0; pointer-events: none; z-index: 70; }
     .${PREFIX}-preview {
       background: #212121; color: #fff; border-radius: 8px; padding: 8px 10px;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
@@ -897,9 +899,24 @@
   // The bar the mouse measures against, and the box YouTube shows the thumbnail in while hovering it.
   // Shorts use their own progress bar and storyboard instead of the watch player's .ytp-* ones.
   const progressBar = () => (isShorts() ? shortsProgressLine() : getPlayer()?.querySelector('.ytp-progress-bar'));
-  const hoverTooltip = () => (isShorts()
-    ? shortsProgressLine()?.closest('yt-progress-bar')?.querySelector('.ytPlayerStoryboardHost')
-    : getPlayer()?.querySelector('.ytp-tooltip'));
+  const hoverTooltip = () => (isShorts() ? shortsHoverAnchor() : getPlayer()?.querySelector('.ytp-tooltip'));
+
+  // A Short shows a thumbnail above its bar only when YouTube has a storyboard for it. Many Shorts have none, and
+  // then the storyboard element stays empty and unclassed, so the cards sit on an anchor of ours instead, which
+  // follows the mouse along the bar (see placeAnchor).
+  function shortsHoverAnchor() {
+    const bar = shortsProgressLine()?.closest('yt-progress-bar');
+    if (!bar) return null;
+    const storyboard = bar.querySelector('.ytPlayerStoryboardHost');
+    if (storyboard?.offsetWidth > 0) return storyboard;
+    return bar.querySelector(`:scope > .${PREFIX}-anchor`) || bar.appendChild(el('div', 'anchor'));
+  }
+
+  function placeAnchor(anchor, event) {
+    if (!event || !anchor.classList.contains(`${PREFIX}-anchor`)) return;
+    const r = anchor.parentElement.getBoundingClientRect();
+    anchor.style.left = `${Math.max(0, Math.min(r.width, event.clientX - r.left))}px`;
+  }
   const BAR_SELECTOR = '#movie_player .ytp-progress-bar-container, ytd-reel-video-renderer yt-progress-bar';
 
   // Keep the card within the progress bar's ends, so it isn't cut off near the start or end of the video.
@@ -914,8 +931,8 @@
   }
 
   let shownKey = '';
-  function showPreviews(near) {
-    const tooltip = hoverTooltip();
+  function showPreviews(near, event) {
+    const tooltip = near.length ? hoverTooltip() : document.querySelector(`.${PREFIX}-previews`)?.parentElement;
     document.querySelectorAll(`.${PREFIX}-previews`).forEach((b) => { if (b.parentElement !== tooltip) b.remove(); });
     let box = tooltip?.querySelector(`.${PREFIX}-previews`);
     const key = near.slice(0, MAX_PREVIEWS).map((m) => m.key).join('|');
@@ -931,14 +948,15 @@
       box.replaceChildren(...near.slice(0, MAX_PREVIEWS).map((m) => previewNode(m)));
       if (near.length > MAX_PREVIEWS) box.appendChild(el('div', 'more', `+${near.length - MAX_PREVIEWS} more`));
     }
-    // The thumbnail follows the mouse, so re-check the edges every move.
+    // The thumbnail (or our anchor) follows the mouse, so re-check the edges every move.
+    placeAnchor(tooltip, event);
     keepInside(box);
   }
 
   document.addEventListener('mousemove', (event) => {
     if (!state.markers.length) return;
     const onBar = event.target instanceof Element && event.target.closest(BAR_SELECTOR);
-    showPreviews(onBar ? markersNear(event) : []);
+    showPreviews(onBar ? markersNear(event) : [], event);
   }, { passive: true });
 
   // Snap to the exact comment time: at this zoom a pixel can be several seconds.

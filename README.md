@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-20 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Fill screen button (and Z key) that zooms the video to fill the player, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to notifications and to hover previews in feeds | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-19 |
@@ -306,3 +307,19 @@ Stops YouTube from playing videos when you hover their thumbnails, and shows sti
 | Before | After |
 |--------|-------|
 | ![Before](previews/youtube-hover-stills-before.png) | ![After](previews/youtube-hover-stills-after.png) |
+
+## Gemini Message Timestamps
+
+Shows when each message in a Gemini chat was sent: the date and time sit under your message and at the end of the reply's buttons row, in Gemini's own muted text style. Hover one to see the full date.
+
+- Times come from the chat data Gemini already loads when you open a chat, so nothing extra is requested.
+- Today's messages show just the time, yesterday's say "Yesterday", older ones show the date.
+- Messages you send in the open tab get the current time.
+
+*(Message text is blurred in the screenshots.)*
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/gemini-message-timestamps-before.png) | ![After](previews/gemini-message-timestamps-after.png) |

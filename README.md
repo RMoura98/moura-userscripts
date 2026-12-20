@@ -16,7 +16,7 @@
 | ✅ | [![Riverside](https://www.google.com/s2/favicons?sz=12&domain=riverside.com) Riverside Copy Transcript](#riverside-copy-transcript) | Adds a button to the Riverside editor that copies the full transcript to the clipboard | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js) | 2026-11-19 |
 | ✅ | [![Rails](https://www.google.com/s2/favicons?sz=12&domain=rubyonrails.org) Mini Profiler fade](#mini-profiler-fade) | Dims the rack-mini-profiler badge on localhost:3000 | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mini-profiler-fade.user.js) | 2026-11-17 |
 | ✅ | [![Google Flights](https://www.google.com/s2/favicons?sz=12&domain=flights.google.com) Google Flights price per person](#google-flights-price-per-person) | Hover a total price to see it split per passenger | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js) | 2026-11-23 |
-| ✅ | [![MyAnimeList](https://www.google.com/s2/favicons?sz=12&domain=myanimelist.net) MAL Seasonal Tab Opener](#mal-seasonal-tab-opener) | Opens every anime in the home page seasonal widget in background tabs | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js) | 2026-11-17 |
+| ✅ | [![MyAnimeList](https://www.google.com/s2/favicons?sz=12&domain=myanimelist.net) MAL Seasonal Tab Opener](#mal-seasonal-tab-opener) | Opens every anime (or only the new first seasons) from the home page seasonal widget in background tabs, inside your Chrome tab group | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js) | 2026-12-20 |
 | ✅ | [![Trakt](https://www.google.com/s2/favicons?sz=12&domain=trakt.tv) Trakt & MAL → Sonarr / Radarr / Jellyfin](#trakt--mal--sonarr--radarr--jellyfin) | Follow, monitor and search in Sonarr/Radarr from Trakt and MyAnimeList, plus a Jellyfin link | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-arr-jellyfin.user.js) | 2026-11-18 |
 | ✅ | [![Claude](https://www.google.com/s2/favicons?sz=12&domain=claude.ai) Claude.ai login email autofill](#claudeai-login-email-autofill) | Prefills your email on the Claude.ai login page (email set from the Tampermonkey menu) | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-login-email-autofill.user.js) | 2026-11-17 |
 | ✅ | [![Allianz Care](https://www.google.com/s2/favicons?sz=12&domain=allianzcare.com) Allianz Care timeout redirect](#allianz-care-timeout-redirect) | Skips the MyHealth session-timeout login page and goes back to the home page | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/allianz-timeout-redirect.user.js) | 2026-11-17 |
@@ -126,7 +126,11 @@ Nothing personal is stored in the script: set the Sonarr, Radarr and Jellyfin UR
 
 ## MAL Seasonal Tab Opener
 
-Adds an **Open All Tabs** link next to "View More" in the seasonal anime widget on the MyAnimeList home page. One click opens every anime in that widget in background tabs.
+Adds two links next to "View More" in the seasonal anime widget on the MyAnimeList home page, in MAL's own header link style:
+
+- **Open All Tabs** opens every anime in the widget in background tabs.
+- **Open First Seasons** opens only the new shows: entries with no prequel or parent story on MAL, so sequels, new parts and spin-offs are skipped. Entries are checked in the background when the page loads and remembered, so the click is instant.
+- When the MAL tab is in a Chrome tab group, the new tabs open inside that group, in the widget's order.
 
 [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js)
 

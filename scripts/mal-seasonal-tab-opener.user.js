@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-20
+// @version      2026-12-20.1
 // @description  Adds "Open All Tabs" and "Open First Seasons" links to the MyAnimeList home page seasonal widget that open its anime in background tabs, inside the current Chrome tab group.
 // @match        https://myanimelist.net/
 // @match        https://myanimelist.net/?*
@@ -94,19 +94,27 @@
         a.rel = 'noopener';
         a.style.display = 'none';
         document.body.appendChild(a);
-        a.dispatchEvent(new MouseEvent('click', {
-            bubbles: true, cancelable: true, view: window,
-            ctrlKey: !mac, metaKey: mac,
-        }));
-        a.remove();
+        try {
+            // No `view`: Tampermonkey's window is a sandbox proxy that MouseEvent rejects
+            a.dispatchEvent(new MouseEvent('click', {
+                bubbles: true, cancelable: true,
+                ctrlKey: !mac, metaKey: mac,
+            }));
+            return true;
+        } catch (err) {
+            console.warn('[MAL Seasonal Tab Opener] page-opened tab failed, using GM_openInTab', err);
+            return false;
+        } finally {
+            a.remove();
+        }
     };
 
     const openTabs = async (urls) => {
         if (urls.length === 0) return;
         const last = urls[urls.length - 1];
-        openFromPage(last);
+        const rest = openFromPage(last) ? urls.slice(0, -1) : urls;
         await sleep(400); // let Chrome create (and group) that tab first
-        urls.slice(0, -1).reverse().forEach(url => {
+        rest.reverse().forEach(url => {
             GM_openInTab(url, { active: false, insert: true, setParent: true });
         });
     };

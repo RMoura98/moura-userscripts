@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-20.15
+// @version      2026-12-20.16
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -51,15 +51,20 @@
     { id: 'bottom-left', label: 'Bottom left' },
     { id: 'left', label: 'Left' },
   ];
-  const POPUP_CHOICES = [{ id: 'off', label: 'Off' }, ...POPUP_POSITIONS];
-  const popupLabel = (id) => POPUP_CHOICES.find((p) => p.id === id)?.label || 'Off';
+  const DEFAULT_POSITION = 'top-right';
+  const isPosition = (v) => POPUP_POSITIONS.some((p) => p.id === v);
+  const popupLabel = (id) => POPUP_POSITIONS.find((p) => p.id === id)?.label || 'Top right';
   // The picker's 3×3 layout, read left to right, top to bottom; each tile's bar sits where its pop-ups would.
+  // The middle cell (null) is the video itself, not a choice.
   const POPUP_GRID = [
     ['top-left', 'top: 6px; left: 6px;'], ['top', 'top: 6px; left: calc(50% - 9px);'], ['top-right', 'top: 6px; right: 6px;'],
-    ['left', 'top: calc(50% - 2px); left: 6px;'], ['off', ''], ['right', 'top: calc(50% - 2px); right: 6px;'],
+    ['left', 'top: calc(50% - 2px); left: 6px;'], [null, ''], ['right', 'top: calc(50% - 2px); right: 6px;'],
     ['bottom-left', 'bottom: 6px; left: 6px;'], ['bottom', 'bottom: 6px; left: calc(50% - 9px);'], ['bottom-right', 'bottom: 6px; right: 6px;'],
   ];
-  const OFF_ICON = 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z';
+  const PLAY_ICON = 'M8 5v14l11-7z';
+  // Turns pop-ups on and off for what's on screen (video or Short). Plain P isn't one of YouTube's player keys
+  // (Shift+P, previous video, is, so the shortcut only fires without Shift).
+  const POPUP_KEY = 'p';
   // Which comments pop up, ranked by likes against the video's other timestamp comments, so it works the same
   // on a video out for an hour as on one with years of likes.
   const POPUP_FILTERS = [
@@ -83,19 +88,35 @@
     set skipChapterLists(v) { GM_setValue('skipChapterLists', v); },
     get fullscreenPeek() { return GM_getValue('fullscreenPeek', false); },
     set fullscreenPeek(v) { GM_setValue('fullscreenPeek', v); },
-    // 'off' or one of POPUP_POSITIONS. Older installs had an on/off toggle; "on" meant top right.
+    // On/off and where are separate settings. Older installs kept both in popupPosition ('off' or a position),
+    // and before that had only an on/off toggle, where "on" meant top right.
+    get popupsEnabled() {
+      const v = GM_getValue('popupsEnabled', null);
+      if (typeof v === 'boolean') return v;
+      const old = GM_getValue('popupPosition', null);
+      if (old === 'off') return false;
+      return isPosition(old) || GM_getValue('commentPopups', false);
+    },
+    set popupsEnabled(v) { GM_setValue('popupsEnabled', v); },
     get popupPosition() {
       const v = GM_getValue('popupPosition', null);
-      if (POPUP_CHOICES.some((p) => p.id === v)) return v;
-      return GM_getValue('commentPopups', false) ? 'top-right' : 'off';
+      return isPosition(v) ? v : DEFAULT_POSITION;
     },
     set popupPosition(v) { GM_setValue('popupPosition', v); },
     get popupFilter() { return toPopupFilter(GM_getValue('popupFilter', null) ?? GM_getValue('minPopupLikes', 0)); },
     set popupFilter(v) { GM_setValue('popupFilter', v); },
     // Shorts have their own pop-up settings (set from the Short's ⋮ menu); until changed they follow the video ones.
+    get shortsPopupsEnabled() {
+      const v = GM_getValue('shortsPopupsEnabled', null);
+      if (typeof v === 'boolean') return v;
+      const old = GM_getValue('shortsPopupPosition', null);
+      if (old === 'off') return false;
+      return isPosition(old) || this.popupsEnabled;
+    },
+    set shortsPopupsEnabled(v) { GM_setValue('shortsPopupsEnabled', v); },
     get shortsPopupPosition() {
       const v = GM_getValue('shortsPopupPosition', null);
-      return POPUP_CHOICES.some((p) => p.id === v) ? v : this.popupPosition;
+      return isPosition(v) ? v : this.popupPosition;
     },
     set shortsPopupPosition(v) { GM_setValue('shortsPopupPosition', v); },
     get shortsPopupFilter() {
@@ -105,6 +126,7 @@
     set shortsPopupFilter(v) { GM_setValue('shortsPopupFilter', v); },
   };
   // The pop-up settings for what's on screen.
+  const popupsEnabled = () => (isShorts() ? settings.shortsPopupsEnabled : settings.popupsEnabled);
   const popupPosition = () => (isShorts() ? settings.shortsPopupPosition : settings.popupPosition);
   const popupFilter = () => (isShorts() ? settings.shortsPopupFilter : settings.popupFilter);
 
@@ -118,20 +140,32 @@
     return Math.max(1, likes[Math.ceil(likes.length * share) - 1]);
   }
 
+  function clearPopups() {
+    document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
+  }
+
   // Every setting change goes through here, so it takes effect right away.
   const setters = {
     maxPages(n) { settings.maxPages = n; refresh(); },
     includeNewest(v) { settings.includeNewest = v; refresh(); },
     skipChapterLists(v) { settings.skipChapterLists = v; reload(); },
     fullscreenPeek(v) { settings.fullscreenPeek = v; },
+    popupsEnabled(v) {
+      settings.popupsEnabled = v;
+      if (!v) clearPopups();
+    },
     popupPosition(id) {
       settings.popupPosition = id;
-      document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
+      clearPopups();
     },
     popupFilter(id) { settings.popupFilter = id; },
+    shortsPopupsEnabled(v) {
+      settings.shortsPopupsEnabled = v;
+      if (!v) clearPopups();
+    },
     shortsPopupPosition(id) {
       settings.shortsPopupPosition = id;
-      document.querySelectorAll(`.${PREFIX}-popups`).forEach((n) => n.remove());
+      clearPopups();
     },
     shortsPopupFilter(id) { settings.shortsPopupFilter = id; },
   };
@@ -544,6 +578,19 @@
       position: absolute; width: 18px; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.6;
     }
     .${PREFIX}-tile[aria-checked="true"] .${PREFIX}-tile-bar { opacity: 0.9; }
+    /* The middle of the grid stands for the video itself: not a choice, just a faint play button. */
+    .${PREFIX}-tile-video {
+      aspect-ratio: 16 / 10; min-width: 48px; border-radius: 8px; box-sizing: border-box;
+      border: 1px dashed var(--${PREFIX}-tile-hover); display: flex; align-items: center; justify-content: center;
+      opacity: 0.5;
+    }
+    .${PREFIX}-tile-video svg, .${PREFIX}-tile-video svg path { fill: currentColor; }
+    /* Shown when the shortcut turns pop-ups on or off, where the pop-ups go. */
+    .${PREFIX}-popup.${PREFIX}-toast { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
+    .${PREFIX}-toast svg { flex: none; }
+    .${PREFIX}-toast kbd {
+      font: inherit; font-size: 12px; padding: 0 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.2);
+    }
     .${PREFIX}-grid-note {
       grid-column: 1 / -1; font-size: 12px; line-height: 16px; opacity: 0.7; padding-top: 2px;
       font-family: Roboto, Arial, sans-serif;
@@ -585,25 +632,28 @@
     px.append(anim('y', '14;3;3'), anim('opacity', '1;0;0'));
     return px;
   }
-  // The pop-up position picker for both menus. Arrow keys move between tiles; Enter, Space or a click picks.
-  function positionGrid(current, onPick, extraClass = '') {
+  // The pop-up position picker for both menus. Arrow keys move between tiles (hopping over the video in the
+  // middle); Enter, Space or a click picks.
+  function positionGrid(current, enabled, onPick, extraClass = '') {
     const grid = el('div', `grid${extraClass ? ` ${extraClass}` : ''}`);
     grid.setAttribute('role', 'radiogroup');
-    grid.setAttribute('aria-label', 'Pop-ups while playing');
+    grid.setAttribute('aria-label', 'Pop-up position');
     const tiles = POPUP_GRID.map(([id, barPos]) => {
+      if (!id) {
+        const video = el('div', 'tile-video');
+        video.setAttribute('aria-hidden', 'true');
+        video.appendChild(svgIcon(PLAY_ICON, 18));
+        return video;
+      }
       const tile = el('div', 'tile');
       tile.setAttribute('role', 'menuitemradio');
       tile.setAttribute('aria-checked', String(id === current));
       tile.setAttribute('aria-label', popupLabel(id));
       tile.title = popupLabel(id);
       tile.tabIndex = id === current ? 0 : -1;
-      if (id === 'off') {
-        tile.appendChild(svgIcon(OFF_ICON, 20));
-      } else {
-        const bar = el('span', 'tile-bar');
-        bar.style.cssText = barPos;
-        tile.appendChild(bar);
-      }
+      const bar = el('span', 'tile-bar');
+      bar.style.cssText = barPos;
+      tile.appendChild(bar);
       const pick = (event) => {
         event.stopPropagation();
         event.preventDefault();
@@ -611,19 +661,22 @@
       };
       tile.addEventListener('click', pick);
       tile.addEventListener('keydown', (event) => {
-        const i = tiles.indexOf(tile);
         const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[event.key];
-        if (event.key === 'Enter' || event.key === ' ') pick(event);
-        else if (move && tiles[i + move] && !(Math.abs(move) === 1 && Math.floor((i + move) / 3) !== Math.floor(i / 3))) {
-          event.stopPropagation();
-          event.preventDefault();
-          tiles[i + move].focus();
-        }
+        if (event.key === 'Enter' || event.key === ' ') { pick(event); return; }
+        if (!move) return;
+        event.stopPropagation();
+        event.preventDefault();
+        const i = tiles.indexOf(tile);
+        let j = i + move;
+        if (tiles[j] && !tiles[j].classList.contains(`${PREFIX}-tile`)) j += move; // the video in the middle
+        const sameRow = Math.floor(j / 3) === Math.floor(i / 3);
+        if (tiles[j] && (Math.abs(move) === 3 || sameRow)) tiles[j].focus();
       });
       return tile;
     });
     grid.append(...tiles);
-    grid.appendChild(el('div', 'grid-note', current === 'off' ? 'Pop-ups are off' : `Pop-ups appear: ${popupLabel(current).toLowerCase()}`));
+    const note = `Pop-ups appear: ${popupLabel(current).toLowerCase()}`;
+    grid.appendChild(el('div', 'grid-note', enabled ? note : `${note} (pop-ups are off)`));
     return grid;
   }
 
@@ -631,6 +684,10 @@
   // Material icons for the settings panel, so it lines up with YouTube's own icon column.
   const ICONS = {
     popup: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z',
+    // The same speech bubble, struck through.
+    popupOff: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z' +
+      'M2.81 1.39 1.39 2.81l19.8 19.8 1.42-1.42z',
+    position: 'M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z',
     likes: 'M21 8h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2zm0 4l-3 7H9V9l4.34-4.34L12.23 10H21v2zM1 9h4v12H1z',
     // The progress bar; svgIcon adds the pixel that shoots up off it, like the sparks in full screen.
     spark: 'M3 17h18v3H3z',
@@ -1020,22 +1077,52 @@
       .filter((m) => m.text)
       .sort(byLikes);
     if (!shown.length) return;
-    let box = player.querySelector(`.${PREFIX}-popups`);
-    if (!box) box = player.appendChild(el('div', 'popups'));
-    box.className = `${PREFIX}-popups ${PREFIX}-pos-${popupPosition()}${isShorts() ? ` ${PREFIX}-shorts` : ''}`;
     const card = previewNode(shown[0], true);
     card.className = `${PREFIX}-popup`;
     if (shown.length > 1) {
       card.appendChild(el('div', 'more', `+${shown.length - 1} more comment${shown.length > 2 ? 's' : ''} at this moment`));
     }
+    showCard(player, card, Math.min(10000, 4000 + shown[0].text.length * 45));
+  }
+
+  // Puts a card in the pop-up area (in the picked corner or edge) and fades it out after ms.
+  function showCard(player, card, ms) {
+    let box = player.querySelector(`.${PREFIX}-popups`);
+    if (!box) box = player.appendChild(el('div', 'popups'));
+    box.className = `${PREFIX}-popups ${PREFIX}-pos-${popupPosition()}${isShorts() ? ` ${PREFIX}-shorts` : ''}`;
     box.appendChild(card);
-    const ms = Math.min(10000, 4000 + shown[0].text.length * 45);
     setTimeout(() => {
       card.classList.add(`${PREFIX}-out`);
       setTimeout(() => card.remove(), 300);
     }, ms);
     while (box.children.length > MAX_POPUPS) box.firstElementChild.remove();
   }
+
+  // The shortcut key: turns pop-ups on or off for what's on screen, and says so where they appear.
+  function togglePopups() {
+    const player = getPlayer();
+    if (!player) return;
+    const on = !popupsEnabled();
+    setters[isShorts() ? 'shortsPopupsEnabled' : 'popupsEnabled'](on);
+    clearPopups();
+    const toast = el('div', 'popup toast');
+    const key = document.createElement('kbd');
+    key.textContent = POPUP_KEY.toUpperCase();
+    toast.append(svgIcon(on ? ICONS.popup : ICONS.popupOff, 20), `Comment pop-ups ${on ? 'on' : 'off'}`, key);
+    showCard(player, toast, 1500);
+  }
+
+  // Ignored while typing (search box, comment box) and with a modifier held (Shift+P is YouTube's previous video).
+  document.addEventListener('keydown', (event) => {
+    if (event.key?.toLowerCase() !== POPUP_KEY || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    const t = event.target;
+    if (t instanceof Element && (t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') ||
+      t.isContentEditable)) return;
+    if (!getVideoId()) return;
+    event.stopPropagation();
+    event.preventDefault();
+    togglePopups();
+  }, true);
 
   function onTimeUpdate(event) {
     const video = event.target;
@@ -1046,7 +1133,7 @@
     lastTime = now;
     if (prev == null || video.paused || now <= prev || now - prev > MAX_JUMP_S) return;
     if (!state.markers.length || getVideoId() !== state.videoId) return;
-    const popups = popupPosition() !== 'off';
+    const popups = popupsEnabled();
     const sparks = settings.fullscreenPeek && !isShorts();
     if (!sparks && !popups) return;
     const duration = videoDuration();
@@ -1100,10 +1187,11 @@
     if (entry && entry.textContent !== value) entry.textContent = value;
   }
 
-  function menuItem({ label, icon, role = 'menuitem', checked, value, submenu, onClick }) {
+  function menuItem({ label, icon, role = 'menuitem', checked, value, submenu, title, onClick }) {
     const item = el('div', 'ytp-menuitem');
     item.setAttribute('role', role);
     item.tabIndex = 0;
+    if (title) item.title = title;
     if (checked != null) item.setAttribute('aria-checked', String(checked));
     if (submenu) item.setAttribute('aria-haspopup', 'true');
     if (icon !== undefined) {
@@ -1155,11 +1243,13 @@
     return {
       title: 'Comment timestamps',
       items: [
+        { ...toggle(ICONS.popup, 'Pop-ups while playing', 'popupsEnabled'), title: `Shortcut: ${POPUP_KEY.toUpperCase()}` },
         {
-          icon: ICONS.popup, label: 'Pop-ups while playing', submenu: true, value: popupLabel(settings.popupPosition),
+          icon: ICONS.position, label: 'Pop-up position', submenu: true, value: popupLabel(settings.popupPosition),
           onClick: () => pushPanel(() => ({
-            title: 'Pop-ups while playing',
-            grid: (pick) => positionGrid(settings.popupPosition, (id) => { setters.popupPosition(id); pick(); }),
+            title: 'Pop-up position',
+            grid: (pick) => positionGrid(settings.popupPosition, settings.popupsEnabled,
+              (id) => { setters.popupPosition(id); pick(); }),
           })),
         },
         choice(ICONS.likes, 'Pop-ups for', 'popupFilter', POPUP_FILTER_IDS, popupFilterLabel),
@@ -1380,8 +1470,9 @@
     return n;
   }
 
-  function sheetRow({ icon, label, value, chevron, toggle, checked, radio, onClick }) {
+  function sheetRow({ icon, label, value, chevron, toggle, checked, radio, title, onClick }) {
     const host = yt('div', `${PREFIX}-sheet-item`);
+    if (title) host.title = title;
     host.setAttribute('role', radio ? 'menuitemradio' : toggle ? 'menuitemcheckbox' : 'menuitem');
     if (checked != null) host.setAttribute('aria-checked', String(checked));
     host.tabIndex = 0;
@@ -1453,11 +1544,12 @@
     return {
       title: 'Comment timestamps',
       items: [
+        { ...toggle(ICONS.popup, 'Pop-ups while playing', 'shortsPopupsEnabled'), title: `Shortcut: ${POPUP_KEY.toUpperCase()}` },
         {
-          icon: ICONS.popup, label: 'Pop-ups while playing', chevron: true, value: popupLabel(settings.shortsPopupPosition),
+          icon: ICONS.position, label: 'Pop-up position', chevron: true, value: popupLabel(settings.shortsPopupPosition),
           onClick: () => showSheet(() => ({
-            title: 'Pop-ups while playing',
-            grid: () => positionGrid(settings.shortsPopupPosition, (id) => {
+            title: 'Pop-up position',
+            grid: () => positionGrid(settings.shortsPopupPosition, settings.shortsPopupsEnabled, (id) => {
               setters.shortsPopupPosition(id);
               showSheet(shortsRootPanel);
             }, 'sheet-grid'),

@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-20
+// @version      2026-12-20.12
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle

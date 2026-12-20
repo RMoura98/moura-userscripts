@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-20.16
+// @version      2026-12-20.17
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -588,9 +588,6 @@
     /* Shown when the shortcut turns pop-ups on or off, where the pop-ups go. */
     .${PREFIX}-popup.${PREFIX}-toast { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
     .${PREFIX}-toast svg { flex: none; }
-    .${PREFIX}-toast kbd {
-      font: inherit; font-size: 12px; padding: 0 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.2);
-    }
     .${PREFIX}-grid-note {
       grid-column: 1 / -1; font-size: 12px; line-height: 16px; opacity: 0.7; padding-top: 2px;
       font-family: Roboto, Arial, sans-serif;
@@ -1106,9 +1103,8 @@
     setters[isShorts() ? 'shortsPopupsEnabled' : 'popupsEnabled'](on);
     clearPopups();
     const toast = el('div', 'popup toast');
-    const key = document.createElement('kbd');
-    key.textContent = POPUP_KEY.toUpperCase();
-    toast.append(svgIcon(on ? ICONS.popup : ICONS.popupOff, 20), `Comment pop-ups ${on ? 'on' : 'off'}`, key);
+    // The key in brackets, the way YouTube's own button tooltips show theirs ("Mute (m)").
+    toast.append(svgIcon(on ? ICONS.popup : ICONS.popupOff, 20), `Comment pop-ups ${on ? 'on' : 'off'} (${POPUP_KEY})`);
     showCard(player, toast, 1500);
   }
 
@@ -1243,7 +1239,7 @@
     return {
       title: 'Comment timestamps',
       items: [
-        { ...toggle(ICONS.popup, 'Pop-ups while playing', 'popupsEnabled'), title: `Shortcut: ${POPUP_KEY.toUpperCase()}` },
+        toggle(ICONS.popup, `Pop-ups while playing (${POPUP_KEY})`, 'popupsEnabled'),
         {
           icon: ICONS.position, label: 'Pop-up position', submenu: true, value: popupLabel(settings.popupPosition),
           onClick: () => pushPanel(() => ({
@@ -1544,7 +1540,7 @@
     return {
       title: 'Comment timestamps',
       items: [
-        { ...toggle(ICONS.popup, 'Pop-ups while playing', 'shortsPopupsEnabled'), title: `Shortcut: ${POPUP_KEY.toUpperCase()}` },
+        toggle(ICONS.popup, `Pop-ups while playing (${POPUP_KEY})`, 'shortsPopupsEnabled'),
         {
           icon: ICONS.position, label: 'Pop-up position', chevron: true, value: popupLabel(settings.shortsPopupPosition),
           onClick: () => showSheet(() => ({

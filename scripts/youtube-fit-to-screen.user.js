@@ -4,8 +4,8 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-19
-// @description  Adds a "Fill screen" button to the YouTube player that zooms the video to fill the player (cropping the edges), so there are no black bars in theater mode or full screen. Also toggles with the Z key.
+// @version      2026-12-20
+// @description  Adds a "Fill screen" button to the YouTube player that zooms the video to fill the player (cropping the edges), so there are no black bars in full screen. Only in full screen; also toggles with the Z key.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @grant        GM_getValue
@@ -38,9 +38,11 @@
     style.id = STYLE_ID;
     // The video sits in a zero-height container and gets its size and offset as inline styles from the player;
     // while filling, stretch it over the whole player and let object-fit crop the edges instead.
+    // Only in full screen: outside it the button is hidden and the video fits as usual.
     style.textContent = `
-      #movie_player.${ON_CLASS}:not(.ended-mode) .html5-video-container { position: absolute; inset: 0; }
-      #movie_player.${ON_CLASS}:not(.ended-mode) video.html5-main-video {
+      #movie_player:not(.ytp-fullscreen) .${BTN_CLASS} { display: none !important; }
+      #movie_player.ytp-fullscreen.${ON_CLASS}:not(.ended-mode) .html5-video-container { position: absolute; inset: 0; }
+      #movie_player.ytp-fullscreen.${ON_CLASS}:not(.ended-mode) video.html5-main-video {
         left: 0 !important; top: 0 !important;
         width: 100% !important; height: 100% !important;
         object-fit: cover !important;
@@ -105,7 +107,7 @@
     if (e.key.toLowerCase() !== KEY || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const t = e.target;
     if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    if (!player() || location.pathname !== '/watch') return;
+    if (!player()?.classList.contains('ytp-fullscreen') || location.pathname !== '/watch') return;
     toggle();
   }, true);
 

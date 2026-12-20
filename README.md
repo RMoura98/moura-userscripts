@@ -227,7 +227,7 @@ Puts a small white marker on the progress bar for every timestamp people mention
 - Goes easy on YouTube: pages are read one at a time with a short random pause, videos opened in background tabs wait until you look at them, and results are cached so revisiting a video sends no requests: 6 hours, or 30 minutes in a video's first day and 2 hours in its first week, while new comments keep coming in.
 - Busier moments stand out: a tick gets more opaque the more comments (and likes) point at that moment, like YouTube's "Most replayed" graph. Quiet moments stay faint.
 - Hover cards show each comment's like count, most-liked first, with a filled thumb on comments you've already liked (when signed in). On comments with many timestamps, the card shows only the line with that timestamp; ticks that land on the same spot show their comments stacked.
-- Works on **Shorts** too: ticks on the Short's progress line and pop-ups (each comment pops up once, not on every loop).
+- Works on **Shorts** too: ticks on the Short's progress line, hover cards (on top of the thumbnail when the Short has one) and pop-ups (each comment pops up once, not on every loop).
 - Replaces the [YouTube Timestamps](https://github.com/ris58h/youtube-timestamps) extension; turn that off so you don't get two sets of markers.
 
 Two extras while the video plays, both off by default:
@@ -250,6 +250,10 @@ On **Shorts**, open the Short's ⋮ menu and pick **Comment timestamps** (under 
 | Before | After |
 |--------|-------|
 | ![Before](previews/youtube-comment-timestamps-before.png) | ![After](previews/youtube-comment-timestamps-after.png) |
+
+| Shorts – before | Shorts – after |
+|-----------------|----------------|
+| ![Shorts before](previews/youtube-comment-timestamps-shorts-before.png) | ![Shorts after](previews/youtube-comment-timestamps-shorts-after.png) |
 
 ## YouTube Hide Members-Only
 

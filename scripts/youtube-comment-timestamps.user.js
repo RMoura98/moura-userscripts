@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-20.17
+// @version      2026-12-20.18
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -588,6 +588,12 @@
     /* Shown when the shortcut turns pop-ups on or off, where the pop-ups go. */
     .${PREFIX}-popup.${PREFIX}-toast { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
     .${PREFIX}-toast svg { flex: none; }
+    /* The shortcut's key, as a small badge after the label (in the menus and the on/off notice). */
+    .${PREFIX}-key {
+      display: inline-block; margin-left: 8px; padding: 0 5px; border-radius: 4px; vertical-align: 1px;
+      font: 500 12px/16px Roboto, Arial, sans-serif; text-shadow: none; background: rgba(255, 255, 255, 0.2);
+    }
+    .${PREFIX}-sheet-item .${PREFIX}-key { background: var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.2)); }
     .${PREFIX}-grid-note {
       grid-column: 1 / -1; font-size: 12px; line-height: 16px; opacity: 0.7; padding-top: 2px;
       font-family: Roboto, Arial, sans-serif;
@@ -600,6 +606,9 @@
     if (text != null) n.textContent = text;
     return n;
   };
+
+  // The pop-ups shortcut's key as a small badge, like the one in the on/off notice.
+  const keyBadge = () => el('span', 'key', POPUP_KEY.toUpperCase());
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   function svgIcon(d, size = 24) {
@@ -1103,8 +1112,9 @@
     setters[isShorts() ? 'shortsPopupsEnabled' : 'popupsEnabled'](on);
     clearPopups();
     const toast = el('div', 'popup toast');
-    // The key in brackets, the way YouTube's own button tooltips show theirs ("Mute (m)").
-    toast.append(svgIcon(on ? ICONS.popup : ICONS.popupOff, 20), `Comment pop-ups ${on ? 'on' : 'off'} (${POPUP_KEY})`);
+    const text = el('span', null, `Comment pop-ups ${on ? 'on' : 'off'}`);
+    text.appendChild(keyBadge());
+    toast.append(svgIcon(on ? ICONS.popup : ICONS.popupOff, 20), text);
     showCard(player, toast, 1500);
   }
 
@@ -1183,7 +1193,7 @@
     if (entry && entry.textContent !== value) entry.textContent = value;
   }
 
-  function menuItem({ label, icon, role = 'menuitem', checked, value, submenu, title, onClick }) {
+  function menuItem({ label, icon, role = 'menuitem', checked, value, submenu, title, shortcut, onClick }) {
     const item = el('div', 'ytp-menuitem');
     item.setAttribute('role', role);
     item.tabIndex = 0;
@@ -1195,7 +1205,8 @@
       if (icon) iconBox.appendChild(svgIcon(icon));
       item.appendChild(iconBox);
     }
-    item.appendChild(el('div', 'ytp-menuitem-label', label));
+    const labelNode = item.appendChild(el('div', 'ytp-menuitem-label', label));
+    if (shortcut) labelNode.appendChild(keyBadge());
     if (role === 'menuitemcheckbox') {
       const content = el('div', 'ytp-menuitem-content');
       content.appendChild(el('div', 'ytp-menuitem-toggle-checkbox'));
@@ -1239,7 +1250,7 @@
     return {
       title: 'Comment timestamps',
       items: [
-        toggle(ICONS.popup, `Pop-ups while playing (${POPUP_KEY})`, 'popupsEnabled'),
+        { ...toggle(ICONS.popup, 'Pop-ups while playing', 'popupsEnabled'), shortcut: true },
         {
           icon: ICONS.position, label: 'Pop-up position', submenu: true, value: popupLabel(settings.popupPosition),
           onClick: () => pushPanel(() => ({
@@ -1466,7 +1477,7 @@
     return n;
   }
 
-  function sheetRow({ icon, label, value, chevron, toggle, checked, radio, title, onClick }) {
+  function sheetRow({ icon, label, value, chevron, toggle, checked, radio, title, shortcut, onClick }) {
     const host = yt('div', `${PREFIX}-sheet-item`);
     if (title) host.title = title;
     host.setAttribute('role', radio ? 'menuitemradio' : toggle ? 'menuitemcheckbox' : 'menuitem');
@@ -1482,8 +1493,9 @@
       ic.classList.add(`${LI}Accessory`, `${LI}Image`);
     }
     const textWrap = main.appendChild(yt('div', `${LI}TextWrapper`));
-    textWrap.appendChild(yt('div', `${LI}TitleWrapper`))
+    const titleNode = textWrap.appendChild(yt('div', `${LI}TitleWrapper`))
       .appendChild(yt('span', `ytAttributedStringHost ${LI}Title ytAttributedStringWhiteSpacePreWrap`, label));
+    if (shortcut) titleNode.appendChild(keyBadge());
     if (trailingText) {
       main.appendChild(yt('span', `ytAttributedStringHost ${LI}SelectionText ${LI}TrailingSelectionText ytAttributedStringWhiteSpacePreWrap`, value));
     }
@@ -1540,7 +1552,7 @@
     return {
       title: 'Comment timestamps',
       items: [
-        toggle(ICONS.popup, `Pop-ups while playing (${POPUP_KEY})`, 'shortsPopupsEnabled'),
+        { ...toggle(ICONS.popup, 'Pop-ups while playing', 'shortsPopupsEnabled'), shortcut: true },
         {
           icon: ICONS.position, label: 'Pop-up position', chevron: true, value: popupLabel(settings.shortsPopupPosition),
           onClick: () => showSheet(() => ({

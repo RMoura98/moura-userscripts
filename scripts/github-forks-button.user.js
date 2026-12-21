@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-21
+// @version      2026-12-21.2
 // @description  Adds a small forks-list icon button joined to the Fork button, on repos you can administer by default or on every repo via a menu toggle. Can also override the Fork button itself.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -234,6 +234,7 @@
   }
 
   /** Follow a link through a real <a>, so GitHub's soft navigation and Ctrl/Cmd/Shift+click work. */
+  // No "view: window" in the event: Tampermonkey's window is a proxy, which MouseEvent rejects.
   function openForks(base, e) {
     const newTab = e.button === 1;
     const a = document.createElement("a");
@@ -244,7 +245,6 @@
       new MouseEvent("click", {
         bubbles: true,
         cancelable: true,
-        view: window,
         ctrlKey: e.ctrlKey || newTab,
         metaKey: e.metaKey || newTab,
         shiftKey: e.shiftKey,

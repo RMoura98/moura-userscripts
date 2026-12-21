@@ -187,7 +187,7 @@ Adds a small icon button with the list icon to the repository header, joined to 
 Options in the userscript manager's menu, both off by default:
 
 - **Show on all repos** – works on every repository, not just the ones you can administer.
-- **Override Fork button (opens forks list)** – removes the extra icon and makes the **Fork** button itself, count included, open the forks list. Ctrl/Cmd+click or middle-click opens it in a new tab. The ▾ and the keyboard still trigger GitHub's own action.
+- **Override Fork button (opens forks list)** – removes the extra icon and makes the **Fork** button itself, count included, open the forks list. The button then reads **Forks**. Ctrl/Cmd+click or middle-click opens it in a new tab. The ▾ and the keyboard still trigger GitHub's own action.
 
 [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js)
 

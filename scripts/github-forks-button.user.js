@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-21.2
+// @version      2026-12-21.3
 // @description  Adds a small forks-list icon button joined to the Fork button, on repos you can administer by default or on every repo via a menu toggle. Can also override the Fork button itself.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -288,6 +288,26 @@
     }
   }
 
+  // The "Fork" text node currently showing "Forks", if any.
+  let relabeled = null;
+
+  /** Make the button itself read "Forks" while it is overridden, and "Fork" again otherwise. */
+  function syncForkLabel(forkBtn, active) {
+    if (relabeled && !(active && forkBtn.contains(relabeled))) {
+      if (relabeled.nodeValue === LABEL) relabeled.nodeValue = "Fork";
+      relabeled = null;
+    }
+    if (!active) return;
+    // Edit the text node in place, so GitHub's React keeps working with the same nodes.
+    const walker = document.createTreeWalker(forkBtn, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (walker.currentNode.nodeValue.trim() !== "Fork") continue;
+      relabeled = walker.currentNode;
+      relabeled.nodeValue = LABEL;
+      return;
+    }
+  }
+
   function sync() {
     const base = repoPath();
     const forkBtn = findForkButton();
@@ -297,6 +317,7 @@
     const place = wanted ? placement(forkBtn) : null;
 
     syncForkTooltip(forkBtn, active && override);
+    syncForkLabel(forkBtn, active && override);
 
     // Drop stale buttons (other repo, lost permissions, re-rendered header).
     for (const el of existing) {

@@ -4,8 +4,8 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-19.2
-// @description  Adds a small forks-list icon button joined to the Fork button, on repos you can administer by default or on every repo via a menu toggle.
+// @version      2026-12-21
+// @description  Adds a small forks-list icon button joined to the Fork button, on repos you can administer by default or on every repo via a menu toggle. Can also override the Fork button itself.
 // @match        https://github.com/*
 // @run-at       document-idle
 // @grant        GM_getValue
@@ -20,6 +20,7 @@
   "use strict";
 
   const ITEM_ATTR = "data-moura-forks";
+  const TIP_ATTR = "data-moura-forks-tip";
   const LABEL = "Forks";
   const STYLE_ID = "moura-forks-style";
 
@@ -40,16 +41,26 @@
 
   // Off: only on repos you can administer (where the Settings tab shows). On: every repo.
   let showAll = GM_getValue("showAll", false);
-  let menuId = null;
+  // Off: separate icon button next to Fork. On: no icon, clicking Fork itself opens the forks list.
+  let override = GM_getValue("overrideFork", false);
+  let menuIds = [];
 
   function registerMenu() {
-    if (menuId !== null && typeof GM_unregisterMenuCommand === "function") GM_unregisterMenuCommand(menuId);
-    menuId = GM_registerMenuCommand(`${showAll ? "✓" : "✗"} Show on all repos`, () => {
-      showAll = !showAll;
-      GM_setValue("showAll", showAll);
-      registerMenu();
-      schedule();
-    });
+    if (typeof GM_unregisterMenuCommand === "function") menuIds.forEach((id) => GM_unregisterMenuCommand(id));
+    menuIds = [
+      GM_registerMenuCommand(`${showAll ? "✓" : "✗"} Show on all repos`, () => {
+        showAll = !showAll;
+        GM_setValue("showAll", showAll);
+        registerMenu();
+        schedule();
+      }),
+      GM_registerMenuCommand(`${override ? "✓" : "✗"} Override Fork button (opens forks list)`, () => {
+        override = !override;
+        GM_setValue("overrideFork", override);
+        registerMenu();
+        schedule();
+      }),
+    ];
   }
 
   /** The visible Fork button in the repo header, whichever markup GitHub is serving. */
@@ -77,6 +88,11 @@
         `a[href="${CSS.escape(base)}/settings"]`,
       ].join(",")
     );
+  }
+
+  /** Whether the script should do anything on this repo, in either mode. */
+  function isActive(base) {
+    return !!base && (showAll || hasSettingsTab(base));
   }
 
   /**
@@ -211,12 +227,76 @@
     return null;
   }
 
+  /** Is the pointer on the ▾ (or right of it) inside the Fork button? That part keeps GitHub's menu. */
+  function onCaret(forkBtn, e) {
+    const caret = forkBtn.querySelector("svg.octicon-triangle-down");
+    return !!caret && e.clientX >= caret.getBoundingClientRect().left - 4;
+  }
+
+  /** Follow a link through a real <a>, so GitHub's soft navigation and Ctrl/Cmd/Shift+click work. */
+  function openForks(base, e) {
+    const newTab = e.button === 1;
+    const a = document.createElement("a");
+    a.href = `${base}/forks`;
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        ctrlKey: e.ctrlKey || newTab,
+        metaKey: e.metaKey || newTab,
+        shiftKey: e.shiftKey,
+      })
+    );
+    a.remove();
+  }
+
+  /** Override mode: take over mouse clicks on Fork before GitHub's own handlers see them. */
+  function onForkPointer(e) {
+    if (!override || !(e.target instanceof Element)) return;
+    const forkBtn = e.target.closest(FORK_SELECTORS.join(","));
+    // On repos you don't own, ▾ is a separate "fork-dropdown-button" next to Fork: leave it alone.
+    if (!forkBtn || forkBtn !== findForkButton()) return;
+    const base = repoPath();
+    if (!isActive(base) || onCaret(forkBtn, e)) return;
+
+    if (e.type === "click") {
+      // detail 0 = keyboard: leave GitHub's own action reachable without a mouse.
+      if (e.button !== 0 || e.detail === 0) return;
+    } else if (e.button !== 1) {
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    // Middle-button mousedown is only cancelled to stop autoscroll; auxclick does the opening.
+    if (e.type !== "mousedown") openForks(base, e);
+  }
+
+  /** Relabel Fork's native tooltip while it is overridden, and put GitHub's text back otherwise. */
+  function syncForkTooltip(forkBtn, active) {
+    const tip = forkBtn?.parentElement?.querySelector(':scope > [data-component="Tooltip"]');
+    if (!tip) return;
+    if (active) {
+      if (tip.textContent === LABEL) return;
+      tip.setAttribute(TIP_ATTR, tip.textContent);
+      tip.textContent = LABEL;
+    } else if (tip.hasAttribute(TIP_ATTR)) {
+      if (tip.textContent === LABEL) tip.textContent = tip.getAttribute(TIP_ATTR);
+      tip.removeAttribute(TIP_ATTR);
+    }
+  }
+
   function sync() {
     const base = repoPath();
     const forkBtn = findForkButton();
     const existing = document.querySelectorAll(`[${ITEM_ATTR}]`);
-    const wanted = !!(base && forkBtn && (showAll || hasSettingsTab(base)));
+    const active = !!forkBtn && isActive(base);
+    const wanted = active && !override;
     const place = wanted ? placement(forkBtn) : null;
+
+    syncForkTooltip(forkBtn, active && override);
 
     // Drop stale buttons (other repo, lost permissions, re-rendered header).
     for (const el of existing) {
@@ -249,6 +329,8 @@
 
   registerMenu();
   sync();
+  // On window, in the capture phase, so this runs before GitHub's (React) handlers.
+  ["mousedown", "click", "auxclick"].forEach((ev) => window.addEventListener(ev, onForkPointer, true));
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
   ["turbo:load", "turbo:render", "soft-nav:end", "popstate"].forEach((ev) =>
     window.addEventListener(ev, schedule)

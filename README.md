@@ -358,6 +358,8 @@ There are two ways to download. The dialog remembers the one you used last, or y
 |--------|-------|
 | ![Cutting a clip on the timeline and choosing segments to skip](previews/youtube-downloader-cut.png) | ![Making a GIF](previews/youtube-downloader-gif.png) |
 
+The dialog starts with what you used last. To always start with the same type, quality and options, pick **My defaults** under **Start with** in its settings.
+
 To have the button in the row under the video instead of inside the **...** menu, turn on **Show Download under the video** in the dialog's settings.
 
 ![Download button in the row under the video](previews/youtube-downloader-row-button.png)

@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.7
+// @version      2026-12-24.8
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -31,7 +31,7 @@
   const ONLINE_HOST = 'https://p.savenow.to';
   const DEFAULT_PORT = 47823;
   const HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
-  const HELPER_FEATURES = ['cut', 'gif', 'sponsors', 'audio-language'];
+  const HELPER_VERSION = '2026-12-24.2'; // the newest helper this script knows: VERSION in server.py
   const GIF_WIDTHS = { Small: 320, Medium: 480, Large: 640 };
   const GIF_MAX_SECONDS = 30; // the helper has the same limit
   const ONLINE_FORMATS = { 2160: 'mp44k', 1440: '1440', 1080: '1080', 720: '720', 480: '480', 360: '360' };
@@ -53,6 +53,7 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SPONSOR_URL = 'https://github.com/sponsors/RMoura98';
   const ICONS = {
+    warning: 'M10.27 3.5a2 2 0 0 1 3.46 0l8.25 14.25A2 2 0 0 1 20.25 20.75H3.75a2 2 0 0 1-1.73-3L10.27 3.5ZM12 8a1 1 0 0 0-1 1v5a1 1 0 1 0 2 0V9a1 1 0 0 0-1-1Zm0 8a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 12 16Z',
     heart: 'M12 20.7l-1.4-1.3C5.4 14.7 2 11.6 2 7.9 2 4.9 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.7-3.4 6.8-8.6 11.5L12 20.7Z',
     gif: 'M4.5 4A2.5 2.5 0 0 0 2 6.5v11A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 19.5 4h-15ZM8.3 9c1 0 1.8.4 2.3 1.1l-1 .9c-.3-.4-.7-.6-1.3-.6-.9 0-1.5.6-1.5 1.6s.6 1.6 1.5 1.6c.4 0 .7-.1.9-.2v-.7H8.2v-1.2h2.5v2.6c-.6.5-1.4.9-2.4.9-1.8 0-3.1-1.2-3.1-3S6.5 9 8.3 9Zm3.7.1h1.6v5.8H12V9.1Zm2.9 0h4v1.4h-2.4v1h2.2v1.3h-2.2v2.1h-1.6V9.1Z',
     video: 'M4.5 5A2.5 2.5 0 0 0 2 7.5v9A2.5 2.5 0 0 0 4.5 19h9a2.5 2.5 0 0 0 2.5-2.5v-2.1l4.5 2.9a1 1 0 0 0 1.5-.8v-9a1 1 0 0 0-1.5-.8L16 9.6V7.5A2.5 2.5 0 0 0 13.5 5h-9Z',
@@ -214,6 +215,15 @@
         ontimeout: () => reject(new Error('unreachable')),
       });
     });
+  }
+
+  // Versions look like "2026-12-24" or "2026-12-24.2".
+  function isOlder(version, than) {
+    const [a, b] = [version, than].map((v) => String(v || '').split(/[-.]/).map(Number));
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+    }
+    return false;
   }
 
   async function callHelper(method, path, body) {
@@ -466,15 +476,25 @@
     .switch input:checked::after { transform: translateX(16px); }
     .field .muted { display: block; margin-top: 4px; }
     p { margin: 0 0 12px; }
+    .warning { display: flex; gap: 12px; margin-bottom: 16px; padding: 12px; border: 1px solid var(--yt-sys-color-baseline--icon-warning, #be8800); border-radius: 8px;
+      background: var(--yt-sys-color-baseline--background-warning, #ffeacf); }
+    .warning > svg { flex: none; width: 20px; height: 20px; fill: var(--yt-sys-color-baseline--icon-warning, #be8800); }
+    .warning > div { flex: 1; min-width: 0; }
+    .warning .label { margin-bottom: 2px; }
+    .warning p { margin-bottom: 8px; }
+    .warning .command { margin: 0; }
     .command { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--fill); }
     .command code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/18px "Roboto Mono", Menlo, monospace; }
     a { color: var(--link); text-decoration: none; }
-    footer { padding: 4px 24px 12px; }
+    footer { padding: 4px 24px 8px; }
+    footer p.muted { margin-bottom: 8px; text-align: center; }
     .sponsor { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; margin: 0 auto 12px; padding: 4px 8px; border-radius: 6px; color: var(--muted); font-size: 12px; line-height: 18px; }
     .sponsor:hover { color: var(--text); }
     .sponsor svg { width: 14px; height: 14px; fill: #db61a2; }
     .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
     .actions .muted { flex: 1; }
+    .wide { display: flex; gap: 8px; margin-bottom: 8px; }
+    .wide .pill { flex: 1; }
     .pill { height: 36px; padding: 0 16px; border-radius: 18px; background: var(--fill); font-weight: 500; white-space: nowrap; }
     .pill:hover { background: var(--fill-hover); }
     .pill.primary { background: var(--text); color: var(--text-inverse); }
@@ -520,6 +540,10 @@
     } }, 'Copy');
     return button;
   }
+
+  // YouTube's own warning colours. No close button: it goes away once the problem is fixed.
+  const warning = (title, text, ...children) => el('div', { className: 'warning', role: 'note' }, icon('warning'),
+    el('div', {}, el('div', { className: 'label' }, title), el('p', {}, text), children));
 
   const command = (text) => el('div', { className: 'command' }, el('code', { title: text }, text), copyButton(text));
 
@@ -581,7 +605,7 @@
         try {
           const status = await callHelper('GET', '/status');
           result = status.missing.length ? { problem: 'missing', missing: status.missing }
-            : { ok: true, features: status.features || [] };
+            : { ok: true, features: status.features || [], outdated: isOlder(status.version, HELPER_VERSION) };
         } catch (err) {
           result = { problem: err.status === 401 ? 'token' : 'offline' };
         }
@@ -699,6 +723,10 @@
     optionsView() {
       this.sizes = [];
       const nodes = this.optionNodes();
+      if (this.engine === 'local' && this.helper.outdated) {
+        nodes.unshift(warning('Update available', `Update the helper to get the latest changes. Run this in ${TERMINAL}, then reopen this dialog:`,
+          command(INSTALL_COMMAND)));
+      }
       this.updateSizes();
       return nodes;
     }
@@ -792,9 +820,6 @@
           GM_setValue('skipSponsors', this.skipSponsors);
           this.render();
         }, 'Removes sponsored parts that SponsorBlock users have marked.'));
-      }
-      if (HELPER_FEATURES.some((feature) => !this.can(feature))) {
-        nodes.push(el('p', { className: 'muted' }, `Update the helper to cut videos, make GIFs and skip sponsors: run this in ${TERMINAL}, then reopen this dialog.`), command(INSTALL_COMMAND));
       }
       return nodes;
     }
@@ -1005,14 +1030,16 @@
 
     setupView() {
       const { problem, missing } = this.helper;
-      const intro = {
-        setup: `Downloads run on your computer with yt-dlp. Set it up once: paste this into ${TERMINAL}, then paste the token it gives you below.`,
-        offline: `The helper isn't running. Run this in ${TERMINAL} to start it again:`,
-        token: `That token doesn't match the helper's. Run this in ${TERMINAL} to copy the right one:`,
-        missing: `The helper is running, but ${(missing || []).join(' and ')} is missing. Run this in ${TERMINAL} to install it:`,
-      }[problem];
+      const problems = {
+        offline: ["The helper isn't running", `Run this in ${TERMINAL} to start it again:`],
+        token: ["The token doesn't match the helper's", `Run this in ${TERMINAL} to copy the right one:`],
+        missing: [`${(missing || []).join(' and ')} ${missing?.length > 1 ? 'are' : 'is'} missing`, `The helper is running, but needs this to download. Run this in ${TERMINAL} to install it:`],
+      };
       return [
-        el('p', {}, intro), command(INSTALL_COMMAND),
+        ...(problem === 'setup' ? [
+          el('p', {}, `Downloads run on your computer with yt-dlp. Set it up once: paste this into ${TERMINAL}, then paste the token it gives you below.`),
+          command(INSTALL_COMMAND),
+        ] : [warning(...problems[problem], command(INSTALL_COMMAND))]),
         problem === 'missing' ? null : this.tokenField(),
         el('p', { className: 'muted' }, `Or, if you have yt-dlp, download just this video from ${TERMINAL}:`), command(this.manualCommand()),
       ].filter(Boolean);
@@ -1079,6 +1106,7 @@
 
     renderFooter() {
       const button = (label, onclick, primary) => el('button', { className: primary ? 'pill primary' : 'pill', type: 'button', onclick }, label);
+      const wide = (...buttons) => el('div', { className: 'wide' }, buttons);
       const actions = (text, ...buttons) => el('div', { className: 'actions' }, el('div', { className: 'muted' }, text), buttons);
       if (this.showSettings) {
         this.footer.replaceChildren(actions('', button('Done', () => {
@@ -1113,8 +1141,9 @@
       }
       if (job?.state === 'done') {
         const isLocal = job.engine === 'local';
-        this.footer.replaceChildren(actions(
-          isLocal ? `Saved to ${job.folder}` : "Saving with your browser's downloads.",
+        this.footer.replaceChildren(el('p', { className: 'muted', role: 'status' },
+          isLocal ? `Saved to ${job.folder}` : "Saving with your browser's downloads."),
+        wide(
           button('Download again', again),
           isLocal
             ? button('Show file', () => callHelper('POST', `/jobs/${job.helperId}/reveal`).catch((err) => {
@@ -1143,7 +1172,8 @@
       const error = (this.engine === 'local' && this.cutError) || (job?.state === 'error' && job.error);
       this.footer.replaceChildren(
         ...(error ? [el('p', { className: 'error', role: 'alert' }, error)] : []),
-        actions(this.engine === 'online' ? 'savenow.to sees the video you pick.' : '', start));
+        wide(start),
+        ...(this.engine === 'online' ? [el('div', { className: 'muted' }, 'savenow.to sees the video you pick.')] : []));
     }
   }
 

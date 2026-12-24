@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24
+// @version      2026-12-24.1
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -13,7 +13,6 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_setClipboard
-// @grant        GM_openInTab
 // @grant        GM_registerMenuCommand
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -33,10 +32,24 @@
   const DEFAULT_PORT = 47823;
   const HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
   const ONLINE_FORMATS = { 2160: 'mp44k', 1440: '1440', 1080: '1080', 720: '720', 480: '480', 360: '360' };
+  // Look of the service's keyless button, passed through its own "css" option.
+  const ONLINE_BUTTON_CSS = `
+    body, button { font-family: Roboto, Arial, sans-serif; }
+    #downloadButton { display: block; height: 100%; text-decoration: none; }
+    .progress-button { display: flex; align-items: center; justify-content: center; border-radius: 18px; box-shadow: none; font: 500 14px/20px Roboto, Arial, sans-serif; }
+    #percentageText { position: static; transform: none; width: auto; margin: 0; padding: 0; font-size: 14px; white-space: nowrap; }
+    #percentageText svg, #buttonTitle { display: none; }
+    .header { position: absolute; z-index: 3; top: auto; bottom: 0; left: 0; width: 100%; height: 3px; background: transparent; pointer-events: none; }
+    body { border-radius: 18px; }
+    #downloadButton, .progress-button { height: 100vh; }
+    .progress-container { background: transparent; }
+    .progress-bar { height: 3px; background: #f03; }`;
   // YouTube's Download entry in the "..." menu, and the button it uses when there's room.
   const NATIVE_DOWNLOAD = 'ytd-menu-service-item-download-renderer, ytd-download-button-renderer';
+  const ROW_BUTTON_ID = 'moura-download-btn';
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const ICONS = {
+    download: 'M12 2a1 1 0 00-1 1v11.586l-4.293-4.293a1 1 0 10-1.414 1.414L12 18.414l6.707-6.707a1 1 0 10-1.414-1.414L13 14.586V3a1 1 0 00-1-1Zm7 18H5a1 1 0 000 2h14a1 1 0 000-2Z',
     close: 'M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4Z',
     settings: 'M4 6h9.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-1.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1 0-2Zm12 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM4 16h1.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-9.2a3 3 0 0 1-5.6 0H4a1 1 0 1 1 0-2Zm4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
   };
@@ -45,6 +58,7 @@
     get engine() { return GM_getValue('engine', 'local'); },
     get token() { return String(GM_getValue('helperToken', '')).trim(); },
     get port() { return Number(GM_getValue('helperPort', DEFAULT_PORT)) || DEFAULT_PORT; },
+    get rowButton() { return Boolean(GM_getValue('rowButton', false)); },
     get apiKey() { return String(GM_getValue('onlineApiKey', '')).trim(); },
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -159,7 +173,7 @@
   function updateJob(job, changes) {
     Object.assign(job, changes);
     if (dialog?.video.id === job.video.id) return dialog.renderFooter();
-    if (job.state === 'done') toast(job.engine === 'local' ? `Downloaded “${job.video.title}”` : `“${job.video.title}” is ready to save`);
+    if (job.state === 'done') toast(job.engine === 'local' ? `Downloaded “${job.video.title}”` : `Saving “${job.video.title}”`);
     if (job.state === 'error') toast(`Couldn't download “${job.video.title}”`);
   }
 
@@ -214,8 +228,8 @@
     }
     const deadline = Date.now() + 45 * 60000;
     let misses = 0;
-    while (Date.now() < deadline) {
-      await sleep(3000);
+    for (let polls = 0; Date.now() < deadline; polls++) {
+      await sleep(polls ? 3000 : 1000);
       if (job.state === 'cancelled') return;
       let data;
       try {
@@ -234,9 +248,17 @@
       if (!/^https:\/\//.test(data.download_url || '')) {
         throw new Error(data.message || data.text || "The online service couldn't download this video.");
       }
+      saveInBrowser(data.download_url);
       return updateJob(job, { state: 'done', percent: 100, url: data.download_url });
     }
     throw new Error('The online service took too long.');
+  }
+
+  // A hidden frame hands the file to the browser's downloads without leaving the page.
+  function saveInBrowser(url) {
+    const frame = el('iframe', { src: url, hidden: true, referrerPolicy: 'no-referrer' });
+    document.body.append(frame);
+    setTimeout(() => frame.remove(), 5 * 60000);
   }
 
   function cancelJob(job) {
@@ -299,6 +321,7 @@
       border-radius: 12px; overflow: auto; background: var(--base); color: var(--text);
       font: 400 14px/20px Roboto, Arial, sans-serif; box-shadow: 0 4px 32px rgba(0,0,0,.25);
     }
+    dialog:focus { outline: none; }
     dialog::backdrop { background: rgba(0,0,0,.5); }
     header { display: flex; align-items: center; padding: 12px 12px 4px 24px; }
     h2 { flex: 1; margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; }
@@ -326,6 +349,13 @@
     .chip small { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: .7; }
     select, input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--base); }
     .field { display: block; margin-bottom: 16px; }
+    .switch { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; cursor: pointer; }
+    .switch > div { flex: 1; }
+    .switch .label { margin: 0; }
+    .switch input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: var(--fill-hover); cursor: pointer; transition: background .15s; }
+    .switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.4); transition: transform .15s; }
+    .switch input:checked { background: var(--link); }
+    .switch input:checked::after { transform: translateX(16px); }
     .field .muted { display: block; margin-top: 4px; }
     p { margin: 0 0 12px; }
     .command { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--fill); }
@@ -341,7 +371,10 @@
     .bar { height: 4px; margin: 0 0 12px; border-radius: 2px; background: var(--fill-hover); overflow: hidden; }
     .bar div { height: 100%; border-radius: 2px; background: #f03; transition: width .4s; }
     .error { color: var(--error); }
-    iframe { display: block; width: 100%; height: 72px; margin-bottom: 8px; border: 0; border-radius: 8px; }
+    iframe { flex: none; display: block; width: 190px; height: 36px; border: 0; border-radius: 18px; }
+    .bar.waiting div { width: 30%; animation: waiting 1.2s ease-in-out infinite alternate; }
+    @keyframes waiting { from { margin-left: 0; } to { margin-left: 70%; } }
+    .text { padding: 0; color: var(--link); }
     .toast { position: fixed; left: 24px; bottom: 24px; max-width: 400px; margin: 0; padding: 12px 16px; border: 0; border-radius: 8px;
       background: var(--text); color: var(--text-inverse); font: 400 14px/20px Roboto, Arial, sans-serif; }
   `;
@@ -398,7 +431,7 @@
       this.host = host;
       this.body = el('div');
       this.footer = el('footer');
-      this.element = el('dialog', { 'aria-label': 'Download', onclose: () => this.destroy() }, this.body, this.footer);
+      this.element = el('dialog', { 'aria-label': 'Download', tabIndex: -1, onclose: () => this.destroy() }, this.body, this.footer);
       // A press that starts and ends on the backdrop closes it, like YouTube's own dialogs.
       let pressedOutside = false;
       this.element.addEventListener('pointerdown', (e) => { pressedOutside = e.target === this.element; });
@@ -406,6 +439,7 @@
       root.append(this.element);
       this.render();
       this.element.showModal();
+      this.element.focus(); // otherwise the settings icon gets the focus ring
       this.checkHelper();
     }
 
@@ -549,21 +583,29 @@
         el('input', { type, value, autocomplete: 'off', onchange: (e) => { GM_setValue(key, e.target.value.trim()); } }),
         el('span', { className: 'muted' }, hint));
       return [
+        el('label', { className: 'switch' },
+          el('div', {}, el('div', { className: 'label' }, 'Show Download under the video'),
+            el('div', { className: 'muted' }, 'Moves it out of the ... menu, next to Save.')),
+          el('input', { type: 'checkbox', role: 'switch', checked: setting.rowButton,
+            onchange: (e) => { GM_setValue('rowButton', e.target.checked); updateRowButton(); } })),
         field('Helper token', 'helperToken', setting.token, 'password', 'Shown and copied by the helper installer.'),
         field('Helper port', 'helperPort', String(setting.port), 'number', `Only change it if you changed it in the helper's config. Default: ${DEFAULT_PORT}.`),
         field('Online service API key (optional)', 'onlineApiKey', setting.apiKey, 'password',
-          'From video-download-api.com. With a key, online downloads show their progress here. Without one, you get the service’s own button.'),
+          'From video-download-api.com. With a key, online downloads run in this dialog, with no ads or new tabs. It’s a paid service.'),
       ];
     }
 
     onlineEmbed() {
       const { audio, height } = this.choice;
       const format = audio || (height === 2160 ? '4k' : ONLINE_FORMATS[height]);
-      const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '0f0f0f' });
-      return [
-        el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer' }),
-        el('div', { className: 'muted' }, 'This button belongs to savenow.to, which sees the video you pick and may show ads.'),
-      ];
+      const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '0f0f0f',
+        css: `data:text/css,${encodeURIComponent(ONLINE_BUTTON_CSS)}` });
+      const openSettings = () => { this.showSettings = true; this.render(); };
+      return [el('div', { className: 'actions' },
+        el('div', { className: 'muted' },
+          'Free, but savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save. ',
+          el('button', { className: 'text', type: 'button', onclick: openSettings }, 'Use an API key'), ' to stay on this page.'),
+        el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer' }))];
     }
 
     renderFooter() {
@@ -586,20 +628,21 @@
         const text = job.state === 'starting' ? 'Starting…'
           : job.state === 'processing' ? 'Finishing the file…' : `${Math.floor(job.percent)}%${speed}${left}`;
         const fill = el('div');
-        fill.style.width = `${job.percent}%`;
-        this.footer.replaceChildren(el('div', { className: 'bar' }, fill), actions(text, button('Cancel', () => cancelJob(job))));
+        const waiting = !job.percent && job.state !== 'processing';
+        if (!waiting) fill.style.width = `${job.percent}%`;
+        this.footer.replaceChildren(el('div', { className: waiting ? 'bar waiting' : 'bar' }, fill), actions(text, button('Cancel', () => cancelJob(job))));
         return;
       }
       if (job?.state === 'done') {
         const isLocal = job.engine === 'local';
         this.footer.replaceChildren(actions(
-          isLocal ? `Saved to ${job.folder}` : 'Your file is ready. The link lasts about an hour.',
+          isLocal ? `Saved to ${job.folder}` : "Saving with your browser's downloads.",
           button('Download again', again),
           isLocal
             ? button('Show file', () => callHelper('POST', `/jobs/${job.helperId}/reveal`).catch((err) => {
               updateJob(job, { state: 'error', error: err.status ? err.message : 'Lost contact with the helper on your computer.' });
             }), true)
-            : button('Save file', () => GM_openInTab(job.url, { active: true }), true)));
+            : button('Save again', () => saveInBrowser(job.url), true)));
         return;
       }
       if (this.video.live || (this.engine === 'local' && !this.helper?.ok)) {
@@ -643,9 +686,53 @@
   window.addEventListener('click', onNativeDownload, true);
   window.addEventListener('keydown', onNativeDownload, true);
 
-  // Drops the "Try Premium" line, since the button no longer leads there.
-  document.head.append(el('style', { textContent:
-    'ytd-menu-service-item-download-renderer basic-content-view-model { display: none !important; }' }));
+  // Drops the "Try Premium" line, since the button no longer leads there, and YouTube's own
+  // Download entry while ours is in the row (only for the open video, not for feed menus).
+  document.head.append(el('style', { textContent: `
+    ytd-menu-service-item-download-renderer basic-content-view-model,
+    html.moura-download-in-row ytd-watch-metadata ytd-download-button-renderer,
+    html.moura-download-in-row.moura-video-menu ytd-menu-service-item-download-renderer { display: none !important; }
+    #${ROW_BUTTON_ID} { flex: none; margin-left: 8px; }
+    #${ROW_BUTTON_ID} svg { display: block; width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
+  ` }));
+
+  // YouTube reuses one popup for every "..." menu, so remember which one was opened last.
+  window.addEventListener('click', (event) => {
+    if (event.target.closest?.('ytd-popup-container')) return;
+    document.documentElement.classList.toggle('moura-video-menu', Boolean(event.target.closest?.('ytd-watch-metadata')));
+  }, true);
+
+  // ---------------------------------------------------------------------------
+  // Optional Download button in the row under the video
+  // ---------------------------------------------------------------------------
+
+  function buildRowButton(reference) {
+    const button = el('button', {
+      // Same classes as the native button next to it, in its icon-only form.
+      className: reference.className.replace('ytSpecButtonShapeNextIconLeading', 'ytSpecButtonShapeNextIconButton'),
+      type: 'button', title: 'Download', 'aria-label': 'Download', onclick: () => openDialog(getPageVideoId()),
+    }, el('div', { className: 'ytSpecButtonShapeNextIcon', 'aria-hidden': 'true' }, icon('download')));
+    return el('div', { id: ROW_BUTTON_ID }, button);
+  }
+
+  function updateRowButton() {
+    let wrapper = document.getElementById(ROW_BUTTON_ID);
+    const list = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer > #flexible-item-buttons');
+    const reference = list?.parentElement.querySelector('yt-button-view-model button.ytSpecButtonShapeNextTonal');
+    const show = setting.rowButton && location.pathname === '/watch' && Boolean(wrapper || reference);
+    // YouTube's own entry only goes away once ours is really there.
+    document.documentElement.classList.toggle('moura-download-in-row', show);
+    if (!show) return void wrapper?.remove();
+    wrapper ||= buildRowButton(reference);
+    // After YouTube's button list, not inside it, so its re-renders leave it alone. The Watch
+    // Later button userscript wants that same spot, so go after it when it's there.
+    const previous = document.getElementById('moura-watch-later-btn') || list;
+    if (previous && previous.nextElementSibling !== wrapper) previous.after(wrapper);
+  }
+
+  // YouTube swaps videos without reloading and fills the page in stages; a light poll covers both.
+  setInterval(updateRowButton, 1000);
+  updateRowButton();
 
   // For Shorts and videos where YouTube shows no Download button.
   GM_registerMenuCommand('Download this video', () => {

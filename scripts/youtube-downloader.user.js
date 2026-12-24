@@ -39,7 +39,8 @@
     .progress-button { display: flex; align-items: center; justify-content: center; border-radius: 18px; box-shadow: none; font: 500 14px/20px Roboto, Arial, sans-serif; }
     #percentageText { position: static; transform: none; width: auto; margin: 0; padding: 0; font-size: 14px; white-space: nowrap; }
     #percentageText svg, #buttonTitle { display: none; }
-    .header { position: absolute; z-index: 3; top: auto; bottom: 0; left: 0; width: 100%; height: 3px; pointer-events: none; }
+    .header { position: absolute; z-index: 3; top: auto; bottom: 0; left: 0; width: 100%; height: 3px; background: transparent; pointer-events: none; }
+    body { border-radius: 18px; }
     #downloadButton, .progress-button { height: 100vh; }
     .progress-container { background: transparent; }
     .progress-bar { height: 3px; background: #f03; }`;
@@ -430,7 +431,7 @@
       this.host = host;
       this.body = el('div');
       this.footer = el('footer');
-      this.element = el('dialog', { 'aria-label': 'Download', autofocus: true, onclose: () => this.destroy() }, this.body, this.footer);
+      this.element = el('dialog', { 'aria-label': 'Download', tabIndex: -1, onclose: () => this.destroy() }, this.body, this.footer);
       // A press that starts and ends on the backdrop closes it, like YouTube's own dialogs.
       let pressedOutside = false;
       this.element.addEventListener('pointerdown', (e) => { pressedOutside = e.target === this.element; });
@@ -438,6 +439,7 @@
       root.append(this.element);
       this.render();
       this.element.showModal();
+      this.element.focus(); // otherwise the settings icon gets the focus ring
       this.checkHelper();
     }
 

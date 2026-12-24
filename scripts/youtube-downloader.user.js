@@ -34,9 +34,9 @@
   const ONLINE_FORMATS = { 2160: 'mp44k', 1440: '1440', 1080: '1080', 720: '720', 480: '480', 360: '360' };
   // Look of the service's keyless button, passed through its own "css" option.
   const ONLINE_BUTTON_CSS = `
-    body, button { font-family: Roboto, Arial, sans-serif; }
+    body, button { font-family: Arial, sans-serif; }
     #downloadButton { display: block; height: 100%; text-decoration: none; }
-    .progress-button { display: flex; align-items: center; justify-content: center; border-radius: 18px; box-shadow: none; font: 500 14px/20px Roboto, Arial, sans-serif; }
+    .progress-button { display: flex; align-items: center; justify-content: center; border-radius: 18px; box-shadow: none; font: 500 14px/20px Arial, sans-serif; }
     #percentageText { position: static; transform: none; width: auto; margin: 0; padding: 0; font-size: 14px; white-space: nowrap; }
     #percentageText svg, #buttonTitle { display: none; }
     .header { position: absolute; z-index: 3; top: auto; bottom: 0; left: 0; width: 100%; height: 3px; background: transparent; pointer-events: none; }
@@ -392,7 +392,11 @@
     .bar { height: 4px; margin: 0 0 12px; border-radius: 2px; background: var(--fill-hover); overflow: hidden; }
     .bar div { height: 100%; border-radius: 2px; background: #f03; transition: width .4s; }
     .error { color: var(--error); }
-    iframe { display: block; width: 100%; height: 36px; margin-bottom: 8px; border: 0; border-radius: 18px; }
+    /* Looks like the service's button while that one loads, so switching options doesn't flicker. */
+    .online { position: relative; height: 36px; margin-bottom: 8px; border-radius: 18px; background: #0f0f0f; color: #fff;
+      font: 500 14px/36px Arial, sans-serif; text-align: center; overflow: hidden; }
+    .online iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none; transition: opacity .15s; }
+    .online iframe.loaded { opacity: 1; pointer-events: auto; }
     .bar.waiting div { width: 40%; transition: none; animation: waiting 1.4s ease-in-out infinite; }
     @keyframes waiting { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
     .text { padding: 0; color: var(--link); }
@@ -689,7 +693,10 @@
       const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '0f0f0f',
         css: `data:text/css,${encodeURIComponent(ONLINE_BUTTON_CSS)}` });
       return [
-        el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer' }),
+        el('div', { className: 'online' },
+          el('span', { 'aria-hidden': 'true' }, `Download ${audio ? audio.toUpperCase() : `MP4 ${height === 2160 ? '4K' : `${height}p`}`}`),
+          el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer',
+            onload: (e) => e.target.classList.add('loaded') })),
         el('div', { className: 'muted' },
           'savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save. For no ads or new tabs, ',
           el('button', { className: 'text', type: 'button', onclick: () => this.setEngine('local') },

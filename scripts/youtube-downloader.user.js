@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.8
+// @version      2026-12-24.9
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -31,7 +31,18 @@
   const ONLINE_HOST = 'https://p.savenow.to';
   const DEFAULT_PORT = 47823;
   const HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
-  const HELPER_VERSION = '2026-12-24.2'; // the newest helper this script knows: VERSION in server.py
+  const HELPER_VERSION = '2026-12-24.3'; // the newest helper this script knows: VERSION in server.py
+  const SEGMENTS = { // SponsorBlock's types, with a hint for the less obvious ones
+    sponsor: ['Sponsors', 'Paid promotions'],
+    selfpromo: ['Self-promotion', "The channel's own merch, memberships and shout-outs"],
+    interaction: ['Reminders', 'Asking to like, subscribe or comment'],
+    intro: ['Intros', 'Intro animations and pauses without content'],
+    outro: ['Outros', 'End cards and credits'],
+    preview: ['Previews', 'Recaps and "coming up" clips'],
+    hook: ['Greetings', 'Hooks and greetings at the start'],
+    filler: ['Tangents', "Jokes and side topics the video doesn't need"],
+    music_offtopic: ['Non-music', 'Parts of a music video without music'],
+  };
   const GIF_WIDTHS = { Small: 320, Medium: 480, Large: 640 };
   const GIF_MAX_SECONDS = 30; // the helper has the same limit
   const ONLINE_FORMATS = { 2160: 'mp44k', 1440: '1440', 1080: '1080', 720: '720', 480: '480', 360: '360' };
@@ -273,7 +284,8 @@
       ...(choice.gif ? { gif: choice.gif }
         : choice.audio ? { audio: choice.audio } : { height: choice.height, subtitles: choice.subtitles || null }),
       ...(choice.audioLanguage && { audioLanguage: choice.audioLanguage }),
-      ...(choice.skipSponsors && { skipSponsors: true }),
+      ...(choice.skipSegments && { skipSegments: choice.skipSegments, skipSponsors: true, exactCuts: choice.exactCuts }),
+      // the second is for older helpers
     });
     job.helperId = data.id;
     let misses = 0;
@@ -441,6 +453,8 @@
     .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
     .chip { min-height: 32px; padding: 6px 12px; border-radius: 8px; background: var(--fill); font-weight: 500; }
     .chip svg { width: 18px; height: 18px; margin: 0 6px 0 -2px; display: inline-block; vertical-align: -4px; }
+    .small { gap: 6px; }
+    .small .chip { min-height: 28px; padding: 4px 10px; font-size: 12px; }
     .chip:hover { background: var(--fill-hover); }
     .chip[aria-pressed=true] { background: var(--text); color: var(--text-inverse); }
     .chip small { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: .7; }
@@ -468,10 +482,11 @@
     .field { display: block; margin-bottom: 16px; }
     .switch { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; cursor: pointer; }
     .switch > div { flex: 1; }
-    .body > .switch + :is(.field, .cut, p) { margin-top: -4px; }
+    .body > .switch + :is(.field, .cut, .chips, p) { margin-top: -4px; }
     .switch .label { margin: 0; }
     .switch input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: var(--fill-hover); cursor: pointer; transition: background .15s; }
     .switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.4); transition: transform .15s; }
+    .switch input:disabled { opacity: .5; cursor: default; }
     .switch input:checked { background: var(--link); }
     .switch input:checked::after { transform: translateX(16px); }
     .field .muted { display: block; margin-top: 4px; }
@@ -566,7 +581,9 @@
       const language = GM_getValue('subtitleLanguage', 'en');
       this.subtitles = codes.find((c) => c === language) || codes.find((c) => /^en\b/.test(c)) || codes[0] || '';
       this.gifWidth = GM_getValue('gifWidth', 480);
-      this.skipSponsors = GM_getValue('skipSponsors', false);
+      this.skipping = GM_getValue('skipSponsors', false);
+      this.exactCuts = GM_getValue('exactCuts', false);
+      this.segments = GM_getValue('skipSegments', ['sponsor']).filter((name) => SEGMENTS[name]);
       const dub = GM_getValue('audioLanguage', '');
       this.audioLanguage = video.audioTracks.some((t) => !t.original && t.code === dub) ? dub : '';
       if (!cuts.has(video.id)) cuts.set(video.id, { on: false, from: '', until: '', gif: { from: '', until: '' } });
@@ -656,7 +673,8 @@
       return {
         ...(this.kind === 'audio' ? { audio: this.audio } : { height: this.height, subtitles: this.withSubtitles ? this.subtitles : '' }),
         audioLanguage: this.can('audio-language') ? this.audioLanguage : '',
-        skipSponsors: this.skipSponsors && this.can('sponsors') && !this.cutting,
+        skipSegments: this.skipping && this.can('sponsors') && !this.cutting && (this.can('segments') ? this.segments : ['sponsor']),
+        exactCuts: this.exactCuts && this.kind === 'video' && this.can('segments'),
       };
     }
 
@@ -815,11 +833,38 @@
         if (cut.on) nodes.push(...this.cutEditor());
       }
       if (this.can('sponsors') && !this.cutting) {
-        nodes.push(this.toggle('Skip sponsors', this.skipSponsors, () => {
-          this.skipSponsors = !this.skipSponsors;
-          GM_setValue('skipSponsors', this.skipSponsors);
+        const setSkipping = (on) => {
+          this.skipping = on;
+          GM_setValue('skipSponsors', on);
           this.render();
-        }, 'Removes sponsored parts that SponsorBlock users have marked.'));
+        };
+        const choosing = this.can('segments');
+        nodes.push(this.toggle(choosing ? 'Skip segments' : 'Skip sponsors', this.skipping, () => setSkipping(!this.skipping),
+          'Removes parts that SponsorBlock users have marked.'));
+        if (choosing && this.skipping) {
+          nodes.push(el('div', { className: 'chips small', role: 'group', 'aria-label': 'Segments to skip' }, Object.entries(SEGMENTS).map(([name, [title, hint]]) => {
+            const on = this.segments.includes(name);
+            return el('button', { className: 'chip', type: 'button', title: hint, 'data-segment': name, 'aria-pressed': String(on), onclick: () => {
+              const left = on ? this.segments.filter((other) => other !== name) : [...this.segments, name];
+              this.segments = left.length ? left : ['sponsor'];
+              GM_setValue('skipSegments', this.segments);
+              if (!left.length) return void setSkipping(false); // nothing left to skip
+              this.render();
+              this.body.querySelector(`[data-segment="${name}"]`)?.focus();
+            } }, title);
+          })));
+          if (this.kind === 'video') {
+            // Subtitles would drift out of step with rough cuts, so the helper always cuts exactly for them.
+            const needed = this.withSubtitles && Boolean(this.subtitles);
+            const node = this.toggle('Exact cuts', this.exactCuts || needed, () => {
+              this.exactCuts = !this.exactCuts;
+              GM_setValue('exactCuts', this.exactCuts);
+              this.render();
+            }, needed ? 'Takes longer, but keeps the subtitles in sync.' : 'Takes longer. When off, a few seconds of a skipped part can remain.');
+            node.querySelector('input').disabled = needed;
+            nodes.push(node);
+          }
+        }
       }
       return nodes;
     }

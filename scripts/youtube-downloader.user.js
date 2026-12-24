@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.12
+// @version      2026-12-24.13
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -885,10 +885,7 @@
           this.render();
         };
         const choosing = this.can('segments');
-        // Without re-encoding, a whole video can only be split at certain frames.
-        const rough = this.skipping && this.kind === 'video' && !this.exactNeeded;
-        nodes.push(this.toggle(choosing ? 'Skip segments' : 'Skip sponsors', this.skipping, () => setSkipping(!this.skipping),
-          `Removes parts that SponsorBlock users have marked.${rough ? ' A few seconds of them can remain.' : ''}`));
+        nodes.push(this.toggle(choosing ? 'Skip segments' : 'Skip sponsors', this.skipping, () => setSkipping(!this.skipping)));
         if (choosing && this.skipping) {
           nodes.push(el('div', { className: 'chips small', role: 'group', 'aria-label': 'Segments to skip' }, Object.entries(SEGMENTS).map(([name, [title, hint]]) => {
             const on = this.segments.includes(name);

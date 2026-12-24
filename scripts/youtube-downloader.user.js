@@ -13,7 +13,6 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_setClipboard
-// @grant        GM_openInTab
 // @grant        GM_registerMenuCommand
 // @grant        GM_xmlhttpRequest
 // @connect      127.0.0.1
@@ -33,6 +32,16 @@
   const DEFAULT_PORT = 47823;
   const HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
   const ONLINE_FORMATS = { 2160: 'mp44k', 1440: '1440', 1080: '1080', 720: '720', 480: '480', 360: '360' };
+  // Look of the service's keyless button, passed through its own "css" option.
+  const ONLINE_BUTTON_CSS = `
+    body, button { font-family: Roboto, Arial, sans-serif; }
+    #downloadButton { display: block; height: 100%; text-decoration: none; }
+    .progress-button { display: flex; align-items: center; justify-content: center; border-radius: 18px; box-shadow: none; font: 500 14px/20px Roboto, Arial, sans-serif; }
+    #percentageText { position: static; transform: none; width: auto; margin: 0; padding: 0; font-size: 14px; white-space: nowrap; }
+    #percentageText svg, #buttonTitle { display: none; }
+    .header { top: auto; bottom: 0; left: 0; pointer-events: none; }
+    .progress-container { background: transparent; }
+    .progress-bar { background: #f03; }`;
   // YouTube's Download entry in the "..." menu, and the button it uses when there's room.
   const NATIVE_DOWNLOAD = 'ytd-menu-service-item-download-renderer, ytd-download-button-renderer';
   const ROW_BUTTON_ID = 'moura-download-btn';
@@ -162,7 +171,7 @@
   function updateJob(job, changes) {
     Object.assign(job, changes);
     if (dialog?.video.id === job.video.id) return dialog.renderFooter();
-    if (job.state === 'done') toast(job.engine === 'local' ? `Downloaded “${job.video.title}”` : `“${job.video.title}” is ready to save`);
+    if (job.state === 'done') toast(job.engine === 'local' ? `Downloaded “${job.video.title}”` : `Saving “${job.video.title}”`);
     if (job.state === 'error') toast(`Couldn't download “${job.video.title}”`);
   }
 
@@ -217,8 +226,8 @@
     }
     const deadline = Date.now() + 45 * 60000;
     let misses = 0;
-    while (Date.now() < deadline) {
-      await sleep(3000);
+    for (let polls = 0; Date.now() < deadline; polls++) {
+      await sleep(polls ? 3000 : 1000);
       if (job.state === 'cancelled') return;
       let data;
       try {
@@ -237,9 +246,17 @@
       if (!/^https:\/\//.test(data.download_url || '')) {
         throw new Error(data.message || data.text || "The online service couldn't download this video.");
       }
+      saveInBrowser(data.download_url);
       return updateJob(job, { state: 'done', percent: 100, url: data.download_url });
     }
     throw new Error('The online service took too long.');
+  }
+
+  // A hidden frame hands the file to the browser's downloads without leaving the page.
+  function saveInBrowser(url) {
+    const frame = el('iframe', { src: url, hidden: true, referrerPolicy: 'no-referrer' });
+    document.body.append(frame);
+    setTimeout(() => frame.remove(), 5 * 60000);
   }
 
   function cancelJob(job) {
@@ -351,7 +368,10 @@
     .bar { height: 4px; margin: 0 0 12px; border-radius: 2px; background: var(--fill-hover); overflow: hidden; }
     .bar div { height: 100%; border-radius: 2px; background: #f03; transition: width .4s; }
     .error { color: var(--error); }
-    iframe { display: block; width: 100%; height: 72px; margin-bottom: 8px; border: 0; border-radius: 8px; }
+    iframe { flex: none; display: block; width: 190px; height: 36px; border: 0; border-radius: 18px; }
+    .bar.waiting div { width: 30%; animation: waiting 1.2s ease-in-out infinite alternate; }
+    @keyframes waiting { from { margin-left: 0; } to { margin-left: 70%; } }
+    .text { padding: 0; color: var(--link); }
     .toast { position: fixed; left: 24px; bottom: 24px; max-width: 400px; margin: 0; padding: 12px 16px; border: 0; border-radius: 8px;
       background: var(--text); color: var(--text-inverse); font: 400 14px/20px Roboto, Arial, sans-serif; }
   `;
@@ -567,18 +587,21 @@
         field('Helper token', 'helperToken', setting.token, 'password', 'Shown and copied by the helper installer.'),
         field('Helper port', 'helperPort', String(setting.port), 'number', `Only change it if you changed it in the helper's config. Default: ${DEFAULT_PORT}.`),
         field('Online service API key (optional)', 'onlineApiKey', setting.apiKey, 'password',
-          'From video-download-api.com. With a key, online downloads show their progress here. Without one, you get the service’s own button.'),
+          'From video-download-api.com. With a key, online downloads run in this dialog, with no ads or new tabs. It’s a paid service.'),
       ];
     }
 
     onlineEmbed() {
       const { audio, height } = this.choice;
       const format = audio || (height === 2160 ? '4k' : ONLINE_FORMATS[height]);
-      const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '0f0f0f' });
-      return [
-        el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer' }),
-        el('div', { className: 'muted' }, 'This button belongs to savenow.to, which sees the video you pick and may show ads.'),
-      ];
+      const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '0f0f0f',
+        css: `data:text/css,${encodeURIComponent(ONLINE_BUTTON_CSS)}` });
+      const openSettings = () => { this.showSettings = true; this.render(); };
+      return [el('div', { className: 'actions' },
+        el('div', { className: 'muted' },
+          'Free, but savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save. ',
+          el('button', { className: 'text', type: 'button', onclick: openSettings }, 'Use an API key'), ' to stay on this page.'),
+        el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer' }))];
     }
 
     renderFooter() {
@@ -601,20 +624,21 @@
         const text = job.state === 'starting' ? 'Starting…'
           : job.state === 'processing' ? 'Finishing the file…' : `${Math.floor(job.percent)}%${speed}${left}`;
         const fill = el('div');
-        fill.style.width = `${job.percent}%`;
-        this.footer.replaceChildren(el('div', { className: 'bar' }, fill), actions(text, button('Cancel', () => cancelJob(job))));
+        const waiting = !job.percent && job.state !== 'processing';
+        if (!waiting) fill.style.width = `${job.percent}%`;
+        this.footer.replaceChildren(el('div', { className: waiting ? 'bar waiting' : 'bar' }, fill), actions(text, button('Cancel', () => cancelJob(job))));
         return;
       }
       if (job?.state === 'done') {
         const isLocal = job.engine === 'local';
         this.footer.replaceChildren(actions(
-          isLocal ? `Saved to ${job.folder}` : 'Your file is ready. The link lasts about an hour.',
+          isLocal ? `Saved to ${job.folder}` : "Saving with your browser's downloads.",
           button('Download again', again),
           isLocal
             ? button('Show file', () => callHelper('POST', `/jobs/${job.helperId}/reveal`).catch((err) => {
               updateJob(job, { state: 'error', error: err.status ? err.message : 'Lost contact with the helper on your computer.' });
             }), true)
-            : button('Save file', () => GM_openInTab(job.url, { active: true }), true)));
+            : button('Save again', () => saveInBrowser(job.url), true)));
         return;
       }
       if (this.video.live || (this.engine === 'local' && !this.helper?.ok)) {

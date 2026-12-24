@@ -349,7 +349,7 @@ There are two ways to download. The dialog remembers the one you used last, or y
 - **On this computer:** `yt-dlp` runs on your computer (macOS, Windows or Linux) through a small local helper. Up to 4K MP4, MP3 or M4A, embedded subtitles, live progress and cancel. Files go to your Downloads folder. It can also:
   - **Cut** a video to the exact moment: drag the handles on a timeline of preview frames, pick a chapter, or type the times (**Now** fills in the player's).
   - Save a clip of up to 30 seconds as a **GIF**.
-  - **Skip sponsors**, removing the parts [SponsorBlock](https://sponsor.ajay.app) users have marked.
+  - **Skip segments** that [SponsorBlock](https://sponsor.ajay.app) users have marked: sponsors, self-promotion, reminders, intros, outros and more. You choose which.
   - Use another **audio language** on dubbed videos.
 - **Online service:** nothing to install. Shows the savenow.to (loader.to) button for the quality you picked. The service sees which video you download, and its free button opens ad tabs. With your own [video-download-api.com](https://video-download-api.com) API key (paid), set in the dialog's settings, the whole download runs in the dialog, with progress and no new tabs.
 

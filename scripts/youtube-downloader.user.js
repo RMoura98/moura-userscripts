@@ -169,7 +169,7 @@
   // ---------------------------------------------------------------------------
 
   const jobs = new Map(); // video id -> its latest download
-  const cuts = new Map(); // video id -> { from, until } as typed, kept while you go and find the moment
+  const cuts = new Map(); // video id -> { on, from, until } as typed, kept while you go and find the moment
 
   function updateJob(job, changes) {
     Object.assign(job, changes);
@@ -368,6 +368,7 @@
     .field { display: block; margin-bottom: 16px; }
     .switch { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; cursor: pointer; }
     .switch > div { flex: 1; }
+    .body > .switch + :is(.field, .cut, p) { margin-top: -4px; }
     .switch .label { margin: 0; }
     .switch input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: var(--fill-hover); cursor: pointer; transition: background .15s; }
     .switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.4); transition: transform .15s; }
@@ -439,7 +440,11 @@
       this.helper = null; // null while checking, then { ok } or { problem }
       this.type = GM_getValue('type', 'video');
       this.audio = GM_getValue('audio', 'mp3');
-      this.subtitles = '';
+      this.withSubtitles = GM_getValue('withSubtitles', false);
+      const codes = video.subtitles.map((s) => s.code);
+      const language = GM_getValue('subtitleLanguage', 'en');
+      this.subtitles = codes.find((c) => c === language) || codes.find((c) => /^en\b/.test(c)) || codes[0] || '';
+      if (!cuts.has(video.id)) cuts.set(video.id, { on: false, from: '', until: '' });
       const wanted = GM_getValue('height', 1080);
       const heights = video.qualities.map((q) => q.height);
       this.height = heights.find((h) => h <= wanted) || heights[heights.length - 1];
@@ -485,8 +490,9 @@
 
     // { start, end } in seconds, null for the whole video, or a thrown message for the user.
     readCut() {
-      const { from = '', until = '' } = cuts.get(this.video.id) || {};
-      if (this.engine !== 'local' || !this.helper?.canCut) return null;
+      const { on, from, until } = cuts.get(this.video.id);
+      if (this.engine !== 'local' || !on) return null;
+      if (!this.helper.canCut) throw new Error('Update the helper to cut videos, or turn Cut off.');
       let [start, end] = [parseTime(from), parseTime(until)];
       if (Number.isNaN(start) || Number.isNaN(end)) throw new Error('Write the cut times like 1:23 or 1:02:03.');
       const { seconds } = this.video;
@@ -498,7 +504,7 @@
     }
 
     get choice() {
-      return this.type === 'audio' ? { audio: this.audio } : { height: this.height, subtitles: this.subtitles };
+      return this.type === 'audio' ? { audio: this.audio } : { height: this.height, subtitles: this.withSubtitles ? this.subtitles : '' };
     }
 
     setEngine(engine) {
@@ -548,7 +554,7 @@
       }, label, detail && el('small', {}, detail));
       const pick = (key, value) => () => {
         this[key] = value;
-        if (key !== 'subtitles') GM_setValue(key, value);
+        GM_setValue(key, value);
         this.render();
       };
       const nodes = [
@@ -569,23 +575,40 @@
       nodes.push(el('div', { className: 'label' }, 'Quality'), el('div', { className: 'chips' }, qualities.map((q) =>
         chip(`${q.height}p${q.fps}`, q.height === this.height, pick('height', q.height), formatSize(q.size)))));
       if (this.engine === 'local' && this.video.subtitles.length) {
-        nodes.push(el('label', { className: 'field' }, el('div', { className: 'label' }, 'Subtitles'),
-          el('select', { onchange: (e) => { this.subtitles = e.target.value; } },
-            el('option', { value: '' }, 'None'),
-            this.video.subtitles.map((s) => el('option', { value: s.code, selected: s.code === this.subtitles }, s.name)))));
+        nodes.push(this.toggle('Subtitles', this.withSubtitles, pick('withSubtitles', !this.withSubtitles)));
+        if (this.withSubtitles) {
+          nodes.push(el('select', { className: 'field', 'aria-label': 'Subtitle language', onchange: (e) => {
+            this.subtitles = e.target.value;
+            GM_setValue('subtitleLanguage', this.subtitles);
+          } }, this.video.subtitles.map((s) => el('option', { value: s.code, selected: s.code === this.subtitles }, s.name))));
+        }
       }
       nodes.push(...this.cutView());
       return nodes;
     }
 
+    // A labelled switch whose options only show while it's on.
+    toggle(label, on, onchange) {
+      return el('label', { className: 'switch' }, el('div', { className: 'label' }, label),
+        el('input', { type: 'checkbox', role: 'switch', checked: on, onchange: () => {
+          onchange();
+          // The view was rebuilt, so keep keyboard focus on the same switch.
+          [...this.body.querySelectorAll('.switch')].find((s) => s.textContent === label)?.querySelector('input').focus();
+        } }));
+    }
+
     cutView() {
       if (this.engine !== 'local') return [];
-      const label = el('div', { className: 'label' }, 'Cut ', el('span', { className: 'muted' }, 'optional'));
+      const cut = cuts.get(this.video.id);
+      const label = this.toggle('Cut', cut.on, () => {
+        cut.on = !cut.on;
+        this.cutError = '';
+        this.render();
+      });
+      if (!cut.on) return [label];
       if (!this.helper.canCut) {
         return [label, el('p', { className: 'muted' }, `Update the helper to cut videos: run this in ${TERMINAL}, then reopen this dialog.`), command(INSTALL_COMMAND)];
       }
-      const cut = cuts.get(this.video.id) || { from: '', until: '' };
-      cuts.set(this.video.id, cut);
       const field = (key, name, placeholder) => {
         const input = el('input', { type: 'text', value: cut[key], placeholder, autocomplete: 'off', 'aria-label': `Cut ${name.toLowerCase()}`,
           oninput: () => { cut[key] = input.value; this.clearCutError(); } });

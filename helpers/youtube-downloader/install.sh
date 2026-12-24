@@ -25,7 +25,7 @@ install_helper() {
 }
 
 remove_files() {
-  rm -rf "$DIR/bin" "$DIR/__pycache__"
+  rm -rf "$DIR/bin" "$DIR/python" "$DIR/__pycache__"
   rm -f "$DIR/$NAME" "$DIR/pyvenv.cfg" "$DIR/server.py" "$DIR/config.json" "$DIR/helper.log"
   rmdir "$DIR" 2>/dev/null || true
 }
@@ -39,14 +39,17 @@ name_python() {
   original="$("$PYTHON" -c 'import os, sys
 app = os.path.join(sys.base_prefix, "Resources/Python.app/Contents/MacOS/Python")
 print(app if os.path.exists(app) else os.path.realpath(sys.executable))')" || return 0
-  rm -f "$DIR/$NAME"
-  # Tells the copy where the rest of Python is, the same way virtual environments do.
-  "$PYTHON" -c 'import os, sys; print("home = " + os.path.join(sys.base_prefix, "bin"))' > "$DIR/pyvenv.cfg"
-  if cp "$original" "$DIR/$NAME" && codesign --force --sign - "$DIR/$NAME" 2>/dev/null \
-    && "$DIR/$NAME" -c 'import hmac, http.server, json, subprocess, tempfile' 2>/dev/null; then
-    PYTHON="$DIR/$NAME"
+  rm -f "$DIR/$NAME" "$DIR/pyvenv.cfg"  # where an earlier version kept them
+  # Laid out like a virtual environment: pyvenv.cfg tells the copy where the rest of Python is.
+  local copy="$DIR/python/bin/$NAME"
+  rm -rf "$DIR/python"
+  mkdir -p "$DIR/python/bin"
+  "$PYTHON" -c 'import os, sys; print("home = " + os.path.join(sys.base_prefix, "bin"))' > "$DIR/python/pyvenv.cfg"
+  if cp "$original" "$copy" && codesign --force --sign - "$copy" 2>/dev/null \
+    && "$copy" -c 'import hmac, http.server, json, subprocess, tempfile' 2>/dev/null; then
+    PYTHON="$copy"
   else
-    rm -f "$DIR/$NAME" "$DIR/pyvenv.cfg"
+    rm -rf "$DIR/python"
   fi
 }
 
@@ -187,9 +190,14 @@ main() {
   "install_$system"
 
   echo
-  echo "Helper installed. Paste this token into the download dialog on YouTube:"
-  echo "$TOKEN"
-  if copy_token; then echo "(It's already on your clipboard.)"; fi
+  # The token is a secret, so it's only shown when it can't be copied.
+  if copy_token; then
+    echo "Helper installed. Its token is on your clipboard: paste it into the download dialog on YouTube."
+    echo "If the dialog already works, there's nothing more to do."
+  else
+    echo "Helper installed. Paste this token into the download dialog on YouTube, and keep it private:"
+    echo "$TOKEN"
+  fi
 }
 
 main "$@"

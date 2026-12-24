@@ -95,7 +95,6 @@ function Install-MouraYouTubeHelper {
     Set-Clipboard $token
     Write-Host ''
     Write-Host 'Helper installed. Its token is on your clipboard: paste it into the download dialog on YouTube.'
-    Write-Host "Token: $token"
 }
 
 Install-MouraYouTubeHelper

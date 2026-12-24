@@ -25,8 +25,10 @@
 (function () {
   'use strict';
 
-  const INSTALL_COMMAND =
-    'curl -fsSL https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader/install.sh | bash';
+  const IS_WINDOWS = /^win/i.test(navigator.userAgentData?.platform || navigator.platform);
+  const TERMINAL = IS_WINDOWS ? 'PowerShell' : 'Terminal';
+  const HELPER_URL = 'https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader';
+  const INSTALL_COMMAND = IS_WINDOWS ? `irm ${HELPER_URL}/install.ps1 | iex` : `curl -fsSL ${HELPER_URL}/install.sh | bash`;
   const ONLINE_HOST = 'https://p.savenow.to';
   const DEFAULT_PORT = 47823;
   const HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
@@ -512,15 +514,15 @@
     setupView() {
       const { problem, missing } = this.helper;
       const intro = {
-        setup: 'Downloads run on your computer with yt-dlp. Set it up once: paste this into Terminal, then paste the token it gives you below.',
-        offline: "The helper isn't running. Run this in Terminal to start it again:",
-        token: "That token doesn't match the helper's. Run this in Terminal to copy the right one:",
-        missing: `The helper is running, but ${(missing || []).join(' and ')} is missing. Run this in Terminal to install it:`,
+        setup: `Downloads run on your computer with yt-dlp. Set it up once: paste this into ${TERMINAL}, then paste the token it gives you below.`,
+        offline: `The helper isn't running. Run this in ${TERMINAL} to start it again:`,
+        token: `That token doesn't match the helper's. Run this in ${TERMINAL} to copy the right one:`,
+        missing: `The helper is running, but ${(missing || []).join(' and ')} is missing. Run this in ${TERMINAL} to install it:`,
       }[problem];
       return [
         el('p', {}, intro), command(INSTALL_COMMAND),
         problem === 'missing' ? null : this.tokenField(),
-        el('p', { className: 'muted' }, 'Or download this video once, with yt-dlp in Terminal:'), command(this.manualCommand()),
+        el('p', { className: 'muted' }, `Or, if you have yt-dlp, download just this video from ${TERMINAL}:`), command(this.manualCommand()),
       ].filter(Boolean);
     }
 

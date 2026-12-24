@@ -7,7 +7,8 @@ secret token from config.json, so other websites and pages can't use it.
   python3 server.py            start the helper
   python3 server.py --token    print the token (creates the config if needed)
 
-Standard library only. Needs yt-dlp, ffmpeg and a JavaScript runtime (Deno) on the PATH.
+Works on macOS, Windows and Linux with only the standard library. Needs yt-dlp, ffmpeg and
+a JavaScript runtime (Deno), either on the PATH or in a "bin" folder next to this file.
 """
 
 import hmac
@@ -26,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 VERSION = "2026-12-24"
 HERE = os.path.dirname(os.path.abspath(__file__))
+WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
 MAX_RUNNING = 4
 KEEP_FINISHED_SECONDS = 6 * 3600
@@ -39,6 +41,15 @@ AUDIO_FORMATS = {"mp3", "m4a"}
 # --- Config ------------------------------------------------------------------
 
 
+def default_download_dir():
+    """Linux can have a translated Downloads folder, such as ~/Transferências."""
+    if sys.platform.startswith("linux") and shutil.which("xdg-user-dir"):
+        found = subprocess.run(["xdg-user-dir", "DOWNLOAD"], stdout=subprocess.PIPE, text=True).stdout.strip()
+        if found and os.path.realpath(found) != os.path.realpath(os.path.expanduser("~")):
+            return found
+    return "~/Downloads"
+
+
 def load_config():
     config = {}
     if os.path.exists(CONFIG_PATH):
@@ -47,7 +58,7 @@ def load_config():
     defaults = {
         "token": secrets.token_urlsafe(24),
         "port": 47823,
-        "download_dir": "~/Downloads",
+        "download_dir": default_download_dir(),
         "yt_dlp_args": [],  # extra yt-dlp options, one list item per argument
     }
     missing = {key: value for key, value in defaults.items() if key not in config}
@@ -71,6 +82,7 @@ def build_command(options, config, temp_dir):
     label = audio or f"{height}p"
     command = [
         "yt-dlp", "--ignore-config", "--no-playlist", "--newline", "--progress", "--no-colors",
+        "--encoding", "utf-8",
         "--no-mtime", "--embed-metadata",
         "-P", "home:" + os.path.expanduser(config["download_dir"]),
         "-P", "temp:" + temp_dir,
@@ -157,6 +169,8 @@ class Job:
 
     def run(self):
         temp_dir = tempfile.mkdtemp(prefix="moura-yt-")
+        # Its own process group, so cancelling stops ffmpeg too. No console window on Windows.
+        new_group = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True}
         try:
             with self.lock:
                 if self.state == "cancelled":
@@ -164,7 +178,7 @@ class Job:
                 self.process = subprocess.Popen(
                     build_command(self.options, self.config, temp_dir),
                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, encoding="utf-8", errors="replace", start_new_session=True,
+                    text=True, encoding="utf-8", errors="replace", **new_group,
                 )
             for line in self.process.stdout:
                 self.read_line(line.strip())
@@ -224,16 +238,24 @@ class Job:
                 return
             self.state = "cancelled"
             if self.process and self.process.poll() is None:
-                try:
-                    os.killpg(self.process.pid, signal.SIGTERM)  # ffmpeg too
-                except ProcessLookupError:
-                    pass
+                if WINDOWS:
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.process.pid)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   creationflags=subprocess.CREATE_NO_WINDOW)
+                else:
+                    try:
+                        os.killpg(self.process.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
 
     def reveal(self):
         if self.state != "done" or not os.path.exists(self.file):
             return False
         if sys.platform == "darwin":
             subprocess.Popen(["open", "-R", self.file])
+        elif WINDOWS:
+            # One string: Explorer wants the quotes around the path only. Paths can't contain quotes.
+            subprocess.Popen(f'explorer /select,"{os.path.normpath(self.file)}"')
         else:
             subprocess.Popen(["xdg-open", os.path.dirname(self.file)])
         return True
@@ -252,6 +274,7 @@ class Job:
 
 class Helper(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = not WINDOWS  # there it would let two helpers share the port
 
     def __init__(self, config):
         self.config = config
@@ -354,6 +377,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    os.environ["PATH"] = os.path.join(HERE, "bin") + os.pathsep + os.environ.get("PATH", "")
     config = load_config()
     if "--token" in sys.argv:
         print(config["token"])

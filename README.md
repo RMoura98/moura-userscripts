@@ -346,21 +346,29 @@ Makes YouTube's own **Download** button (in the **...** menu under a video) open
 
 There are two ways to download, and the dialog remembers the one you used last:
 
-- **On this computer:** `yt-dlp` runs on your Mac through a small local helper. Up to 4K MP4, MP3 or M4A, embedded subtitles, live progress and cancel. Files go to your Downloads folder.
+- **On this computer:** `yt-dlp` runs on your computer (macOS, Windows or Linux) through a small local helper. Up to 4K MP4, MP3 or M4A, embedded subtitles, live progress and cancel. Files go to your Downloads folder.
 - **Online service:** nothing to install. Shows the savenow.to (loader.to) button for the quality you picked; the service sees which video you download and may show ads. With your own [video-download-api.com](https://video-download-api.com) API key, set in the dialog's settings, progress shows in the dialog instead.
 
 On Shorts, or where YouTube shows no Download button, use **Download this video** in the Tampermonkey menu.
 
-**Setting up the local helper (macOS, needs [Homebrew](https://brew.sh)):** run this in Terminal, then paste the token it copies into the dialog. Run it again any time to update `yt-dlp`, which fixes most failed downloads.
+**Setting up the local helper:** run the command for your system, then paste the token it gives you into the dialog. Run it again any time to update `yt-dlp`, which fixes most failed downloads.
+
+macOS (needs [Homebrew](https://brew.sh)) and Linux (needs Python 3, `ffmpeg` and systemd), in a terminal:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader/install.sh | bash
 ```
 
-- It installs `yt-dlp`, `ffmpeg` and `deno`, and starts the helper when you log in.
+Windows, in PowerShell:
+
+```
+irm https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader/install.ps1 | iex
+```
+
+- It sets up `yt-dlp` and `deno` (plus `ffmpeg` on macOS and Windows, and Python on Windows if it's missing), and starts the helper when you log in.
 - The helper only accepts connections from your own computer that carry its secret token.
-- The folder, port and extra `yt-dlp` options are in `~/Library/Application Support/moura-youtube-downloader/config.json`.
-- To uninstall it, run the same command ending in `| bash -s -- --uninstall`.
+- The folder, port and extra `yt-dlp` options are in `config.json`, inside the `moura-youtube-downloader` folder in `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%LOCALAPPDATA%` (Windows). Restart the helper by running the command again.
+- To uninstall, run the same command ending in `| bash -s -- --uninstall`. On Windows, run `$env:MOURA_UNINSTALL=1` first, then the same command.
 
 Only download videos you have the right to save; YouTube's terms don't allow downloads outside its own features.
 

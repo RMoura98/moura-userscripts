@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.6
+// @version      2026-12-24.7
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -31,6 +31,9 @@
   const ONLINE_HOST = 'https://p.savenow.to';
   const DEFAULT_PORT = 47823;
   const HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
+  const HELPER_FEATURES = ['cut', 'gif', 'sponsors', 'audio-language'];
+  const GIF_WIDTHS = { Small: 320, Medium: 480, Large: 640 };
+  const GIF_MAX_SECONDS = 30; // the helper has the same limit
   const ONLINE_FORMATS = { 2160: 'mp44k', 1440: '1440', 1080: '1080', 720: '720', 480: '480', 360: '360' };
   // Look of the service's keyless button, passed through its own "css" option.
   const ONLINE_BUTTON_CSS = `
@@ -48,7 +51,10 @@
   const NATIVE_DOWNLOAD = 'ytd-menu-service-item-download-renderer, ytd-download-button-renderer';
   const ROW_BUTTON_ID = 'moura-download-btn';
   const SVG_NS = 'http://www.w3.org/2000/svg';
+  const SPONSOR_URL = 'https://github.com/sponsors/RMoura98';
   const ICONS = {
+    heart: 'M12 20.7l-1.4-1.3C5.4 14.7 2 11.6 2 7.9 2 4.9 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.7-3.4 6.8-8.6 11.5L12 20.7Z',
+    gif: 'M4.5 4A2.5 2.5 0 0 0 2 6.5v11A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 19.5 4h-15ZM8.3 9c1 0 1.8.4 2.3 1.1l-1 .9c-.3-.4-.7-.6-1.3-.6-.9 0-1.5.6-1.5 1.6s.6 1.6 1.5 1.6c.4 0 .7-.1.9-.2v-.7H8.2v-1.2h2.5v2.6c-.6.5-1.4.9-2.4.9-1.8 0-3.1-1.2-3.1-3S6.5 9 8.3 9Zm3.7.1h1.6v5.8H12V9.1Zm2.9 0h4v1.4h-2.4v1h2.2v1.3h-2.2v2.1h-1.6V9.1Z',
     video: 'M4.5 5A2.5 2.5 0 0 0 2 7.5v9A2.5 2.5 0 0 0 4.5 19h9a2.5 2.5 0 0 0 2.5-2.5v-2.1l4.5 2.9a1 1 0 0 0 1.5-.8v-9a1 1 0 0 0-1.5-.8L16 9.6V7.5A2.5 2.5 0 0 0 13.5 5h-9Z',
     audio: 'M20 3.6a1 1 0 0 0-1.2-1l-10 2A1 1 0 0 0 8 5.6v9.1A3.5 3.5 0 1 0 10 17.9V9.4l8-1.6v4.9a3.5 3.5 0 1 0 2 3.2V3.6Z',
     download: 'M12 2a1 1 0 00-1 1v11.586l-4.293-4.293a1 1 0 10-1.414 1.414L12 18.414l6.707-6.707a1 1 0 10-1.414-1.414L13 14.586V3a1 1 0 00-1-1Zm7 18H5a1 1 0 000 2h14a1 1 0 000-2Z',
@@ -108,6 +114,58 @@
     };
   }
 
+  // The small frames YouTube shows over its progress bar: sheets of them, at several sizes.
+  function readStoryboard(response) {
+    const spec = response?.storyboards?.playerStoryboardSpecRenderer?.spec;
+    if (!spec) return null;
+    const [base, ...levels] = spec.split('|');
+    const parsed = levels.map((level, index) => {
+      const [width, height, count, columns, rows, interval, name, sigh] = level.split('#');
+      return { index, width: +width, height: +height, count: +count, columns: +columns, rows: +rows, interval: +interval, name, sigh };
+    }).filter((l) => l.count > 1 && l.width && l.height && l.sigh);
+    const level = parsed.filter((l) => l.height <= 90 || l.width <= 90).pop() || parsed[0];
+    if (!level) return null;
+    const url = (sheet) => `${base.replace('$L', level.index).replace('$N', () => level.name).replace('$M', sheet)}&sigh=${level.sigh}`;
+    return {
+      ratio: level.width / level.height,
+      // Shows the frame nearest to `time` as the element's background, `width` pixels wide.
+      draw(node, time, duration, width) {
+        const position = level.interval ? (time * 1000) / level.interval : (time / duration) * level.count;
+        const frame = Math.max(0, Math.min(level.count - 1, Math.floor(position)));
+        const perSheet = level.columns * level.rows;
+        const cell = frame % perSheet;
+        const height = width / this.ratio;
+        node.style.backgroundImage = `url("${url(Math.floor(frame / perSheet))}")`;
+        node.style.backgroundSize = `${width * level.columns}px auto`;
+        node.style.backgroundPosition = `${-(cell % level.columns) * width}px ${-Math.floor(cell / level.columns) * height}px`;
+      },
+    };
+  }
+
+  function readChapters(videoId, seconds) {
+    const player = unsafeWindow.document.getElementById('movie_player');
+    const page = player?.getWatchNextResponse?.() || unsafeWindow.document.querySelector('ytd-watch-flexy')?.data;
+    if (page?.currentVideoEndpoint?.watchEndpoint?.videoId !== videoId) return [];
+    const bar = page.playerOverlays?.playerOverlayRenderer?.decoratedPlayerBarRenderer?.decoratedPlayerBarRenderer?.playerBar;
+    const marked = (bar?.multiMarkersPlayerBarRenderer?.markersMap || []).find((m) => m.value?.chapters?.length > 1);
+    const chapters = (marked?.value.chapters || []).map(({ chapterRenderer: c }) => ({
+      title: c?.title?.simpleText || c?.title?.runs?.map((run) => run.text).join('') || 'Chapter',
+      start: Number(c?.timeRangeStartMillis) / 1000,
+    })).filter((c) => c.start >= 0 && c.start < seconds);
+    return chapters.map((c, i) => ({ ...c, end: chapters[i + 1]?.start ?? seconds }));
+  }
+
+  // Dubbed videos: track ids look like "en.4" for the original and "pt.3" or "pt.10" for dubs.
+  function readAudioTracks(response) {
+    const tracks = new Map();
+    for (const { audioTrack } of response?.streamingData?.adaptiveFormats || []) {
+      const [code, kind] = audioTrack?.id?.split('.') || [];
+      if (code) tracks.set(audioTrack.id, { code, name: audioTrack.displayName || code, original: kind === '4' });
+    }
+    const all = [...tracks.values()];
+    return all.some((t) => t.original) && all.length > 1 ? all.sort((a, b) => b.original - a.original || a.name.localeCompare(b.name)) : [];
+  }
+
   async function getVideo(videoId) {
     const response = getPlayerResponse(videoId);
     const captions = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
@@ -121,6 +179,9 @@
         code: track.languageCode,
         name: track.name?.simpleText || track.name?.runs?.map((r) => r.text).join('') || track.languageCode,
       })).filter((track, i, all) => all.findIndex((other) => other.code === track.code) === i),
+      chapters: readChapters(videoId, Number(response?.videoDetails?.lengthSeconds) || 0),
+      audioTracks: readAudioTracks(response),
+      storyboard: readStoryboard(response),
       ...readQualities(response),
     };
     if (!video.title) {
@@ -172,7 +233,7 @@
   // ---------------------------------------------------------------------------
 
   const jobs = new Map(); // video id -> its latest download
-  const cuts = new Map(); // video id -> { on, from, until } as typed, kept while you go and find the moment
+  const cuts = new Map(); // video id -> { on, from, until, gif: { from, until } } as typed, kept while you go and find the moment
 
   function updateJob(job, changes) {
     Object.assign(job, changes);
@@ -199,7 +260,10 @@
     let data = await callHelper('POST', '/jobs', {
       videoId: video.id,
       ...(choice.cut && { ...choice.cut, duration: video.seconds || null }),
-      ...(choice.audio ? { audio: choice.audio } : { height: choice.height, subtitles: choice.subtitles || null }),
+      ...(choice.gif ? { gif: choice.gif }
+        : choice.audio ? { audio: choice.audio } : { height: choice.height, subtitles: choice.subtitles || null }),
+      ...(choice.audioLanguage && { audioLanguage: choice.audioLanguage }),
+      ...(choice.skipSponsors && { skipSponsors: true }),
     });
     job.helperId = data.id;
     let misses = 0;
@@ -312,6 +376,12 @@
     return parts.reduce((total, n) => total * 60 + n, 0);
   }
 
+  /** 83.52 -> "1:23.5" */
+  function formatMoment(seconds) {
+    const tenths = Math.round(seconds * 10);
+    return formatTime(Math.floor(tenths / 10)) + (tenths % 10 ? `.${tenths % 10}` : '');
+  }
+
   function formatTime(total) {
     const s = Math.round(total);
     const parts = s >= 3600 ? [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60] : [Math.floor(s / 60), s % 60];
@@ -370,6 +440,21 @@
     .time input { min-width: 0; padding-right: 48px; }
     .now { position: absolute; right: 4px; height: 28px; padding: 0 8px; border-radius: 6px; color: var(--link); font-weight: 500; font-size: 12px; }
     .now:hover { background: var(--fill-hover); }
+    .timeline-box { margin-bottom: 12px; }
+    .timeline { position: relative; height: 45px; margin: 0 6px; border-radius: 4px; background: var(--fill-hover); cursor: pointer; touch-action: none; user-select: none; }
+    .strip { display: flex; height: 100%; border-radius: 4px; overflow: hidden; }
+    .strip div { flex: none; height: 100%; background-repeat: no-repeat; }
+    .marks i { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.7); }
+    .shade { position: absolute; top: 0; bottom: 0; background: var(--base); opacity: .75; }
+    .range { position: absolute; top: 0; bottom: 0; box-shadow: inset 0 3px var(--link), inset 0 -3px var(--link); }
+    .handle { position: absolute; top: -2px; bottom: -2px; width: 12px; margin-left: -6px; border-radius: 4px; background: var(--link); cursor: ew-resize; }
+    .handle::after { content: ''; position: absolute; left: 5px; top: 15px; bottom: 15px; width: 2px; border-radius: 1px; background: var(--base); }
+    .mouse .handle { outline: none; }
+    .invalid .range, .invalid .handle { opacity: .4; }
+    .preview { position: absolute; bottom: calc(100% + 8px); z-index: 2; border-radius: 8px; overflow: hidden; background: #000; color: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.4); pointer-events: none; }
+    .frame { background-repeat: no-repeat; }
+    .at { min-width: 48px; text-align: center; font: 500 12px/20px Roboto, Arial, sans-serif; }
+    .ends { display: flex; justify-content: space-between; margin: 4px 6px 0; }
     .field { display: block; margin-bottom: 16px; }
     .switch { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; cursor: pointer; }
     .switch > div { flex: 1; }
@@ -384,7 +469,10 @@
     .command { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--fill); }
     .command code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/18px "Roboto Mono", Menlo, monospace; }
     a { color: var(--link); text-decoration: none; }
-    footer { padding: 4px 24px 20px; }
+    footer { padding: 4px 24px 12px; }
+    .sponsor { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; margin: 0 auto 12px; padding: 4px 8px; border-radius: 6px; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .sponsor:hover { color: var(--text); }
+    .sponsor svg { width: 14px; height: 14px; fill: #db61a2; }
     .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
     .actions .muted { flex: 1; }
     .pill { height: 36px; padding: 0 16px; border-radius: 18px; background: var(--fill); font-weight: 500; white-space: nowrap; }
@@ -453,7 +541,11 @@
       const codes = video.subtitles.map((s) => s.code);
       const language = GM_getValue('subtitleLanguage', 'en');
       this.subtitles = codes.find((c) => c === language) || codes.find((c) => /^en\b/.test(c)) || codes[0] || '';
-      if (!cuts.has(video.id)) cuts.set(video.id, { on: false, from: '', until: '' });
+      this.gifWidth = GM_getValue('gifWidth', 480);
+      this.skipSponsors = GM_getValue('skipSponsors', false);
+      const dub = GM_getValue('audioLanguage', '');
+      this.audioLanguage = video.audioTracks.some((t) => !t.original && t.code === dub) ? dub : '';
+      if (!cuts.has(video.id)) cuts.set(video.id, { on: false, from: '', until: '', gif: { from: '', until: '' } });
       const wanted = GM_getValue('height', 1080);
       const heights = video.qualities.map((q) => q.height);
       this.height = heights.find((h) => h <= wanted) || heights[heights.length - 1];
@@ -462,7 +554,8 @@
       this.host = host;
       this.body = el('div');
       this.footer = el('footer');
-      this.element = el('dialog', { 'aria-label': 'Download', tabIndex: -1, onclose: () => this.destroy() }, this.body, this.footer);
+      this.element = el('dialog', { 'aria-label': 'Download', tabIndex: -1, onclose: () => this.destroy() }, this.body, this.footer,
+        el('a', { className: 'sponsor', href: SPONSOR_URL, target: '_blank', rel: 'noopener' }, icon('heart'), 'Sponsor this project'));
       // A press that starts and ends on the backdrop closes it, like YouTube's own dialogs.
       let pressedOutside = false;
       this.element.addEventListener('pointerdown', (e) => { pressedOutside = e.target === this.element; });
@@ -488,7 +581,7 @@
         try {
           const status = await callHelper('GET', '/status');
           result = status.missing.length ? { problem: 'missing', missing: status.missing }
-            : { ok: true, canCut: Boolean(status.features?.includes('cut')) };
+            : { ok: true, features: status.features || [] };
         } catch (err) {
           result = { problem: err.status === 401 ? 'token' : 'offline' };
         }
@@ -497,23 +590,50 @@
       if (this.engine === 'local' && !this.showSettings) this.render();
     }
 
+    can(feature) {
+      return this.engine === 'local' && Boolean(this.helper?.features?.includes(feature));
+    }
+
+    // GIFs need the helper, so elsewhere a remembered "GIF" counts as video.
+    get kind() {
+      return this.type === 'gif' && !this.can('gif') ? 'video' : this.type;
+    }
+
+    // GIFs have their own times, so trying one doesn't change a longer cut.
+    get times() {
+      const cut = cuts.get(this.video.id);
+      return this.kind === 'gif' ? cut.gif : cut;
+    }
+
+    get cutting() {
+      return this.can('cut') && (this.kind === 'gif' || cuts.get(this.video.id).on);
+    }
+
     // { start, end } in seconds, null for the whole video, or a thrown message for the user.
     readCut() {
-      const { on, from, until } = cuts.get(this.video.id);
-      if (this.engine !== 'local' || !on) return null;
-      if (!this.helper.canCut) throw new Error('Update the helper to cut videos, or turn Cut off.');
+      if (!this.cutting) return null;
+      const { from, until } = this.times;
+      const { seconds } = this.video;
       let [start, end] = [parseTime(from), parseTime(until)];
       if (Number.isNaN(start) || Number.isNaN(end)) throw new Error('Write the cut times like 1:23 or 1:02:03.');
-      const { seconds } = this.video;
       if (seconds && start >= seconds) throw new Error(`The cut starts after the video ends (${formatTime(seconds)}).`);
       if (seconds && end >= seconds) end = null;
       if (!start) start = null;
       if (end !== null && end <= (start || 0)) throw new Error('The cut has to end after it starts.');
+      if (this.kind === 'gif') {
+        end ??= seconds || null;
+        if (end === null || end - (start || 0) > GIF_MAX_SECONDS) throw new Error(`A GIF can be up to ${GIF_MAX_SECONDS} seconds long.`);
+      }
       return start === null && end === null ? null : { start, end };
     }
 
     get choice() {
-      return this.type === 'audio' ? { audio: this.audio } : { height: this.height, subtitles: this.withSubtitles ? this.subtitles : '' };
+      if (this.kind === 'gif') return { gif: this.gifWidth };
+      return {
+        ...(this.kind === 'audio' ? { audio: this.audio } : { height: this.height, subtitles: this.withSubtitles ? this.subtitles : '' }),
+        audioLanguage: this.can('audio-language') ? this.audioLanguage : '',
+        skipSponsors: this.skipSponsors && this.can('sponsors') && !this.cutting,
+      };
     }
 
     setEngine(engine) {
@@ -594,16 +714,23 @@
       };
       const nodes = [
         el('div', { className: 'chips' },
-          chip('Video', this.type === 'video', pick('type', 'video'), '', 'video'),
-          chip('Audio only', this.type === 'audio', pick('type', 'audio'), '', 'audio')),
+          chip('Video', this.kind === 'video', pick('type', 'video'), '', 'video'),
+          chip('Audio only', this.kind === 'audio', pick('type', 'audio'), '', 'audio'),
+          this.can('gif') && chip('GIF', this.kind === 'gif', pick('type', 'gif'), '', 'gif')),
       ];
-      if (this.type === 'audio') {
+      if (this.kind === 'gif') {
+        nodes.push(el('div', { className: 'label' }, 'Size'), el('div', { className: 'chips' }, Object.entries(GIF_WIDTHS).map(([name, width]) =>
+          chip(name, width === this.gifWidth, pick('gifWidth', width), `${width}px`))),
+        el('div', { className: 'label' }, 'Clip ', el('span', { className: 'muted' }, `up to ${GIF_MAX_SECONDS} seconds`)), ...this.cutEditor());
+        return nodes;
+      }
+      if (this.kind === 'audio') {
         // The helper makes MP3s at LAME's best variable quality, around 245 kbit/s.
         const mp3Size = this.engine === 'local' ? this.video.seconds * 245000 / 8 : 0;
         const m4aSize = this.engine === 'local' ? this.video.audioSize : 0;
         nodes.push(el('div', { className: 'label' }, 'Format'), el('div', { className: 'chips' },
           chip('MP3', this.audio === 'mp3', pick('audio', 'mp3'), mp3Size ? ['plays anywhere · ', this.sizeLabel(mp3Size, true)] : 'plays anywhere'),
-          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), m4aSize ? ["YouTube's original · ", this.sizeLabel(m4aSize)] : "YouTube's original")), ...this.cutView());
+          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), m4aSize ? ["YouTube's original · ", this.sizeLabel(m4aSize)] : "YouTube's original")), ...this.extraOptions());
         return nodes;
       }
       const qualities = this.video.qualities.filter((q) => this.engine === 'local'
@@ -621,46 +748,253 @@
           } }, this.video.subtitles.map((s) => el('option', { value: s.code, selected: s.code === this.subtitles }, s.name))));
         }
       }
-      nodes.push(...this.cutView());
+      nodes.push(...this.extraOptions());
       return nodes;
     }
 
     // A labelled switch whose options only show while it's on.
-    toggle(label, on, onchange) {
-      return el('label', { className: 'switch' }, el('div', { className: 'label' }, label),
+    toggle(label, on, onchange, hint) {
+      return el('label', { className: 'switch', 'data-name': label },
+        el('div', {}, el('div', { className: 'label' }, label), hint && el('div', { className: 'muted' }, hint)),
         el('input', { type: 'checkbox', role: 'switch', checked: on, onchange: () => {
           onchange();
           // The view was rebuilt, so keep keyboard focus on the same switch.
-          [...this.body.querySelectorAll('.switch')].find((s) => s.textContent === label)?.querySelector('input').focus();
+          this.body.querySelector(`.switch[data-name="${label}"] input`)?.focus();
         } }));
     }
 
-    cutView() {
+    // What the helper can do beyond a plain download, for both video and audio.
+    extraOptions() {
       if (this.engine !== 'local') return [];
-      const cut = cuts.get(this.video.id);
-      const label = this.toggle('Cut', cut.on, () => {
-        cut.on = !cut.on;
-        this.cutError = '';
-        this.render();
-      });
-      if (!cut.on) return [label];
-      if (!this.helper.canCut) {
-        return [label, el('p', { className: 'muted' }, `Update the helper to cut videos: run this in ${TERMINAL}, then reopen this dialog.`), command(INSTALL_COMMAND)];
+      const nodes = [];
+      if (this.can('audio-language') && this.video.audioTracks.length) {
+        nodes.push(el('label', { className: 'field' }, el('div', { className: 'label' }, 'Audio language'),
+          el('select', { onchange: (e) => {
+            this.audioLanguage = e.target.value;
+            GM_setValue('audioLanguage', this.audioLanguage);
+          } }, this.video.audioTracks.map((t) => {
+            const value = t.original ? '' : t.code;
+            return el('option', { value, selected: value === this.audioLanguage }, t.name);
+          }))));
       }
-      const field = (key, name, placeholder) => {
-        const input = el('input', { type: 'text', value: cut[key], placeholder, autocomplete: 'off', 'aria-label': `Cut ${name.toLowerCase()}`,
-          oninput: () => { cut[key] = input.value; this.updateSizes(); this.clearCutError(); } });
-        const now = el('button', { className: 'now', type: 'button', title: 'Use the time the player is at', onclick: () => {
-          const player = unsafeWindow.document.getElementById('movie_player');
-          const tenths = Math.floor(player.getCurrentTime() * 10);
-          input.value = cut[key] = formatTime(Math.floor(tenths / 10)) + (tenths % 10 ? `.${tenths % 10}` : '');
-          this.updateSizes();
-          this.clearCutError();
-        } }, 'Now');
-        return el('div', { className: 'time' }, el('span', { className: 'muted' }, name), input, getPlayerResponse(this.video.id) && now);
+      if (this.can('cut')) {
+        const cut = cuts.get(this.video.id);
+        nodes.push(this.toggle('Cut', cut.on, () => {
+          cut.on = !cut.on;
+          this.cutError = '';
+          this.render();
+        }));
+        if (cut.on) nodes.push(...this.cutEditor());
+      }
+      if (this.can('sponsors') && !this.cutting) {
+        nodes.push(this.toggle('Skip sponsors', this.skipSponsors, () => {
+          this.skipSponsors = !this.skipSponsors;
+          GM_setValue('skipSponsors', this.skipSponsors);
+          this.render();
+        }, 'Removes sponsored parts that SponsorBlock users have marked.'));
+      }
+      if (HELPER_FEATURES.some((feature) => !this.can(feature))) {
+        nodes.push(el('p', { className: 'muted' }, `Update the helper to cut videos, make GIFs and skip sponsors: run this in ${TERMINAL}, then reopen this dialog.`), command(INSTALL_COMMAND));
+      }
+      return nodes;
+    }
+
+    // The From and Until boxes, chapters and the timeline. They all edit the same two times.
+    cutEditor() {
+      const { video } = this;
+      const { seconds } = video;
+      const gif = this.kind === 'gif';
+      const cut = this.times;
+      const player = getPlayerResponse(video.id) && unsafeWindow.document.getElementById('movie_player');
+      if (gif && !cut.from && !cut.until && seconds) {
+        const now = Math.max(0, Math.min(player?.getCurrentTime?.() || 0, seconds - 5));
+        cut.from = formatMoment(now);
+        cut.until = formatMoment(Math.min(now + 5, seconds));
+      }
+
+      const inputs = {};
+      const changed = (moved) => {
+        for (const key of ['from', 'until']) if (inputs[key].value !== cut[key]) inputs[key].value = cut[key];
+        timeline?.refresh(moved);
+        if (chapterSelect) {
+          chapterSelect.value = String(video.chapters.findIndex((c) => formatMoment(c.start) === (cut.from || '0:00')
+            && formatMoment(c.end) === (cut.until || formatMoment(seconds))));
+        }
+        this.updateSizes();
+        this.clearCutError();
       };
-      return [label, el('div', { className: 'cut' },
-        field('from', 'From', '0:00'), field('until', 'Until', this.video.seconds ? formatTime(this.video.seconds) : 'end'))];
+      const field = (key, name, placeholder) => {
+        inputs[key] = el('input', { type: 'text', value: cut[key], placeholder, autocomplete: 'off', 'aria-label': `Cut ${name.toLowerCase()}`,
+          oninput: (e) => { cut[key] = e.target.value; changed(); } });
+        return el('div', { className: 'time' }, el('span', { className: 'muted' }, name), inputs[key],
+          player && el('button', { className: 'now', type: 'button', title: 'Use the time the player is at', onclick: () => {
+            cut[key] = formatMoment(player.getCurrentTime());
+            changed();
+          } }, 'Now'));
+      };
+      const fields = el('div', { className: 'cut' }, field('from', 'From', '0:00'), field('until', 'Until', seconds ? formatTime(seconds) : 'end'));
+
+      const chapterSelect = !gif && video.chapters.length > 0 && el('select', { className: 'field', 'aria-label': 'Chapter', onchange: (e) => {
+        const chapter = video.chapters[e.target.value];
+        if (!chapter) return;
+        cut.from = formatMoment(chapter.start);
+        cut.until = formatMoment(chapter.end);
+        changed();
+      } }, el('option', { value: '-1' }, 'Choose a chapter…'),
+      video.chapters.map((c, i) => el('option', { value: String(i) }, `${formatTime(c.start)}  ${c.title}`)));
+
+      const timeline = seconds > 1 && this.timeline(cut, gif, () => changed(true));
+      changed();
+      return [chapterSelect, timeline?.node, fields].filter(Boolean);
+    }
+
+    // A strip of preview frames with a handle at each end of the cut.
+    timeline(cut, gif, onmove) {
+      const { seconds, storyboard, chapters } = this.video;
+      const step = seconds > 60 && !gif ? 1 : 0.1;
+      const strip = el('div', { className: 'strip' });
+      const marks = el('div', { className: 'marks' });
+      const range = el('div', { className: 'range' });
+      const before = el('div', { className: 'shade' });
+      const after = el('div', { className: 'shade' });
+      const image = el('div', { className: 'frame' });
+      const time = el('div', { className: 'at' });
+      const preview = el('div', { className: 'preview', hidden: true }, storyboard && image, time);
+      const ends = [el('span'), el('span')];
+      const bar = el('div', { className: 'timeline' }, strip, marks, before, after, range);
+      let view = [0, seconds];
+      let drawn = '';
+
+      const read = () => {
+        const start = parseTime(cut.from) || 0;
+        const end = parseTime(cut.until) ?? seconds;
+        return Number.isNaN(end) || end <= start || start >= seconds ? null : [start, Math.min(end, seconds)];
+      };
+      const place = (t) => Math.max(0, Math.min(100, ((t - view[0]) / (view[1] - view[0])) * 100));
+
+      // A GIF is a sliver of a long video, so show only the two minutes around it.
+      const chooseView = (times) => {
+        const span = gif ? 120 : seconds;
+        if (span >= seconds) return [0, seconds];
+        if (times && times[0] >= view[0] && times[1] <= view[1] && view[1] - view[0] === span) return view;
+        const middle = times ? (times[0] + Math.min(times[1], times[0] + span)) / 2 : 0;
+        const start = Math.max(0, Math.min(middle - span / 2, seconds - span));
+        return [start, start + span];
+      };
+      const drawStrip = () => {
+        if (drawn === view.join()) return;
+        drawn = view.join();
+        ends[0].textContent = formatTime(view[0]);
+        ends[1].textContent = formatTime(view[1]);
+        marks.replaceChildren(...chapters.filter((c) => c.start > view[0] && c.start < view[1]).map((c) => {
+          const mark = el('i');
+          mark.style.left = `${place(c.start)}%`;
+          return mark;
+        }));
+        if (!storyboard) return;
+        const width = 45 * storyboard.ratio;
+        const total = 432; // the dialog's inner width; anything past the edge is clipped
+        strip.replaceChildren(...Array.from({ length: Math.ceil(total / width) }, (_, i) => {
+          const cell = el('div');
+          cell.style.width = `${width}px`;
+          storyboard.draw(cell, view[0] + (((i + 0.5) * width) / total) * (view[1] - view[0]), seconds, width);
+          return cell;
+        }));
+      };
+
+      const handles = ['Start', 'End'].map((name, index) => el('div', {
+        className: 'handle', role: 'slider', tabIndex: 0, 'aria-label': `${name} of the cut`, 'aria-valuemin': '0', 'aria-valuemax': String(seconds),
+        onfocus: (e) => { if (e.target.matches(':focus-visible')) showPreview(index); },
+        onblur: () => { preview.hidden = true; },
+        onkeydown: (e) => {
+          const times = read() || [0, seconds];
+          const size = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+          const moves = { ArrowLeft: -size, ArrowDown: -size, ArrowRight: size, ArrowUp: size, Home: -seconds, End: seconds };
+          if (!(e.key in moves)) return;
+          e.preventDefault();
+          bar.classList.remove('mouse');
+          move(index, times[index] + moves[e.key]);
+          showPreview(index);
+        },
+      }));
+      bar.append(...handles, preview);
+
+      const showPreview = (index) => {
+        const times = read();
+        if (!times) return;
+        preview.hidden = false;
+        time.textContent = formatMoment(times[index]);
+        const width = storyboard ? Math.min(160, 90 * storyboard.ratio) : 48;
+        if (storyboard) {
+          image.style.width = `${width}px`;
+          image.style.height = `${width / storyboard.ratio}px`;
+          storyboard.draw(image, times[index], seconds, width);
+        }
+        const room = bar.clientWidth;
+        preview.style.left = `${Math.max(0, Math.min(room - width, (place(times[index]) / 100) * room - width / 2))}px`;
+      };
+
+      const move = (index, to) => {
+        const times = read() || [0, seconds];
+        const gap = Math.min(1, seconds / 2);
+        let value = Math.round(to / step) * step;
+        value = index ? Math.max(times[0] + gap, Math.min(value, seconds)) : Math.max(0, Math.min(value, times[1] - gap));
+        times[index] = value;
+        // A GIF's other end follows once the clip would get too long.
+        if (gif && times[1] - times[0] > GIF_MAX_SECONDS) times[1 - index] = index ? value - GIF_MAX_SECONDS : value + GIF_MAX_SECONDS;
+        cut.from = times[0] > 0 ? formatMoment(times[0]) : '';
+        cut.until = times[1] < seconds ? formatMoment(times[1]) : '';
+        // Two empty boxes would mean "not chosen yet" for a GIF.
+        if (gif && !cut.from && !cut.until) cut.until = formatMoment(seconds);
+        onmove();
+      };
+
+      let dragged = null;
+      const timeAt = (e) => {
+        const box = bar.getBoundingClientRect();
+        return view[0] + ((e.clientX - box.left) / box.width) * (view[1] - view[0]);
+      };
+      const drag = (e) => {
+        move(dragged, timeAt(e));
+        showPreview(dragged);
+      };
+      bar.addEventListener('pointerdown', (e) => {
+        if (e.button) return;
+        const times = read() || [0, seconds];
+        const at = timeAt(e);
+        const pressed = handles.indexOf(e.target);
+        bar.classList.add('mouse');
+        dragged = pressed >= 0 ? pressed : Math.abs(at - times[0]) <= Math.abs(at - times[1]) ? 0 : 1;
+        bar.setPointerCapture(e.pointerId);
+        handles[dragged].focus({ preventScroll: true });
+        if (pressed < 0) drag(e);
+        else showPreview(dragged);
+        e.preventDefault();
+      });
+      bar.addEventListener('pointermove', (e) => { if (dragged !== null) drag(e); });
+      for (const type of ['pointerup', 'pointercancel']) {
+        bar.addEventListener(type, () => {
+          dragged = null;
+          preview.hidden = true;
+        });
+      }
+
+      const refresh = (moved) => {
+        const times = read();
+        if (!moved) view = chooseView(times);
+        drawStrip();
+        bar.classList.toggle('invalid', !times);
+        const [start, end] = times || [0, seconds];
+        before.style.cssText = `left:0;width:${place(start)}%`;
+        after.style.cssText = `left:${place(end)}%;right:0`;
+        range.style.cssText = `left:${place(start)}%;right:${100 - place(end)}%`;
+        [start, end].forEach((t, i) => {
+          handles[i].style.left = `${place(t)}%`;
+          handles[i].setAttribute('aria-valuenow', String(t));
+          handles[i].setAttribute('aria-valuetext', formatMoment(t));
+        });
+      };
+      return { node: el('div', { className: 'timeline-box' }, bar, el('div', { className: 'ends muted' }, ends)), refresh };
     }
 
     clearCutError() {
@@ -757,11 +1091,11 @@
 
       const job = jobs.get(this.video.id);
       const again = () => { jobs.delete(this.video.id); this.renderFooter(); };
-      if (job && ['starting', 'downloading', 'cutting', 'processing'].includes(job.state)) {
+      if (job && ['starting', 'downloading', 'cutting', 'converting', 'processing'].includes(job.state)) {
         const speed = job.speed ? ` · ${(job.speed / 1e6).toFixed(1)} MB/s` : '';
         const left = job.eta ? ` · ${formatTime(job.eta)} left` : '';
         const text = job.state === 'starting' ? `${job.step || 'Starting'}…`
-          : job.state === 'processing' ? 'Finishing the file…' : `${job.state === 'cutting' ? 'Cutting · ' : ''}${Math.floor(job.percent)}%${speed}${left}`;
+          : job.state === 'processing' ? 'Finishing the file…' : `${{ cutting: 'Cutting · ', converting: 'Making the GIF · ' }[job.state] || ''}${Math.floor(job.percent)}%${speed}${left}`;
         // Updated in place: rebuilding it on every progress check would restart the animation.
         if (this.progress?.job !== job || !this.progress.bar.isConnected) {
           const fill = el('div');

@@ -26,8 +26,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2026-12-24.1"
-FEATURES = ["cut"]  # lets the userscript tell when this file needs updating
+VERSION = "2026-12-24.2"
+FEATURES = ["cut", "gif", "sponsors", "audio-language"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
@@ -38,6 +38,8 @@ VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 LANGUAGE = re.compile(r"[A-Za-z0-9-]{2,20}")
 HEIGHTS = {144, 240, 360, 480, 720, 1080, 1440, 2160, 4320}
 AUDIO_FORMATS = {"mp3", "m4a"}
+GIF_WIDTHS = {320, 480, 640}
+GIF_MAX_SECONDS = 30
 
 
 # --- Config ------------------------------------------------------------------
@@ -88,7 +90,11 @@ def build_command(options, config, temp_dir):
     """Builds the yt-dlp command. `options` has already been validated."""
     height = options.get("height")
     audio = options.get("audio")
-    label = audio or f"{height}p"
+    gif = options.get("gif")
+    language = options.get("audioLanguage")
+    label = f"GIF {gif}px" if gif else audio or f"{height}p"
+    if language:
+        label += f", {language}"
     start, end = options.get("start"), options.get("end")
     cut = start is not None or end is not None
     if cut:
@@ -97,7 +103,8 @@ def build_command(options, config, temp_dir):
         "yt-dlp", "--ignore-config", "--no-playlist", "--newline", "--progress", "--no-quiet", "--no-colors",
         "--encoding", "utf-8",
         "--no-mtime", "--embed-metadata",
-        "-P", "home:" + os.path.expanduser(config["download_dir"]),
+        # A GIF is made from a small clip, which stays in the temporary folder.
+        "-P", "home:" + (temp_dir if gif else os.path.expanduser(config["download_dir"])),
         "-P", "temp:" + temp_dir,
         "-o", f"%(title).150B ({label}) [%(id)s].%(ext)s",
         "--progress-template",
@@ -106,15 +113,25 @@ def build_command(options, config, temp_dir):
         "--print", "before_dl:MOURA_FORMATS %(requested_formats.:.format_id)j",
         "--print", "after_move:MOURA_FILE %(filepath)s",
     ]
-    if audio:
-        command += ["-f", "ba[ext=m4a]/ba/b" if audio == "m4a" else "ba/b",
+    dub = f"[language={language}]" if language else ""
+    if gif:
+        command += ["-f", "bv*[vcodec^=avc1]/bv*/b", "-S", f"res:{360 if gif < 640 else 480}", "--merge-output-format", "mp4"]
+    elif audio:
+        wanted = "ba[ext=m4a]/ba/b" if audio == "m4a" else "ba/b"
+        if language:
+            wanted = f"ba[ext=m4a]{dub}/ba{dub}/" + wanted if audio == "m4a" else f"ba{dub}/" + wanted
+        command += ["-f", wanted,
                     "-x", "--audio-format", audio, "--audio-quality", "0"]
     else:
         # Exact quality first, in the most widely playable codec; else the closest one below.
         exact = f"bv*[format_note^={height}p]"
+        choices = (f"{exact}[vcodec^=avc1]+ba[ext=m4a]DUB/{exact}[vcodec^=av01]+ba[ext=m4a]DUB/"
+                   f"{exact}+baDUB/bv*+baDUB")
+        formats = choices.replace("DUB", "") + "/b"
+        if language:
+            formats = choices.replace("DUB", dub) + "/" + formats
         command += [
-            "-f", f"{exact}[vcodec^=avc1]+ba[ext=m4a]/{exact}[vcodec^=av01]+ba[ext=m4a]/"
-                  f"{exact}+ba/bv*+ba/b",
+            "-f", formats,
             "-S", f"res:{height}", "--merge-output-format", "mp4",
         ]
         if options.get("subtitles"):
@@ -123,6 +140,8 @@ def build_command(options, config, temp_dir):
             command += ["--write-subs", "--write-auto-subs", "--embed-subs",
                         "--compat-options", "no-keep-subs",
                         "--sub-langs", f"{language},{language}-orig"]
+    if options.get("skipSponsors"):
+        command += ["--sponsorblock-remove", "sponsor"]
     if cut:
         command += ["--download-sections", f"*{start or 0}-{'inf' if end is None else end}",
                     # Cuts run through ffmpeg, which reports how much of the clip is done.
@@ -185,6 +204,21 @@ def validate(body):
         options[key] = round(value, 2)
     if "end" in options and options["end"] <= options.get("start", 0):
         raise ValueError("The cut has to end after it starts.")
+    if body.get("gif") is not None:
+        if body["gif"] not in GIF_WIDTHS:
+            raise ValueError("Unknown GIF size.")
+        if "end" not in options or options["end"] - options.get("start", 0) > GIF_MAX_SECONDS:
+            raise ValueError(f"A GIF can be up to {GIF_MAX_SECONDS} seconds long.")
+        options["gif"] = body["gif"]
+        return options
+    if body.get("audioLanguage"):
+        if not isinstance(body["audioLanguage"], str) or not LANGUAGE.fullmatch(body["audioLanguage"]):
+            raise ValueError("Unknown audio language.")
+        options["audioLanguage"] = body["audioLanguage"]
+    if body.get("skipSponsors"):
+        if "start" in options or "end" in options:
+            raise ValueError("Sponsors can only be skipped in a full video.")
+        options["skipSponsors"] = True
     if body.get("audio") is not None:
         if body["audio"] not in AUDIO_FORMATS:
             raise ValueError("Unknown audio format.")
@@ -212,12 +246,13 @@ class Job:
         self.id = secrets.token_hex(8)
         self.options = options
         self.config = config
-        self.state = "starting"  # starting, downloading, processing, done, error, cancelled
+        self.state = "starting"  # starting, downloading, cutting, converting, processing, done, error, cancelled
         self.percent = 0
         self.step = None  # what yt-dlp is doing before the download starts
         end = options.get("end", options.get("duration"))
         self.clip_seconds = end - options.get("start", 0) if end and ("start" in options or "end" in options) else None
         self.clip_done = 0
+        self.converting = False  # the second half of making a GIF
         self.speed = None
         self.eta = None
         self.file = None
@@ -238,20 +273,21 @@ class Job:
 
     def run(self):
         temp_dir = tempfile.mkdtemp(prefix="moura-yt-")
-        # Its own process group, so cancelling stops ffmpeg too. No console window on Windows.
-        new_group = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True}
         try:
-            with self.lock:
-                if self.state == "cancelled":
-                    return
-                self.process = subprocess.Popen(
-                    build_command(self.options, self.config, temp_dir),
-                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, encoding="utf-8", errors="replace", **new_group,
-                )
-            for line in self.process.stdout:
-                self.read_line(line.strip())
-            code = self.process.wait()
+            code = self.run_program(build_command(self.options, self.config, temp_dir))
+            if code == 0 and self.file and self.options.get("gif"):
+                clip, self.file = self.file, None
+                name = os.path.splitext(os.path.basename(clip))[0] + ".gif"
+                target = os.path.join(os.path.expanduser(self.config["download_dir"]), name)
+                self.converting = True
+                code = self.run_program(self.gif_command(clip, os.path.join(temp_dir, "out.gif")))
+                if code == 0:
+                    shutil.move(os.path.join(temp_dir, "out.gif"), target)
+                    self.file = target
+                elif code is not None:
+                    self.error = "ffmpeg couldn't make the GIF."
+            if code is None:  # cancelled before it started
+                return
             with self.lock:
                 if self.state == "cancelled":
                     return
@@ -268,11 +304,32 @@ class Job:
             shutil.rmtree(temp_dir, ignore_errors=True)
             self.finished_at = time.time()
 
+    def run_program(self, command):
+        # Its own process group, so cancelling stops ffmpeg too. No console window on Windows.
+        new_group = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True}
+        with self.lock:
+            if self.state == "cancelled":
+                return None
+            self.process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace", **new_group,
+            )
+        for line in self.process.stdout:
+            self.read_line(line.strip())
+        return self.process.wait()
+
+    def gif_command(self, clip, target):
+        # A palette made for this clip keeps the colours close to the video's.
+        filters = (f"fps=12,scale={self.options['gif']}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];"
+                   "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
+        return ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:2", "-nostats", "-stats_period", "0.5",
+                "-i", clip, "-filter_complex", filters, "-loop", "0", target]
+
     def read_line(self, line):
         if line.startswith("MOURA_PROGRESS "):
             done, total, estimate, speed, eta = (number(part) for part in line.split()[1:6])
             total = total or estimate
-            if done is None:
+            if done is None or self.clip_seconds:  # ffmpeg reports a clip's progress instead
                 return
             if done < self.last_bytes and self.stream < self.streams - 1:
                 self.stream += 1  # video finished, audio started
@@ -292,8 +349,11 @@ class Job:
             done = number(line.split("=", 1)[1])
             if done is not None and self.state != "cancelled":
                 self.clip_done = max(0, done / 1e6)
-                self.state = "cutting"
-                self.percent = max(self.percent, round(min(self.clip_done / self.clip_seconds, 1) * 100, 1))
+                self.state = "converting" if self.converting else "cutting"
+                percent = min(self.clip_done / self.clip_seconds, 1) * 100
+                if self.options.get("gif"):
+                    percent = percent / 2 + (50 if self.converting else 0)
+                self.percent = max(self.percent, round(percent, 1))
         elif line.startswith("speed=") and self.clip_seconds:
             pace = number(line.split("=", 1)[1].strip().rstrip("x"))
             self.eta = (self.clip_seconds - self.clip_done) / pace if pace and self.clip_done < self.clip_seconds else None
@@ -304,6 +364,8 @@ class Job:
                 self.step = "Getting the video's formats"
             elif line.startswith("[jsc") or "challenge" in line:
                 self.step = "Unlocking the formats"
+            elif line.startswith("[SponsorBlock]"):
+                self.step = "Looking up sponsors"
             elif line.startswith(("[info]", "[download]", "[hlsnative]")):
                 self.step = "Connecting to YouTube's servers"
         elif line.startswith("MOURA_FORMATS "):
@@ -315,7 +377,7 @@ class Job:
             self.file = line.split(" ", 1)[1]
         elif line.startswith("ERROR:"):
             self.error = re.sub(r"^ERROR:\s*(\[\w+\]\s*)?([\w-]{11}:\s*)?", "", line)[:400]
-        elif line.startswith(("[Merger]", "[ExtractAudio]", "[EmbedSubtitle]", "[Metadata]")):
+        elif line.startswith(("[Merger]", "[ExtractAudio]", "[EmbedSubtitle]", "[Metadata]", "[ModifyChapters]")):
             if self.state != "cancelled":
                 self.state = "processing"
 

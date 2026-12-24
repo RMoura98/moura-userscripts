@@ -492,6 +492,12 @@
     .switch input:disabled { opacity: .5; cursor: default; }
     .switch input:checked { background: var(--link); }
     .switch input:checked::after { transform: translateX(16px); }
+    .check { flex-direction: row-reverse; align-items: flex-start; gap: 8px; margin-top: -4px; }
+    .check .label { font-weight: 400; }
+    .check input { width: 18px; height: 18px; margin: 1px 0 0; border: 2px solid var(--muted); border-radius: 4px; background: none; }
+    .check input::after { inset: 0; width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; transition: none; }
+    .check input:checked { border-color: var(--link); }
+    .check input:checked::after { left: 4px; top: 0; right: auto; bottom: auto; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
     .field .muted { display: block; margin-top: 4px; }
     p { margin: 0 0 12px; }
     .warning { display: flex; gap: 12px; margin-bottom: 16px; padding: 12px; border: 1px solid var(--yt-sys-color-baseline--icon-warning, #be8800); border-radius: 8px;
@@ -822,10 +828,11 @@
     toggle(label, on, onchange, hint) {
       return el('label', { className: 'switch', 'data-name': label },
         el('div', {}, el('div', { className: 'label' }, label), hint && el('div', { className: 'muted' }, hint)),
-        el('input', { type: 'checkbox', role: 'switch', checked: on, onchange: () => {
+        el('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e) => {
+          const byKeyboard = e.target.matches(':focus-visible');
           onchange();
           // The view was rebuilt, so keep keyboard focus on the same switch.
-          this.body.querySelector(`.switch[data-name="${label}"] input`)?.focus();
+          if (byKeyboard) this.body.querySelector(`.switch[data-name="${label}"] input`)?.focus();
         } }));
     }
 
@@ -848,6 +855,9 @@
         GM_setValue('exactClip', this.exactClip);
         this.render();
       }, needed ? `${reason} Takes longer.` : 'Takes longer. When off, it can start a few seconds early.');
+      // A checkbox rather than a switch: it's a detail of the cut, not a feature of its own.
+      node.classList.add('check');
+      node.querySelector('input').removeAttribute('role');
       node.querySelector('input').disabled = needed;
       return node;
     }
@@ -889,13 +899,13 @@
         if (choosing && this.skipping) {
           nodes.push(el('div', { className: 'chips small', role: 'group', 'aria-label': 'Segments to skip' }, Object.entries(SEGMENTS).map(([name, [title, hint]]) => {
             const on = this.segments.includes(name);
-            return el('button', { className: 'chip', type: 'button', title: hint, 'data-segment': name, 'aria-pressed': String(on), onclick: () => {
+            return el('button', { className: 'chip', type: 'button', title: hint, 'data-segment': name, 'aria-pressed': String(on), onclick: (e) => {
               const left = on ? this.segments.filter((other) => other !== name) : [...this.segments, name];
               this.segments = left.length ? left : ['sponsor'];
               GM_setValue('skipSegments', this.segments);
               if (!left.length) return void setSkipping(false); // nothing left to skip
               this.render();
-              this.body.querySelector(`[data-segment="${name}"]`)?.focus();
+              if (!e.detail) this.body.querySelector(`[data-segment="${name}"]`)?.focus();
             } }, title);
           })));
         }

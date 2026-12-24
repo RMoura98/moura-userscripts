@@ -57,7 +57,8 @@
   };
 
   const setting = {
-    get engine() { return GM_getValue('engine', 'local'); },
+    get tabs() { return GM_getValue('tabs', 'both'); }, // both, local or online
+    get engine() { return this.tabs === 'both' ? GM_getValue('engine', 'local') : this.tabs; },
     get token() { return String(GM_getValue('helperToken', '')).trim(); },
     get port() { return Number(GM_getValue('helperPort', DEFAULT_PORT)) || DEFAULT_PORT; },
     get rowButton() { return Boolean(GM_getValue('rowButton', false)); },
@@ -541,9 +542,9 @@
               el('img', { src: `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`, alt: '' }),
               video.seconds > 0 && el('span', {}, formatTime(video.seconds))),
             el('div', {}, el('div', { className: 'title' }, video.title || 'YouTube video'), el('div', { className: 'muted' }, video.channel))),
-          el('div', { className: 'tabs', role: 'tablist' }, tab('local', 'On this computer'), tab('online', 'Online service')),
+          setting.tabs === 'both' && el('div', { className: 'tabs', role: 'tablist' }, tab('local', 'On this computer'), tab('online', 'Online service')),
           el('div', { className: 'body' }, this.mainView()),
-        ]));
+        ].filter(Boolean)));
       this.renderFooter();
     }
 
@@ -711,6 +712,13 @@
             el('div', { className: 'muted' }, 'Moves it out of the ... menu, next to Save.')),
           el('input', { type: 'checkbox', role: 'switch', checked: setting.rowButton,
             onchange: (e) => { GM_setValue('rowButton', e.target.checked); updateRowButton(); } })),
+        el('label', { className: 'field' }, el('div', { className: 'label' }, 'Download with'),
+          el('select', { onchange: (e) => {
+            GM_setValue('tabs', e.target.value);
+            this.engine = setting.engine;
+            this.cutError = '';
+          } }, [['both', 'Show both tabs'], ['local', 'Only this computer'], ['online', 'Only the online service']]
+            .map(([value, name]) => el('option', { value, selected: value === setting.tabs }, name)))),
         field('Helper token', 'helperToken', setting.token, 'password', 'Shown and copied by the helper installer.'),
         field('Helper port', 'helperPort', String(setting.port), 'number', `Only change it if you changed it in the helper's config. Default: ${DEFAULT_PORT}.`),
         field('Online service API key (optional)', 'onlineApiKey', setting.apiKey, 'password',
@@ -729,9 +737,10 @@
           el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer',
             onload: (e) => e.target.classList.add('loaded') })),
         el('div', { className: 'muted' },
-          'savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save. For no ads or new tabs, ',
-          el('button', { className: 'text', type: 'button', onclick: () => this.setEngine('local') },
-            setting.token ? 'download on this computer' : 'set up downloads on this computer'), '.')];
+          'savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save.',
+          ...(setting.tabs === 'both' ? [' For no ads or new tabs, ',
+            el('button', { className: 'text', type: 'button', onclick: () => this.setEngine('local') },
+              setting.token ? 'download on this computer' : 'set up downloads on this computer'), '.'] : []))];
     }
 
     renderFooter() {

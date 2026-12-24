@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button open a dialog with quality, audio and subtitle options | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-24 |
 | ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-20 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-20 |
@@ -338,3 +339,41 @@ Shows when each message in a Gemini chat was sent: the date and time sit under y
 | Before | After |
 |--------|-------|
 | ![Before](previews/gemini-message-timestamps-before.png) | ![After](previews/gemini-message-timestamps-after.png) |
+
+## YouTube Downloader
+
+Makes YouTube's own **Download** button (in the **...** menu under a video) open a download dialog instead of the Premium offer, in YouTube's style, light or dark. Pick video or audio only, the quality (with its approximate size) and subtitles.
+
+There are two ways to download, and the dialog remembers the one you used last:
+
+- **On this computer:** `yt-dlp` runs on your computer (macOS, Windows or Linux) through a small local helper. Up to 4K MP4, MP3 or M4A, embedded subtitles, live progress and cancel. Files go to your Downloads folder.
+- **Online service:** nothing to install. Shows the savenow.to (loader.to) button for the quality you picked; the service sees which video you download and may show ads. With your own [video-download-api.com](https://video-download-api.com) API key, set in the dialog's settings, progress shows in the dialog instead.
+
+On Shorts, or where YouTube shows no Download button, use **Download this video** in the Tampermonkey menu.
+
+**Setting up the local helper:** run the command for your system, then paste the token it gives you into the dialog. Run it again any time to update `yt-dlp`, which fixes most failed downloads.
+
+macOS (needs [Homebrew](https://brew.sh)) and Linux (needs Python 3, `ffmpeg` and systemd), in a terminal:
+
+```
+curl -fsSL https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader/install.sh | bash
+```
+
+Windows, in PowerShell:
+
+```
+irm https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader/install.ps1 | iex
+```
+
+- It sets up `yt-dlp` and `deno` (plus `ffmpeg` on macOS and Windows, and Python on Windows if it's missing), and starts the helper when you log in.
+- The helper only accepts connections from your own computer that carry its secret token.
+- The folder, port and extra `yt-dlp` options are in `config.json`, inside the `moura-youtube-downloader` folder in `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%LOCALAPPDATA%` (Windows). Restart the helper by running the command again.
+- To uninstall, run the same command ending in `| bash -s -- --uninstall`. On Windows, run `$env:MOURA_UNINSTALL=1` first, then the same command.
+
+Only download videos you have the right to save; YouTube's terms don't allow downloads outside its own features.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/youtube-downloader-before.png) | ![After](previews/youtube-downloader-after.png) |

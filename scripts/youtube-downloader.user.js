@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.9
+// @version      2026-12-24.10
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -31,7 +31,7 @@
   const ONLINE_HOST = 'https://p.savenow.to';
   const DEFAULT_PORT = 47823;
   const HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
-  const HELPER_VERSION = '2026-12-24.3'; // the newest helper this script knows: VERSION in server.py
+  const HELPER_VERSION = '2026-12-24.4'; // the newest helper this script knows: VERSION in server.py
   const SEGMENTS = { // SponsorBlock's types, with a hint for the less obvious ones
     sponsor: ['Sponsors', 'Paid promotions'],
     selfpromo: ['Self-promotion', "The channel's own merch, memberships and shout-outs"],
@@ -64,6 +64,7 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SPONSOR_URL = 'https://github.com/sponsors/RMoura98';
   const ICONS = {
+    subtitles: 'M4.5 4A2.5 2.5 0 0 0 2 6.5v11A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 19.5 4h-15ZM6 11h4v1.6H6V11Zm5.5 0H18v1.6h-6.5V11ZM6 14.5h6.5v1.6H6v-1.6Zm8 0h4v1.6h-4v-1.6Z',
     warning: 'M10.27 3.5a2 2 0 0 1 3.46 0l8.25 14.25A2 2 0 0 1 20.25 20.75H3.75a2 2 0 0 1-1.73-3L10.27 3.5ZM12 8a1 1 0 0 0-1 1v5a1 1 0 1 0 2 0V9a1 1 0 0 0-1-1Zm0 8a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 12 16Z',
     heart: 'M12 20.7l-1.4-1.3C5.4 14.7 2 11.6 2 7.9 2 4.9 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.7-3.4 6.8-8.6 11.5L12 20.7Z',
     gif: 'M4.5 4A2.5 2.5 0 0 0 2 6.5v11A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 19.5 4h-15ZM8.3 9c1 0 1.8.4 2.3 1.1l-1 .9c-.3-.4-.7-.6-1.3-.6-.9 0-1.5.6-1.5 1.6s.6 1.6 1.5 1.6c.4 0 .7-.1.9-.2v-.7H8.2v-1.2h2.5v2.6c-.6.5-1.4.9-2.4.9-1.8 0-3.1-1.2-3.1-3S6.5 9 8.3 9Zm3.7.1h1.6v5.8H12V9.1Zm2.9 0h4v1.4h-2.4v1h2.2v1.3h-2.2v2.1h-1.6V9.1Z',
@@ -282,9 +283,11 @@
       videoId: video.id,
       ...(choice.cut && { ...choice.cut, duration: video.seconds || null }),
       ...(choice.gif ? { gif: choice.gif }
+        : choice.subtitleFile ? { subtitleFile: choice.subtitleFile, subtitles: choice.subtitles }
         : choice.audio ? { audio: choice.audio } : { height: choice.height, subtitles: choice.subtitles || null }),
+      ...(choice.exactCuts != null && { exactCuts: choice.exactCuts }),
       ...(choice.audioLanguage && { audioLanguage: choice.audioLanguage }),
-      ...(choice.skipSegments && { skipSegments: choice.skipSegments, skipSponsors: true, exactCuts: choice.exactCuts }),
+      ...(choice.skipSegments && { skipSegments: choice.skipSegments, skipSponsors: true }),
       // the second is for older helpers
     });
     job.helperId = data.id;
@@ -580,9 +583,11 @@
       const codes = video.subtitles.map((s) => s.code);
       const language = GM_getValue('subtitleLanguage', 'en');
       this.subtitles = codes.find((c) => c === language) || codes.find((c) => /^en\b/.test(c)) || codes[0] || '';
+      this.subtitleFile = GM_getValue('subtitleFile', 'srt');
       this.gifWidth = GM_getValue('gifWidth', 480);
       this.skipping = GM_getValue('skipSponsors', false);
-      this.exactCuts = GM_getValue('exactCuts', false);
+      this.exactCuts = GM_getValue('exactCuts', false); // when skipping segments in a full video
+      this.exactClip = GM_getValue('exactClip', true); // when cutting a clip
       this.segments = GM_getValue('skipSegments', ['sponsor']).filter((name) => SEGMENTS[name]);
       const dub = GM_getValue('audioLanguage', '');
       this.audioLanguage = video.audioTracks.some((t) => !t.original && t.code === dub) ? dub : '';
@@ -635,9 +640,14 @@
       return this.engine === 'local' && Boolean(this.helper?.features?.includes(feature));
     }
 
-    // GIFs need the helper, so elsewhere a remembered "GIF" counts as video.
+    get canSaveSubtitles() {
+      return this.can('subtitle-file') && this.video.subtitles.length > 0;
+    }
+
+    // Some kinds need the helper or a video with subtitles; elsewhere they count as video.
     get kind() {
-      return this.type === 'gif' && !this.can('gif') ? 'video' : this.type;
+      if (this.type === 'gif' && !this.can('gif')) return 'video';
+      return this.type === 'subtitles' && !this.canSaveSubtitles ? 'video' : this.type;
     }
 
     // GIFs have their own times, so trying one doesn't change a longer cut.
@@ -647,7 +657,12 @@
     }
 
     get cutting() {
-      return this.can('cut') && (this.kind === 'gif' || cuts.get(this.video.id).on);
+      return this.can('cut') && (this.kind === 'gif' || (this.kind !== 'subtitles' && cuts.get(this.video.id).on));
+    }
+
+    // Rough cuts would put subtitles out of step, and can't leave segments out of a clip.
+    get exactNeeded() {
+      return (this.withSubtitles && Boolean(this.subtitles)) || (this.cutting && this.skipping);
     }
 
     // { start, end } in seconds, null for the whole video, or a thrown message for the user.
@@ -670,11 +685,12 @@
 
     get choice() {
       if (this.kind === 'gif') return { gif: this.gifWidth };
+      if (this.kind === 'subtitles') return { subtitleFile: this.subtitleFile, subtitles: this.subtitles };
       return {
         ...(this.kind === 'audio' ? { audio: this.audio } : { height: this.height, subtitles: this.withSubtitles ? this.subtitles : '' }),
         audioLanguage: this.can('audio-language') ? this.audioLanguage : '',
-        skipSegments: this.skipping && this.can('sponsors') && !this.cutting && (this.can('segments') ? this.segments : ['sponsor']),
-        exactCuts: this.exactCuts && this.kind === 'video' && this.can('segments'),
+        skipSegments: this.skipping && this.can('sponsors') && (!this.cutting || this.can('cut-segments')) && (this.can('segments') ? this.segments : ['sponsor']),
+        exactCuts: this.kind === 'video' && this.can('segments') ? this.exactNeeded || (this.cutting ? this.exactClip : this.exactCuts) : null,
       };
     }
 
@@ -761,8 +777,9 @@
       const nodes = [
         el('div', { className: 'chips' },
           chip('Video', this.kind === 'video', pick('type', 'video'), '', 'video'),
-          chip('Audio only', this.kind === 'audio', pick('type', 'audio'), '', 'audio'),
-          this.can('gif') && chip('GIF', this.kind === 'gif', pick('type', 'gif'), '', 'gif')),
+          chip('Audio', this.kind === 'audio', pick('type', 'audio'), '', 'audio'),
+          this.can('gif') && chip('GIF', this.kind === 'gif', pick('type', 'gif'), '', 'gif'),
+          this.canSaveSubtitles && chip('Subtitles', this.kind === 'subtitles', pick('type', 'subtitles'), '', 'subtitles')),
       ];
       if (this.kind === 'gif') {
         nodes.push(el('div', { className: 'label' }, 'Size'), el('div', { className: 'chips' }, Object.entries(GIF_WIDTHS).map(([name, width]) =>
@@ -770,13 +787,20 @@
         el('div', { className: 'label' }, 'Clip ', el('span', { className: 'muted' }, `up to ${GIF_MAX_SECONDS} seconds`)), ...this.cutEditor());
         return nodes;
       }
+      if (this.kind === 'subtitles') {
+        nodes.push(el('div', { className: 'label' }, 'Format'), el('div', { className: 'chips' },
+          chip('SRT', this.subtitleFile === 'srt', pick('subtitleFile', 'srt'), 'with times, for video players'),
+          chip('TXT', this.subtitleFile === 'txt', pick('subtitleFile', 'txt'), 'just the text')),
+        el('div', { className: 'label' }, 'Language'), this.subtitleSelect());
+        return nodes;
+      }
       if (this.kind === 'audio') {
         // The helper makes MP3s at LAME's best variable quality, around 245 kbit/s.
         const mp3Size = this.engine === 'local' ? this.video.seconds * 245000 / 8 : 0;
         const m4aSize = this.engine === 'local' ? this.video.audioSize : 0;
         nodes.push(el('div', { className: 'label' }, 'Format'), el('div', { className: 'chips' },
-          chip('MP3', this.audio === 'mp3', pick('audio', 'mp3'), mp3Size ? ['plays anywhere · ', this.sizeLabel(mp3Size, true)] : 'plays anywhere'),
-          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), m4aSize ? ["YouTube's original · ", this.sizeLabel(m4aSize)] : "YouTube's original")), ...this.extraOptions());
+          chip('MP3', this.audio === 'mp3', pick('audio', 'mp3'), mp3Size > 0 && this.sizeLabel(mp3Size, true)),
+          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), m4aSize > 0 && this.sizeLabel(m4aSize))), ...this.extraOptions());
         return nodes;
       }
       const qualities = this.video.qualities.filter((q) => this.engine === 'local'
@@ -788,10 +812,7 @@
       if (this.engine === 'local' && this.video.subtitles.length) {
         nodes.push(this.toggle('Subtitles', this.withSubtitles, pick('withSubtitles', !this.withSubtitles)));
         if (this.withSubtitles) {
-          nodes.push(el('select', { className: 'field', 'aria-label': 'Subtitle language', onchange: (e) => {
-            this.subtitles = e.target.value;
-            GM_setValue('subtitleLanguage', this.subtitles);
-          } }, this.video.subtitles.map((s) => el('option', { value: s.code, selected: s.code === this.subtitles }, s.name))));
+          nodes.push(this.subtitleSelect());
         }
       }
       nodes.push(...this.extraOptions());
@@ -807,6 +828,25 @@
           // The view was rebuilt, so keep keyboard focus on the same switch.
           this.body.querySelector(`.switch[data-name="${label}"] input`)?.focus();
         } }));
+    }
+
+    subtitleSelect() {
+      return el('select', { className: 'field', 'aria-label': 'Subtitle language', onchange: (e) => {
+        this.subtitles = e.target.value;
+        GM_setValue('subtitleLanguage', this.subtitles);
+      } }, this.video.subtitles.map((s) => el('option', { value: s.code, selected: s.code === this.subtitles }, s.name)));
+    }
+
+    exactToggle(key, whenOff) {
+      const needed = this.exactNeeded;
+      const reason = this.withSubtitles && this.subtitles ? 'Needed to keep the subtitles in sync.' : 'Needed to skip segments inside a cut.';
+      const node = this.toggle('Exact cuts', this[key] || needed, () => {
+        this[key] = !this[key];
+        GM_setValue(key, this[key]);
+        this.render();
+      }, `Takes longer. ${needed ? reason : whenOff}`);
+      node.querySelector('input').disabled = needed;
+      return node;
     }
 
     // What the helper can do beyond a plain download, for both video and audio.
@@ -830,9 +870,12 @@
           this.cutError = '';
           this.render();
         }));
-        if (cut.on) nodes.push(...this.cutEditor());
+        if (cut.on) {
+          nodes.push(...this.cutEditor());
+          if (this.kind === 'video' && this.can('cut-segments')) nodes.push(this.exactToggle('exactClip', 'When off, it can start a few seconds early.'));
+        }
       }
-      if (this.can('sponsors') && !this.cutting) {
+      if (this.can('sponsors') && (!this.cutting || this.can('cut-segments'))) {
         const setSkipping = (on) => {
           this.skipping = on;
           GM_setValue('skipSponsors', on);
@@ -853,17 +896,7 @@
               this.body.querySelector(`[data-segment="${name}"]`)?.focus();
             } }, title);
           })));
-          if (this.kind === 'video') {
-            // Subtitles would drift out of step with rough cuts, so the helper always cuts exactly for them.
-            const needed = this.withSubtitles && Boolean(this.subtitles);
-            const node = this.toggle('Exact cuts', this.exactCuts || needed, () => {
-              this.exactCuts = !this.exactCuts;
-              GM_setValue('exactCuts', this.exactCuts);
-              this.render();
-            }, needed ? 'Takes longer, but keeps the subtitles in sync.' : 'Takes longer. When off, a few seconds of a skipped part can remain.');
-            node.querySelector('input').disabled = needed;
-            nodes.push(node);
-          }
+          if (this.kind === 'video' && !this.cutting) nodes.push(this.exactToggle('exactCuts', 'When off, a few seconds of a skipped part can remain.'));
         }
       }
       return nodes;
@@ -891,6 +924,7 @@
             && formatMoment(c.end) === (cut.until || formatMoment(seconds))));
         }
         this.updateSizes();
+        this.updateStartButton();
         this.clearCutError();
       };
       const field = (key, name, placeholder) => {
@@ -1139,7 +1173,7 @@
         css: `data:text/css,${encodeURIComponent(ONLINE_BUTTON_CSS)}` });
       return [
         el('div', { className: 'online' },
-          el('span', { 'aria-hidden': 'true' }, `Download ${audio ? audio.toUpperCase() : `MP4 ${height === 2160 ? '4K' : `${height}p`}`}`),
+          el('span', { 'aria-hidden': 'true' }, `Download ${this.formatName}`),
           el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer',
             onload: (e) => e.target.classList.add('loaded') })),
         el('div', { className: 'muted' },
@@ -1149,7 +1183,28 @@
               setting.token ? 'download on this computer' : 'set up downloads on this computer'), '.'] : []))];
     }
 
+    // "MP4 1080p", "MP3" or "GIF 480px"
+    get formatName() {
+      if (this.kind === 'gif') return `GIF ${this.gifWidth}px`;
+      if (this.kind === 'subtitles') return this.subtitleFile.toUpperCase();
+      if (this.kind === 'audio') return this.audio.toUpperCase();
+      return `MP4 ${this.height === 2160 ? '4K' : `${this.height}p`}`;
+    }
+
+    // Also says how long the clip is, and follows the times while you change them.
+    updateStartButton() {
+      if (!this.startButton) return;
+      let length = '';
+      try {
+        const cut = this.readCut();
+        const end = cut?.end ?? this.video.seconds;
+        if (cut && end) length = ` · ${formatMoment(end - (cut.start || 0))}`;
+      } catch { /* not valid yet */ }
+      this.startButton.textContent = `${this.startButton.dataset.verb} ${this.formatName}${length}`;
+    }
+
     renderFooter() {
+      this.startButton = null;
       const button = (label, onclick, primary) => el('button', { className: primary ? 'pill primary' : 'pill', type: 'button', onclick }, label);
       const wide = (...buttons) => el('div', { className: 'wide' }, buttons);
       const actions = (text, ...buttons) => el('div', { className: 'actions' }, el('div', { className: 'muted' }, text), buttons);
@@ -1205,7 +1260,7 @@
         this.footer.replaceChildren(...this.onlineEmbed());
         return;
       }
-      const start = button(job?.state === 'error' ? 'Try again' : 'Download', () => {
+      const start = button('', () => {
         try {
           const cut = this.readCut();
           startJob(this.video, { ...this.choice, cut }, this.engine);
@@ -1214,6 +1269,9 @@
           this.renderFooter();
         }
       }, true);
+      start.dataset.verb = job?.state === 'error' ? 'Try again:' : 'Download';
+      this.startButton = start;
+      this.updateStartButton();
       const error = (this.engine === 'local' && this.cutError) || (job?.state === 'error' && job.error);
       this.footer.replaceChildren(
         ...(error ? [el('p', { className: 'error', role: 'alert' }, error)] : []),

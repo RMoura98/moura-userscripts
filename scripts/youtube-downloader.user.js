@@ -1546,16 +1546,14 @@
     }
     for (const column of document.querySelectorAll('reel-action-bar-view-model')) {
       if (!column.getClientRects().length) continue;
-      let wrapper = column.querySelector(`.${SHORTS_BUTTON_CLASS}`);
-      if (!wrapper) {
-        // Share or Remix: plain buttons with a label, unlike Like and Save.
-        const reference = [...column.querySelectorAll(':scope > button-view-model')].filter((b) => b.querySelector('label > button')).pop();
-        if (!reference) continue;
-        wrapper = buildShortsButton(reference);
-      }
-      // Last of the buttons, above the sound's thumbnail when there is one.
-      const sound = column.querySelector(':scope > pivot-button-view-model');
-      if (sound ? sound.previousElementSibling !== wrapper : column.lastElementChild !== wrapper) column.insertBefore(wrapper, sound);
+      // YouTube's order is Like, Dislike, Comments, Save, Share, Remix. Save is a toggle and the ones
+      // after Dislike are plain buttons, so Share is found by its place (its label depends on the language).
+      const save = column.querySelector(':scope > toggle-button-view-model');
+      const share = save ? column.querySelector(':scope > toggle-button-view-model ~ button-view-model')
+        : column.querySelectorAll(':scope > button-view-model')[1];
+      if (!share?.querySelector('label > button')) continue;
+      const wrapper = column.querySelector(`.${SHORTS_BUTTON_CLASS}`) || buildShortsButton(share);
+      if (share.previousElementSibling !== wrapper) share.before(wrapper);
       // In a very short window one more button would push Like out of view.
       wrapper.style.display = '';
       if (column.getBoundingClientRect().height > column.parentElement.clientHeight) wrapper.style.display = 'none';

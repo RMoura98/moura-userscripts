@@ -362,7 +362,7 @@ To have the button in the row under the video instead of inside the **...** menu
 
 ![Download button in the row under the video](previews/youtube-downloader-row-button.png)
 
-**Shorts** get a **Download** button in the column with Like and Share, since YouTube has none there. You can turn it off with **Show Download on Shorts** in the dialog's settings.
+**Shorts** get a **Download** button above Share, since YouTube has none there. You can turn it off with **Show Download on Shorts** in the dialog's settings.
 
 Where YouTube shows no Download button on a video, use **Download this video** in the Tampermonkey menu.
 

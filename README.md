@@ -362,7 +362,9 @@ To have the button in the row under the video instead of inside the **...** menu
 
 ![Download button in the row under the video](previews/youtube-downloader-row-button.png)
 
-On Shorts, or where YouTube shows no Download button, use **Download this video** in the Tampermonkey menu.
+**Shorts** get a **Download** button in the column with Like and Share, since YouTube has none there. You can turn it off with **Show Download on Shorts** in the dialog's settings.
+
+Where YouTube shows no Download button on a video, use **Download this video** in the Tampermonkey menu.
 
 **Setting up the local helper:** run the command for your system, then paste the token it gives you into the dialog. Run it again any time to update `yt-dlp`, which fixes most failed downloads.
 

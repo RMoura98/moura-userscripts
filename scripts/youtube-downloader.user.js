@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.15
+// @version      2026-12-24.16
 // @description  Makes YouTube's Download button open a dialog for video, audio, clips, GIFs and subtitles, with SponsorBlock skipping. Downloads with yt-dlp through a small free helper you install on your computer, or with an online service that shows ads.
 // @antifeature  ads The optional online service (savenow.to) opens ad tabs when you use its free button. Downloads on your computer have no ads.
 // @match        https://www.youtube.com/*
@@ -62,6 +62,7 @@
   // YouTube's Download entry in the "..." menu, and the button it uses when there's room.
   const NATIVE_DOWNLOAD = 'ytd-menu-service-item-download-renderer, ytd-download-button-renderer';
   const ROW_BUTTON_ID = 'moura-download-btn';
+  const SHORTS_BUTTON_CLASS = 'moura-shorts-download';
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SPONSOR_URL = 'https://github.com/sponsors/RMoura98';
   const ICONS = {
@@ -84,11 +85,12 @@
     get token() { return String(GM_getValue('helperToken', '')).trim(); },
     get port() { return Number(GM_getValue('helperPort', DEFAULT_PORT)) || DEFAULT_PORT; },
     get rowButton() { return Boolean(GM_getValue('rowButton', false)); },
+    get shortsButton() { return Boolean(GM_getValue('shortsButton', true)); },
     get apiKey() { return String(GM_getValue('onlineApiKey', '')).trim(); },
   };
   // What "Reset to defaults" puts back. The token, port and API key stay: without them downloads stop working.
   const DEFAULTS = {
-    tabs: 'both', engine: 'local', rowButton: false, type: 'video', height: 1080, audio: 'mp3', gifWidth: 480, subtitleFile: 'srt',
+    tabs: 'both', engine: 'local', rowButton: false, shortsButton: true, type: 'video', height: 1080, audio: 'mp3', gifWidth: 480, subtitleFile: 'srt',
     withSubtitles: false, subtitleLanguage: 'en', audioLanguage: '', exactClip: true, skipSponsors: false, skipSegments: ['sponsor'],
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -104,12 +106,14 @@
   }
 
   // The player already knows the title, qualities, sizes and subtitles of the open video.
+  // Shorts have a player of their own; the normal one stays in the page, hidden.
+  function getPlayer(videoId) {
+    return ['movie_player', 'shorts-player'].map((id) => unsafeWindow.document.getElementById(id))
+      .find((player) => player?.getPlayerResponse?.()?.videoDetails?.videoId === videoId) || null;
+  }
+
   function getPlayerResponse(videoId) {
-    for (const id of ['movie_player', 'shorts-player']) {
-      const response = unsafeWindow.document.getElementById(id)?.getPlayerResponse?.();
-      if (response?.videoDetails?.videoId === videoId) return response;
-    }
-    return null;
+    return getPlayer(videoId)?.getPlayerResponse() || null;
   }
 
   function readQualities(response) {
@@ -960,7 +964,7 @@
       const { seconds } = video;
       const gif = this.kind === 'gif';
       const cut = this.times;
-      const player = getPlayerResponse(video.id) && unsafeWindow.document.getElementById('movie_player');
+      const player = getPlayer(video.id);
       if (gif && !cut.from && !cut.until && seconds) {
         const now = Math.max(0, Math.min(player?.getCurrentTime?.() || 0, seconds - 5));
         cut.from = formatMoment(now);
@@ -1215,6 +1219,10 @@
             el('div', { className: 'muted' }, 'Moves it out of the ... menu, next to Save.')),
           el('input', { type: 'checkbox', role: 'switch', checked: setting.rowButton,
             onchange: (e) => { GM_setValue('rowButton', e.target.checked); updateRowButton(); } })),
+        el('label', { className: 'switch' },
+          el('div', { className: 'label' }, 'Show Download on Shorts'),
+          el('input', { type: 'checkbox', role: 'switch', checked: setting.shortsButton,
+            onchange: (e) => { GM_setValue('shortsButton', e.target.checked); updateShortsButton(); } })),
         el('label', { className: 'field' }, el('div', { className: 'label' }, 'Download with'),
           el('select', { onchange: (e) => {
             GM_setValue('tabs', e.target.value);
@@ -1259,6 +1267,7 @@
         for (const [key, value] of Object.entries(DEFAULTS)) GM_setValue(key, value);
         this.readPreferences();
         updateRowButton();
+        updateShortsButton();
         this.openSettings(true);
       } }, 'Reset to defaults');
       return [...sections, reset];
@@ -1430,7 +1439,8 @@
     html.moura-download-in-row ytd-watch-metadata ytd-download-button-renderer,
     html.moura-download-in-row.moura-video-menu ytd-menu-service-item-download-renderer { display: none !important; }
     #${ROW_BUTTON_ID} { flex: none; margin-left: 8px; }
-    #${ROW_BUTTON_ID} svg { display: block; width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
+    .${SHORTS_BUTTON_CLASS} { flex: none; }
+    #${ROW_BUTTON_ID} svg, .${SHORTS_BUTTON_CLASS} svg { display: block; width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
   ` }));
 
   // YouTube reuses one popup for every "..." menu, so remember which one was opened last.
@@ -1510,11 +1520,54 @@
     if (previous && previous.nextElementSibling !== wrapper) previous.after(wrapper);
   }
 
-  // YouTube swaps videos without reloading and fills the page in stages; a light poll covers both.
-  setInterval(updateRowButton, 1000);
-  updateRowButton();
+  // ---------------------------------------------------------------------------
+  // Download button on Shorts, in the column with Like and Share
+  // ---------------------------------------------------------------------------
 
-  // For Shorts and videos where YouTube shows no Download button.
+  function buildShortsButton(reference) {
+    const nativeButton = reference.querySelector('button');
+    const nativeLabel = nativeButton.nextElementSibling;
+    const button = el('button', {
+      className: nativeButton.className, type: 'button', 'aria-label': 'Download',
+      onclick: (e) => { if (e.detail) button.blur(); openDialog(getPageVideoId()); },
+    }, el('div', { className: 'ytSpecButtonShapeNextIcon', 'aria-hidden': 'true' }, icon('download')));
+    addTooltip(button);
+    return el('div', { className: `${reference.className} ${SHORTS_BUTTON_CLASS}` },
+      el('label', { className: nativeButton.parentElement.className }, button,
+        el('div', { className: nativeLabel?.className || '' },
+          el('span', { className: nativeLabel?.firstElementChild?.className || '' }, 'Download'))));
+  }
+
+  function updateShortsButton() {
+    const show = setting.shortsButton && location.pathname.startsWith('/shorts/');
+    if (!show) {
+      for (const old of document.querySelectorAll(`.${SHORTS_BUTTON_CLASS}`)) old.remove();
+      return;
+    }
+    for (const column of document.querySelectorAll('reel-action-bar-view-model')) {
+      if (!column.getClientRects().length) continue;
+      let wrapper = column.querySelector(`.${SHORTS_BUTTON_CLASS}`);
+      if (!wrapper) {
+        // Share or Remix: plain buttons with a label, unlike Like and Save.
+        const reference = [...column.querySelectorAll(':scope > button-view-model')].filter((b) => b.querySelector('label > button')).pop();
+        if (!reference) continue;
+        wrapper = buildShortsButton(reference);
+      }
+      // Last of the buttons, above the sound's thumbnail when there is one.
+      const sound = column.querySelector(':scope > pivot-button-view-model');
+      if (sound ? sound.previousElementSibling !== wrapper : column.lastElementChild !== wrapper) column.insertBefore(wrapper, sound);
+      // In a very short window one more button would push Like out of view.
+      wrapper.style.display = '';
+      if (column.getBoundingClientRect().height > column.parentElement.clientHeight) wrapper.style.display = 'none';
+    }
+  }
+
+  // YouTube swaps videos without reloading and fills the page in stages; a light poll covers both.
+  setInterval(() => { updateRowButton(); updateShortsButton(); }, 1000);
+  updateRowButton();
+  updateShortsButton();
+
+  // For videos where YouTube shows no Download button.
   GM_registerMenuCommand('Download this video', () => {
     const videoId = getPageVideoId();
     if (videoId) openDialog(videoId);

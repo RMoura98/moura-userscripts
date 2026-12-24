@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-20.18
+// @version      2026-12-24
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -1088,19 +1088,55 @@
     if (shown.length > 1) {
       card.appendChild(el('div', 'more', `+${shown.length - 1} more comment${shown.length > 2 ? 's' : ''} at this moment`));
     }
-    showCard(player, card, Math.min(10000, 4000 + shown[0].text.length * 45));
+    showCard(player, card);
+    const seconds = Math.min(10, 4 + shown[0].text.length * 0.045);
+    const now = getVideo()?.currentTime ?? shown[0].time;
+    timedCards.set(card, { from: Math.min(...markers.map((m) => m.time)), until: now + seconds });
   }
 
-  // Puts a card in the pop-up area (in the picked corner or edge) and fades it out after ms.
-  function showCard(player, card, ms) {
+  // Comment cards on screen, each with the stretch of the video it belongs to. They follow the video's time
+  // rather than the clock, so a card stays put while the video is paused or buffering.
+  const timedCards = new Map();
+  let cardsTime = 0; // the video time at the last check
+
+  // Fades out the cards whose stretch is over, or that a seek has left behind.
+  function expireCards(now) {
+    const duration = videoDuration();
+    // A Short that just started over: carry its cards into the new loop instead of cutting them off.
+    const looped = isShorts() && duration > 0 && now < 1 && cardsTime > duration - 1;
+    cardsTime = now;
+    for (const [card, span] of timedCards) {
+      if (looped) {
+        span.from -= duration;
+        span.until -= duration;
+      }
+      if (!card.isConnected) timedCards.delete(card);
+      else if (now < span.from || now >= span.until) fadeCard(card);
+    }
+  }
+
+  // At the end the video's time stops, so whatever a card has left runs on the clock.
+  document.addEventListener('ended', (event) => {
+    if (event.target !== getVideo()) return;
+    for (const [card, span] of timedCards) {
+      setTimeout(() => {
+        if (event.target.ended) fadeCard(card);
+      }, Math.max(0, span.until - event.target.currentTime) * 1000);
+    }
+  }, true);
+
+  function fadeCard(card) {
+    timedCards.delete(card);
+    card.classList.add(`${PREFIX}-out`);
+    setTimeout(() => card.remove(), 300);
+  }
+
+  // Puts a card in the pop-up area, in the picked corner or edge.
+  function showCard(player, card) {
     let box = player.querySelector(`.${PREFIX}-popups`);
     if (!box) box = player.appendChild(el('div', 'popups'));
     box.className = `${PREFIX}-popups ${PREFIX}-pos-${popupPosition()}${isShorts() ? ` ${PREFIX}-shorts` : ''}`;
     box.appendChild(card);
-    setTimeout(() => {
-      card.classList.add(`${PREFIX}-out`);
-      setTimeout(() => card.remove(), 300);
-    }, ms);
     while (box.children.length > MAX_POPUPS) box.firstElementChild.remove();
   }
 
@@ -1115,7 +1151,8 @@
     const text = el('span', null, `Comment pop-ups ${on ? 'on' : 'off'}`);
     text.appendChild(keyBadge());
     toast.append(svgIcon(on ? ICONS.popup : ICONS.popupOff, 20), text);
-    showCard(player, toast, 1500);
+    showCard(player, toast);
+    setTimeout(() => fadeCard(toast), 1500);
   }
 
   // Ignored while typing (search box, comment box) and with a modifier held (Shift+P is YouTube's previous video).
@@ -1137,6 +1174,7 @@
     const now = video.currentTime;
     const prev = lastTime;
     lastTime = now;
+    expireCards(now);
     if (prev == null || video.paused || now <= prev || now - prev > MAX_JUMP_S) return;
     if (!state.markers.length || getVideoId() !== state.videoId) return;
     const popups = popupsEnabled();

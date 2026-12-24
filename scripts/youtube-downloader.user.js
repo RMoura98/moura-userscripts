@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.5
+// @version      2026-12-24.6
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -297,6 +297,7 @@
 
   function formatSize(bytes) {
     if (!bytes) return '';
+    if (bytes < 1e6) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
     return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
   }
 
@@ -555,7 +556,33 @@
       return this.optionsView();
     }
 
+    // Shows a size that follows the cut while you type. "~" marks an estimate.
+    sizeLabel(bytes, estimate = false) {
+      const node = el('span');
+      this.sizes.push({ node, bytes, estimate });
+      return node;
+    }
+
+    updateSizes() {
+      const { seconds } = this.video;
+      let share = 1;
+      try {
+        const cut = seconds && this.readCut();
+        if (cut) share = ((cut.end ?? seconds) - (cut.start ?? 0)) / seconds;
+      } catch { /* times still being typed: keep showing the full size */ }
+      for (const { node, bytes, estimate } of this.sizes) {
+        node.textContent = bytes ? `${estimate || share < 1 ? '~' : ''}${formatSize(bytes * share)}` : '';
+      }
+    }
+
     optionsView() {
+      this.sizes = [];
+      const nodes = this.optionNodes();
+      this.updateSizes();
+      return nodes;
+    }
+
+    optionNodes() {
       const chip = (label, pressed, onclick, detail, iconName) => el('button', {
         className: 'chip', type: 'button', 'aria-pressed': String(pressed), onclick,
       }, iconName && icon(iconName), label, detail && el('small', {}, detail));
@@ -570,9 +597,12 @@
           chip('Audio only', this.type === 'audio', pick('type', 'audio'), '', 'audio')),
       ];
       if (this.type === 'audio') {
+        // The helper makes MP3s at LAME's best variable quality, around 245 kbit/s.
+        const mp3Size = this.engine === 'local' ? this.video.seconds * 245000 / 8 : 0;
+        const m4aSize = this.engine === 'local' ? this.video.audioSize : 0;
         nodes.push(el('div', { className: 'label' }, 'Format'), el('div', { className: 'chips' },
-          chip('MP3', this.audio === 'mp3', pick('audio', 'mp3'), 'plays anywhere'),
-          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), "YouTube's original")), ...this.cutView());
+          chip('MP3', this.audio === 'mp3', pick('audio', 'mp3'), mp3Size ? ['plays anywhere · ', this.sizeLabel(mp3Size, true)] : 'plays anywhere'),
+          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), m4aSize ? ["YouTube's original · ", this.sizeLabel(m4aSize)] : "YouTube's original")), ...this.cutView());
         return nodes;
       }
       const qualities = this.video.qualities.filter((q) => this.engine === 'local'
@@ -580,7 +610,7 @@
         || (ONLINE_FORMATS[q.height] && (setting.apiKey || q.height !== 1440)));
       if (qualities.length && !qualities.some((q) => q.height === this.height)) this.height = qualities[qualities.length - 1].height;
       nodes.push(el('div', { className: 'label' }, 'Quality'), el('div', { className: 'chips' }, qualities.map((q) =>
-        chip(`${q.height}p${q.fps}`, q.height === this.height, pick('height', q.height), formatSize(q.size)))));
+        chip(`${q.height}p${q.fps}`, q.height === this.height, pick('height', q.height), q.size && this.sizeLabel(q.size)))));
       if (this.engine === 'local' && this.video.subtitles.length) {
         nodes.push(this.toggle('Subtitles', this.withSubtitles, pick('withSubtitles', !this.withSubtitles)));
         if (this.withSubtitles) {
@@ -618,11 +648,12 @@
       }
       const field = (key, name, placeholder) => {
         const input = el('input', { type: 'text', value: cut[key], placeholder, autocomplete: 'off', 'aria-label': `Cut ${name.toLowerCase()}`,
-          oninput: () => { cut[key] = input.value; this.clearCutError(); } });
+          oninput: () => { cut[key] = input.value; this.updateSizes(); this.clearCutError(); } });
         const now = el('button', { className: 'now', type: 'button', title: 'Use the time the player is at', onclick: () => {
           const player = unsafeWindow.document.getElementById('movie_player');
           const tenths = Math.floor(player.getCurrentTime() * 10);
           input.value = cut[key] = formatTime(Math.floor(tenths / 10)) + (tenths % 10 ? `.${tenths % 10}` : '');
+          this.updateSizes();
           this.clearCutError();
         } }, 'Now');
         return el('div', { className: 'time' }, el('span', { className: 'muted' }, name), input, getPlayerResponse(this.video.id) && now);

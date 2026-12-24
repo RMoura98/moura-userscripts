@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.11
+// @version      2026-12-24.12
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -838,12 +838,16 @@
 
     exactToggle() {
       const needed = this.exactNeeded;
-      const reason = this.withSubtitles && this.subtitles ? 'Needed to keep the subtitles in sync.' : 'Needed to skip segments inside a cut.';
+      const withSubtitles = this.withSubtitles && Boolean(this.subtitles);
+      const reason = withSubtitles && this.skipping
+        ? "Always on with Subtitles and Skip segments. A quick cut can't leave parts out or keep subtitles in sync."
+        : withSubtitles ? "Always on with Subtitles. They wouldn't match the video after a quick cut."
+          : "Always on with Skip segments. A quick cut can't leave parts out of the clip.";
       const node = this.toggle('Exact cuts', this.exactClip || needed, () => {
         this.exactClip = !this.exactClip;
         GM_setValue('exactClip', this.exactClip);
         this.render();
-      }, `Takes longer. ${needed ? reason : 'When off, it can start a few seconds early.'}`);
+      }, needed ? `${reason} Takes longer.` : 'Takes longer. When off, it can start a few seconds early.');
       node.querySelector('input').disabled = needed;
       return node;
     }

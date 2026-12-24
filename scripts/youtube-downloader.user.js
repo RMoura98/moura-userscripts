@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.3
+// @version      2026-12-24.4
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -169,6 +169,7 @@
   // ---------------------------------------------------------------------------
 
   const jobs = new Map(); // video id -> its latest download
+  const cuts = new Map(); // video id -> { from, until } as typed, kept while you go and find the moment
 
   function updateJob(job, changes) {
     Object.assign(job, changes);
@@ -194,6 +195,7 @@
     const { choice, video } = job;
     let data = await callHelper('POST', '/jobs', {
       videoId: video.id,
+      ...(choice.cut && { ...choice.cut, duration: video.seconds || null }),
       ...(choice.audio ? { audio: choice.audio } : { height: choice.height, subtitles: choice.subtitles || null }),
     });
     job.helperId = data.id;
@@ -296,6 +298,16 @@
     return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
   }
 
+  /** Seconds from "83", "1:23", "1:23.5" or "1:02:03"; null when empty, NaN when it isn't a time. */
+  function parseTime(text) {
+    const value = text.trim().replace(',', '.');
+    if (!value) return null;
+    if (!/^(\d+:){0,2}\d+(\.\d+)?$/.test(value)) return NaN;
+    const parts = value.split(':').map(Number);
+    if (parts.slice(1).some((n) => n >= 60)) return NaN;
+    return parts.reduce((total, n) => total * 60 + n, 0);
+  }
+
   function formatTime(total) {
     const s = Math.round(total);
     const parts = s >= 3600 ? [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60] : [Math.floor(s / 60), s % 60];
@@ -348,6 +360,11 @@
     .chip[aria-pressed=true] { background: var(--text); color: var(--text-inverse); }
     .chip small { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: .7; }
     select, input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--base); }
+    .cut { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    .time { position: relative; display: flex; align-items: center; gap: 8px; }
+    .time input { min-width: 0; padding-right: 48px; }
+    .now { position: absolute; right: 4px; height: 28px; padding: 0 8px; border-radius: 6px; color: var(--link); font-weight: 500; font-size: 12px; }
+    .now:hover { background: var(--fill-hover); }
     .field { display: block; margin-bottom: 16px; }
     .switch { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; cursor: pointer; }
     .switch > div { flex: 1; }
@@ -371,7 +388,7 @@
     .bar { height: 4px; margin: 0 0 12px; border-radius: 2px; background: var(--fill-hover); overflow: hidden; }
     .bar div { height: 100%; border-radius: 2px; background: #f03; transition: width .4s; }
     .error { color: var(--error); }
-    iframe { flex: none; display: block; width: 190px; height: 36px; border: 0; border-radius: 18px; }
+    iframe { display: block; width: 100%; height: 36px; margin-bottom: 8px; border: 0; border-radius: 18px; }
     .bar.waiting div { width: 40%; transition: none; animation: waiting 1.4s ease-in-out infinite; }
     @keyframes waiting { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
     .text { padding: 0; color: var(--link); }
@@ -456,13 +473,28 @@
       else {
         try {
           const status = await callHelper('GET', '/status');
-          result = status.missing.length ? { problem: 'missing', missing: status.missing } : { ok: true };
+          result = status.missing.length ? { problem: 'missing', missing: status.missing }
+            : { ok: true, canCut: Boolean(status.features?.includes('cut')) };
         } catch (err) {
           result = { problem: err.status === 401 ? 'token' : 'offline' };
         }
       }
       this.helper = result;
       if (this.engine === 'local' && !this.showSettings) this.render();
+    }
+
+    // { start, end } in seconds, null for the whole video, or a thrown message for the user.
+    readCut() {
+      const { from = '', until = '' } = cuts.get(this.video.id) || {};
+      if (this.engine !== 'local' || !this.helper?.canCut) return null;
+      let [start, end] = [parseTime(from), parseTime(until)];
+      if (Number.isNaN(start) || Number.isNaN(end)) throw new Error('Write the cut times like 1:23 or 1:02:03.');
+      const { seconds } = this.video;
+      if (seconds && start >= seconds) throw new Error(`The cut starts after the video ends (${formatTime(seconds)}).`);
+      if (seconds && end >= seconds) end = null;
+      if (!start) start = null;
+      if (end !== null && end <= (start || 0)) throw new Error('The cut has to end after it starts.');
+      return start === null && end === null ? null : { start, end };
     }
 
     get choice() {
@@ -527,7 +559,7 @@
       if (this.type === 'audio') {
         nodes.push(el('div', { className: 'label' }, 'Format'), el('div', { className: 'chips' },
           chip('MP3', this.audio === 'mp3', pick('audio', 'mp3'), 'plays anywhere'),
-          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), "YouTube's original")));
+          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), "YouTube's original")), ...this.cutView());
         return nodes;
       }
       const qualities = this.video.qualities.filter((q) => this.engine === 'local'
@@ -542,7 +574,37 @@
             el('option', { value: '' }, 'None'),
             this.video.subtitles.map((s) => el('option', { value: s.code, selected: s.code === this.subtitles }, s.name)))));
       }
+      nodes.push(...this.cutView());
       return nodes;
+    }
+
+    cutView() {
+      if (this.engine !== 'local') return [];
+      const label = el('div', { className: 'label' }, 'Cut ', el('span', { className: 'muted' }, 'optional'));
+      if (!this.helper.canCut) {
+        return [label, el('p', { className: 'muted' }, `Update the helper to cut videos: run this in ${TERMINAL}, then reopen this dialog.`), command(INSTALL_COMMAND)];
+      }
+      const cut = cuts.get(this.video.id) || { from: '', until: '' };
+      cuts.set(this.video.id, cut);
+      const field = (key, name, placeholder) => {
+        const input = el('input', { type: 'text', value: cut[key], placeholder, autocomplete: 'off', 'aria-label': `Cut ${name.toLowerCase()}`,
+          oninput: () => { cut[key] = input.value; this.clearCutError(); } });
+        const now = el('button', { className: 'now', type: 'button', title: 'Use the time the player is at', onclick: () => {
+          const player = unsafeWindow.document.getElementById('movie_player');
+          const tenths = Math.floor(player.getCurrentTime() * 10);
+          input.value = cut[key] = formatTime(Math.floor(tenths / 10)) + (tenths % 10 ? `.${tenths % 10}` : '');
+          this.clearCutError();
+        } }, 'Now');
+        return el('div', { className: 'time' }, el('span', { className: 'muted' }, name), input, getPlayerResponse(this.video.id) && now);
+      };
+      return [label, el('div', { className: 'cut' },
+        field('from', 'From', '0:00'), field('until', 'Until', this.video.seconds ? formatTime(this.video.seconds) : 'end'))];
+    }
+
+    clearCutError() {
+      if (!this.cutError) return;
+      this.cutError = '';
+      this.renderFooter();
     }
 
     setupView() {
@@ -601,11 +663,11 @@
       const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '0f0f0f',
         css: `data:text/css,${encodeURIComponent(ONLINE_BUTTON_CSS)}` });
       const openSettings = () => { this.showSettings = true; this.render(); };
-      return [el('div', { className: 'actions' },
+      return [
+        el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer' }),
         el('div', { className: 'muted' },
           'Free, but savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save. ',
-          el('button', { className: 'text', type: 'button', onclick: openSettings }, 'Use an API key'), ' to stay on this page.'),
-        el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer' }))];
+          el('button', { className: 'text', type: 'button', onclick: openSettings }, 'Use an API key'), ' to stay on this page.')];
     }
 
     renderFooter() {
@@ -622,11 +684,11 @@
 
       const job = jobs.get(this.video.id);
       const again = () => { jobs.delete(this.video.id); this.renderFooter(); };
-      if (job && ['starting', 'downloading', 'processing'].includes(job.state)) {
+      if (job && ['starting', 'downloading', 'cutting', 'processing'].includes(job.state)) {
         const speed = job.speed ? ` · ${(job.speed / 1e6).toFixed(1)} MB/s` : '';
         const left = job.eta ? ` · ${formatTime(job.eta)} left` : '';
-        const text = job.state === 'starting' ? 'Starting…'
-          : job.state === 'processing' ? 'Finishing the file…' : `${Math.floor(job.percent)}%${speed}${left}`;
+        const text = job.state === 'starting' ? `${job.step || 'Starting'}…`
+          : job.state === 'processing' ? 'Finishing the file…' : `${job.state === 'cutting' ? 'Cutting · ' : ''}${Math.floor(job.percent)}%${speed}${left}`;
         // Updated in place: rebuilding it on every progress check would restart the animation.
         if (this.progress?.job !== job || !this.progress.bar.isConnected) {
           const fill = el('div');
@@ -662,9 +724,18 @@
         this.footer.replaceChildren(...this.onlineEmbed());
         return;
       }
-      const start = button(job?.state === 'error' ? 'Try again' : 'Download', () => startJob(this.video, this.choice, this.engine), true);
+      const start = button(job?.state === 'error' ? 'Try again' : 'Download', () => {
+        try {
+          const cut = this.readCut();
+          startJob(this.video, { ...this.choice, cut }, this.engine);
+        } catch (err) {
+          this.cutError = err.message;
+          this.renderFooter();
+        }
+      }, true);
+      const error = (this.engine === 'local' && this.cutError) || (job?.state === 'error' && job.error);
       this.footer.replaceChildren(
-        ...(job?.state === 'error' ? [el('p', { className: 'error', role: 'alert' }, job.error)] : []),
+        ...(error ? [el('p', { className: 'error', role: 'alert' }, error)] : []),
         actions(this.engine === 'online' ? 'savenow.to sees the video you pick.' : '', start));
     }
   }

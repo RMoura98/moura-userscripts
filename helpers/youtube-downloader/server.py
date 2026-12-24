@@ -16,6 +16,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import subprocess
@@ -25,7 +26,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2026-12-24"
+VERSION = "2026-12-24.1"
+FEATURES = ["cut"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
@@ -75,13 +77,24 @@ def load_config():
 # --- yt-dlp ------------------------------------------------------------------
 
 
+def clock(seconds):
+    """83.5 -> 1m23.5s, for file names."""
+    minutes, rest = divmod(round(seconds, 1), 60)
+    hours, minutes = divmod(int(minutes), 60)
+    return (f"{hours}h" if hours else "") + (f"{minutes}m" if hours or minutes else "") + f"{round(rest, 1):g}s"
+
+
 def build_command(options, config, temp_dir):
     """Builds the yt-dlp command. `options` has already been validated."""
     height = options.get("height")
     audio = options.get("audio")
     label = audio or f"{height}p"
+    start, end = options.get("start"), options.get("end")
+    cut = start is not None or end is not None
+    if cut:
+        label += f", {clock(start or 0)}-{clock(end) if end is not None else 'end'}"
     command = [
-        "yt-dlp", "--ignore-config", "--no-playlist", "--newline", "--progress", "--no-colors",
+        "yt-dlp", "--ignore-config", "--no-playlist", "--newline", "--progress", "--no-quiet", "--no-colors",
         "--encoding", "utf-8",
         "--no-mtime", "--embed-metadata",
         "-P", "home:" + os.path.expanduser(config["download_dir"]),
@@ -106,11 +119,54 @@ def build_command(options, config, temp_dir):
         ]
         if options.get("subtitles"):
             language = options["subtitles"]
-            # Without --write-subs, the subtitle file is removed once it is embedded.
-            command += ["--write-auto-subs", "--embed-subs",
+            # no-keep-subs removes the subtitle file once it is embedded in the video.
+            command += ["--write-subs", "--write-auto-subs", "--embed-subs",
+                        "--compat-options", "no-keep-subs",
                         "--sub-langs", f"{language},{language}-orig"]
+    if cut:
+        command += ["--download-sections", f"*{start or 0}-{'inf' if end is None else end}",
+                    # Cuts run through ffmpeg, which reports how much of the clip is done.
+                    "--downloader-args", "ffmpeg_i:-progress pipe:2 -nostats -stats_period 0.5"]
+        if not audio:
+            # Video can only be split cleanly at certain frames, so an exact cut re-encodes it.
+            command += ["--force-keyframes-at-cuts", "--downloader-args", "ffmpeg_o:-crf 18 -preset veryfast"]
+            if options.get("subtitles"):
+                # yt-dlp doesn't cut subtitles, so this file does it, between their download and the video's.
+                own = [sys.executable, os.path.abspath(__file__), "--cut-subtitles", str(start or 0), str(end or "inf")]
+                own = subprocess.list2cmdline(own) if WINDOWS else " ".join(map(shlex.quote, own))
+                command += ["--exec", "before_dl:" + own.replace("%", "%%") + " %(requested_subtitles.:.filepath)#q"]
     command += [str(arg) for arg in config["yt_dlp_args"]]
     return command + ["--", "https://www.youtube.com/watch?v=" + options["videoId"]]
+
+
+def cut_subtitles(path, start, end):
+    """Keeps only a WebVTT or SRT file's lines inside the clip, timed from the clip's start."""
+    stamp = r"(?:(\d+):)?(\d+):(\d+)[.,](\d{3})"
+    timing = re.compile(stamp + r"[ \t]+-->[ \t]+" + stamp)
+
+    def seconds(parts):
+        hours, minutes, secs, millis = (int(part or 0) for part in parts)
+        return hours * 3600 + minutes * 60 + secs + millis / 1000
+
+    def text(value):
+        millis = round(value * 1000)
+        mark = "," if path.lower().endswith(".srt") else "."
+        return f"{millis // 3600000:02}:{millis // 60000 % 60:02}:{millis // 1000 % 60:02}{mark}{millis % 1000:03}"
+
+    with open(path, encoding="utf-8") as file:
+        blocks = re.split(r"\n[ \t]*\n", file.read())
+    kept = []
+    for block in blocks:
+        match = timing.search(block)
+        if match:
+            begin, finish = seconds(match.groups()[:4]), seconds(match.groups()[4:])
+            if finish <= start or begin >= end:
+                continue
+            new = f"{text(max(begin, start) - start)} --> {text(min(finish, end) - start)}"
+            block = block[:match.start()] + new + block[match.end():]
+        kept.append(block)
+    with open(path, "w", encoding="utf-8") as file:
+        file.write("\n\n".join(kept).rstrip("\n") + "\n")
 
 
 def validate(body):
@@ -120,6 +176,15 @@ def validate(body):
     if not isinstance(video_id, str) or not VIDEO_ID.fullmatch(video_id):
         raise ValueError("That isn't a valid video ID.")
     options = {"videoId": video_id}
+    for key in ("start", "end", "duration"):
+        value = body.get(key)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 7 * 86400:
+            raise ValueError("That isn't a valid time.")
+        options[key] = round(value, 2)
+    if "end" in options and options["end"] <= options.get("start", 0):
+        raise ValueError("The cut has to end after it starts.")
     if body.get("audio") is not None:
         if body["audio"] not in AUDIO_FORMATS:
             raise ValueError("Unknown audio format.")
@@ -149,6 +214,10 @@ class Job:
         self.config = config
         self.state = "starting"  # starting, downloading, processing, done, error, cancelled
         self.percent = 0
+        self.step = None  # what yt-dlp is doing before the download starts
+        end = options.get("end", options.get("duration"))
+        self.clip_seconds = end - options.get("start", 0) if end and ("start" in options or "end" in options) else None
+        self.clip_done = 0
         self.speed = None
         self.eta = None
         self.file = None
@@ -219,6 +288,24 @@ class Job:
                 else:
                     percent = part * 92 if self.stream == 0 else 92 + part * 8
                 self.percent = max(self.percent, round(percent, 1))
+        elif line.startswith("out_time_us=") and self.clip_seconds:
+            done = number(line.split("=", 1)[1])
+            if done is not None and self.state != "cancelled":
+                self.clip_done = max(0, done / 1e6)
+                self.state = "cutting"
+                self.percent = max(self.percent, round(min(self.clip_done / self.clip_seconds, 1) * 100, 1))
+        elif line.startswith("speed=") and self.clip_seconds:
+            pace = number(line.split("=", 1)[1].strip().rstrip("x"))
+            self.eta = (self.clip_seconds - self.clip_done) / pace if pace and self.clip_done < self.clip_seconds else None
+        elif self.state == "starting" and line.startswith("["):
+            if "Extracting URL" in line or "Downloading webpage" in line:
+                self.step = "Reading the video page"
+            elif "player" in line or "client" in line:
+                self.step = "Getting the video's formats"
+            elif line.startswith("[jsc") or "challenge" in line:
+                self.step = "Unlocking the formats"
+            elif line.startswith(("[info]", "[download]", "[hlsnative]")):
+                self.step = "Connecting to YouTube's servers"
         elif line.startswith("MOURA_FORMATS "):
             try:
                 self.streams = max(1, len(json.loads(line.split(" ", 1)[1]) or []))
@@ -262,7 +349,7 @@ class Job:
 
     def as_dict(self):
         return {
-            "id": self.id, "state": self.state, "percent": self.percent, "speed": self.speed,
+            "id": self.id, "state": self.state, "percent": self.percent, "step": self.step, "speed": self.speed,
             "eta": self.eta, "error": self.error,
             "file": os.path.basename(self.file) if self.file else None,
             "folder": os.path.basename(os.path.dirname(self.file)) if self.file else None,
@@ -338,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
             missing = [tool for tool in ("yt-dlp", "ffmpeg") if not shutil.which(tool)]
             if not any(shutil.which(tool) for tool in ("deno", "node", "bun", "qjs")):
                 missing.append("deno")
-            self.reply(200, {"version": VERSION, "missing": missing})
+            self.reply(200, {"version": VERSION, "features": FEATURES, "missing": missing})
             return
         job = self.find_job()
         if job:
@@ -378,6 +465,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     os.environ["PATH"] = os.path.join(HERE, "bin") + os.pathsep + os.environ.get("PATH", "")
+    if "--cut-subtitles" in sys.argv:
+        start, end, *paths = sys.argv[sys.argv.index("--cut-subtitles") + 1:]
+        for path in paths:
+            if os.path.isfile(path):  # "NA" when the video has no such subtitles
+                cut_subtitles(path, float(start), float(end))
+        return
     config = load_config()
     if "--token" in sys.argv:
         print(config["token"])

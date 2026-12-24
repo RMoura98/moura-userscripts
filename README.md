@@ -3,7 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button open a dialog with quality, audio and subtitle options | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-24 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-24 |
 | ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-20 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-20 |
@@ -342,7 +342,7 @@ Shows when each message in a Gemini chat was sent: the date and time sit under y
 
 ## YouTube Downloader
 
-Makes YouTube's own **Download** button (in the **...** menu under a video) open a download dialog instead of the Premium offer, in YouTube's style, light or dark. Pick video or audio only, the quality (with its approximate size) and subtitles.
+Makes YouTube's own **Download** button (in the **...** menu under a video) open a download dialog instead of the Premium offer, in YouTube's style, light or dark. Save the video, just the audio, a clip, a GIF or the subtitles, and see the approximate size first.
 
 There are two ways to download. The dialog remembers the one you used last, or you can pick one under **Download with** in its settings to hide the other:
 
@@ -353,6 +353,10 @@ There are two ways to download. The dialog remembers the one you used last, or y
   - Save just the **subtitles**, as an SRT file or plain text.
   - Use another **audio language** on dubbed videos.
 - **Online service:** nothing to install. Shows the savenow.to (loader.to) button for the quality you picked. The service sees which video you download, and its free button opens ad tabs. With your own [video-download-api.com](https://video-download-api.com) API key (paid), set in the dialog's settings, the whole download runs in the dialog, with progress and no new tabs.
+
+| Cut and skip segments | GIF, in dark mode |
+|--------|-------|
+| ![Cutting a clip on the timeline and choosing segments to skip](previews/youtube-downloader-cut.png) | ![Making a GIF](previews/youtube-downloader-gif.png) |
 
 To have the button in the row under the video instead of inside the **...** menu, turn on **Show Download under the video** in the dialog's settings.
 

@@ -49,6 +49,8 @@
   const ROW_BUTTON_ID = 'moura-download-btn';
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const ICONS = {
+    video: 'M4.5 5A2.5 2.5 0 0 0 2 7.5v9A2.5 2.5 0 0 0 4.5 19h9a2.5 2.5 0 0 0 2.5-2.5v-2.1l4.5 2.9a1 1 0 0 0 1.5-.8v-9a1 1 0 0 0-1.5-.8L16 9.6V7.5A2.5 2.5 0 0 0 13.5 5h-9Z',
+    audio: 'M20 3.6a1 1 0 0 0-1.2-1l-10 2A1 1 0 0 0 8 5.6v9.1A3.5 3.5 0 1 0 10 17.9V9.4l8-1.6v4.9a3.5 3.5 0 1 0 2 3.2V3.6Z',
     download: 'M12 2a1 1 0 00-1 1v11.586l-4.293-4.293a1 1 0 10-1.414 1.414L12 18.414l6.707-6.707a1 1 0 10-1.414-1.414L13 14.586V3a1 1 0 00-1-1Zm7 18H5a1 1 0 000 2h14a1 1 0 000-2Z',
     close: 'M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4Z',
     settings: 'M4 6h9.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-1.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1 0-2Zm12 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM4 16h1.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-9.2a3 3 0 0 1-5.6 0H4a1 1 0 1 1 0-2Zm4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
@@ -356,6 +358,7 @@
     .label { margin: 0 0 8px; font-weight: 500; }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
     .chip { min-height: 32px; padding: 6px 12px; border-radius: 8px; background: var(--fill); font-weight: 500; }
+    .chip svg { width: 18px; height: 18px; margin: 0 6px 0 -2px; display: inline-block; vertical-align: -4px; }
     .chip:hover { background: var(--fill-hover); }
     .chip[aria-pressed=true] { background: var(--text); color: var(--text-inverse); }
     .chip small { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: .7; }
@@ -549,9 +552,9 @@
     }
 
     optionsView() {
-      const chip = (label, pressed, onclick, detail) => el('button', {
+      const chip = (label, pressed, onclick, detail, iconName) => el('button', {
         className: 'chip', type: 'button', 'aria-pressed': String(pressed), onclick,
-      }, label, detail && el('small', {}, detail));
+      }, iconName && icon(iconName), label, detail && el('small', {}, detail));
       const pick = (key, value) => () => {
         this[key] = value;
         GM_setValue(key, value);
@@ -559,8 +562,8 @@
       };
       const nodes = [
         el('div', { className: 'chips' },
-          chip('Video', this.type === 'video', pick('type', 'video')),
-          chip('Audio only', this.type === 'audio', pick('type', 'audio'))),
+          chip('Video', this.type === 'video', pick('type', 'video'), '', 'video'),
+          chip('Audio only', this.type === 'audio', pick('type', 'audio'), '', 'audio')),
       ];
       if (this.type === 'audio') {
         nodes.push(el('div', { className: 'label' }, 'Format'), el('div', { className: 'chips' },

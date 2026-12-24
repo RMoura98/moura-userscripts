@@ -346,7 +346,7 @@ Makes YouTube's own **Download** button (in the **...** menu under a video) open
 
 There are two ways to download, and the dialog remembers the one you used last:
 
-- **On this computer:** `yt-dlp` runs on your computer (macOS, Windows or Linux) through a small local helper. Up to 4K MP4, MP3 or M4A, embedded subtitles, live progress and cancel. Files go to your Downloads folder.
+- **On this computer:** `yt-dlp` runs on your computer (macOS, Windows or Linux) through a small local helper. Up to 4K MP4, MP3 or M4A, embedded subtitles, live progress and cancel. Fill in **Cut** to download only part of a video, to the exact moment; **Now** fills in the time the player is at. Files go to your Downloads folder.
 - **Online service:** nothing to install. Shows the savenow.to (loader.to) button for the quality you picked. The service sees which video you download, and its free button opens ad tabs. With your own [video-download-api.com](https://video-download-api.com) API key (paid), set in the dialog's settings, the whole download runs in the dialog, with progress and no new tabs.
 
 To have the button in the row under the video instead of inside the **...** menu, turn on **Show Download under the video** in the dialog's settings.

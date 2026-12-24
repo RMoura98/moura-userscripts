@@ -26,7 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2026-12-24.2"
+VERSION = "2026-12-24.2"  # keep HELPER_VERSION in the userscript the same
 FEATURES = ["cut", "gif", "sponsors", "audio-language"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"

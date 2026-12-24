@@ -9,6 +9,7 @@ set -euo pipefail
 SOURCE="https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader/server.py"
 LABEL="com.moura.youtube-downloader"             # macOS
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+NAME="YouTube Downloader Helper"                  # what Activity Monitor and Login Items show
 SERVICE="moura-youtube-downloader.service"       # Linux
 UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$SERVICE"
 
@@ -25,11 +26,29 @@ install_helper() {
 
 remove_files() {
   rm -rf "$DIR/bin" "$DIR/__pycache__"
-  rm -f "$DIR/server.py" "$DIR/config.json" "$DIR/helper.log"
+  rm -f "$DIR/$NAME" "$DIR/pyvenv.cfg" "$DIR/server.py" "$DIR/config.json" "$DIR/helper.log"
   rmdir "$DIR" 2>/dev/null || true
 }
 
 # --- macOS -------------------------------------------------------------------
+
+# macOS names a process after its program file, so every script shows up as "Python". Run the
+# helper with a copy of Python that carries its own name, if that copy works here.
+name_python() {
+  local original
+  original="$("$PYTHON" -c 'import os, sys
+app = os.path.join(sys.base_prefix, "Resources/Python.app/Contents/MacOS/Python")
+print(app if os.path.exists(app) else os.path.realpath(sys.executable))')" || return 0
+  rm -f "$DIR/$NAME"
+  # Tells the copy where the rest of Python is, the same way virtual environments do.
+  "$PYTHON" -c 'import os, sys; print("home = " + os.path.join(sys.base_prefix, "bin"))' > "$DIR/pyvenv.cfg"
+  if cp "$original" "$DIR/$NAME" && codesign --force --sign - "$DIR/$NAME" 2>/dev/null \
+    && "$DIR/$NAME" -c 'import hmac, http.server, json, subprocess, tempfile' 2>/dev/null; then
+    PYTHON="$DIR/$NAME"
+  else
+    rm -f "$DIR/$NAME" "$DIR/pyvenv.cfg"
+  fi
+}
 
 install_macos() {
   command -v brew >/dev/null || fail "Homebrew is needed first: https://brew.sh"
@@ -47,6 +66,8 @@ install_macos() {
   # Homebrew's own Python, if there; otherwise whichever python3 works.
   PYTHON="$(brew --prefix)/bin/python3"
   [ -x "$PYTHON" ] || PYTHON="$(command -v python3)"
+  mkdir -p "$DIR"
+  name_python
   install_helper
 
   mkdir -p "$(dirname "$PLIST")"

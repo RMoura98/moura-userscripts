@@ -11,6 +11,7 @@ Works on macOS, Windows and Linux with only the standard library. Needs yt-dlp, 
 a JavaScript runtime (Deno), either on the PATH or in a "bin" folder next to this file.
 """
 
+import ctypes
 import glob
 import hmac
 import json
@@ -27,8 +28,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2026-12-24.3"  # keep HELPER_VERSION in the userscript the same
-FEATURES = ["cut", "gif", "sponsors", "segments", "audio-language"]  # lets the userscript tell when this file needs updating
+VERSION = "2026-12-24.4"  # keep HELPER_VERSION in the userscript the same
+FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
@@ -44,6 +45,8 @@ SEGMENTS = {
     "sponsor": "sponsor", "selfpromo": "selfpromo", "interaction": "reminder", "intro": "intro", "outro": "outro",
     "preview": "preview", "hook": "hook", "filler": "filler", "music_offtopic": "nonmusic",
 }
+# YouTube's SRT has clean lines, while its WebVTT repeats them for automatic captions.
+SUBTITLE_FORMATS = "srt/vtt/best"
 GIF_WIDTHS = {320, 480, 640}
 GIF_MAX_SECONDS = 30
 
@@ -98,10 +101,39 @@ def own_command(*arguments):
     return (subprocess.list2cmdline(command) if WINDOWS else shlex.join(command)).replace("%", "%%")
 
 
+def removed_from_clip(options):
+    """The segments to skip as merged [start, end] parts of the clip, which starts at 0."""
+    start, end = options.get("start", 0), options.get("end", 1e9)
+    parts = []
+    for first, last in sorted(options.get("removed", [])):
+        first, last = max(first, start) - start, min(last, end) - start
+        if last - first < 0.05:
+            continue
+        if parts and first <= parts[-1][1]:
+            parts[-1][1] = max(last, parts[-1][1])
+        else:
+            parts.append([first, last])
+    return parts
+
+
+def drop_filters(parts):
+    """ffmpeg options that leave these parts out while the clip is being encoded."""
+    if not parts:
+        return ""
+    keep = "not(" + "+".join(f"between(t,{first:.3f},{last:.3f})" for first, last in parts) + ")"
+    shift = "PTS-(" + "+".join(f"gte(T,{last:.3f})*{last - first:.3f}" for first, last in parts) + ")/TB"
+    video = f"select='{keep}',setpts='{shift}'"
+    audio = f"aselect='{keep}',asetpts='{shift}',aresample=async=1"
+    return f" -vf {shlex.quote(video)} -af {shlex.quote(audio)}"
+
+
 def build_command(options, config, temp_dir):
     """Builds the yt-dlp command. `options` has already been validated."""
     height = options.get("height")
     audio = options.get("audio")
+    start, end = options.get("start"), options.get("end")
+    cut = start is not None or end is not None
+    exact_cuts = options.get("exactCuts")
     gif = options.get("gif")
     language = options.get("audioLanguage")
     label = f"GIF {gif}px" if gif else audio or f"{height}p"
@@ -111,12 +143,12 @@ def build_command(options, config, temp_dir):
     if segments:
         # Every choice needs its own name: yt-dlp would otherwise cut the copy that's already there.
         label += ", no " + "+".join(SEGMENTS[name] for name in segments)
-        if options.get("exactCuts"):
+        if exact_cuts and not cut:
             label += " exact"
-    start, end = options.get("start"), options.get("end")
-    cut = start is not None or end is not None
     if cut:
         label += f", {clock(start or 0)}-{clock(end) if end is not None else 'end'}"
+        if not audio and not gif and not exact_cuts:
+            label += " quick"
     command = [
         "yt-dlp", "--ignore-config", "--no-playlist", "--newline", "--progress", "--no-quiet", "--no-colors",
         "--encoding", "utf-8",
@@ -156,8 +188,13 @@ def build_command(options, config, temp_dir):
             language = options["subtitles"]
             # no-keep-subs removes the subtitle file once it is embedded in the video.
             command += ["--write-subs", "--write-auto-subs",
-                        "--sub-langs", f"{language},{language}-orig"]
-            if segments:
+                        "--sub-format", SUBTITLE_FORMATS, "--sub-langs", f"{language},{language}-orig"]
+            if segments and cut:
+                removed = [[0, start or 0]] + ([[end, 1e9]] if end else []) + options["removed"]
+                command += ["--exec", "before_dl:" + own_command("--take-subtitles", os.path.join(temp_dir, "captions"),
+                                                                 "--removed", json.dumps(removed))
+                            + " --files %(requested_subtitles.:.filepath)#q"]
+            elif segments:
                 # yt-dlp would cut embedded subtitles out of step, so they're set aside, timed for
                 # the shorter video, and added at the end.
                 command += ["--exec", "before_dl:" + own_command("--take-subtitles", os.path.join(temp_dir, "captions"))
@@ -165,27 +202,62 @@ def build_command(options, config, temp_dir):
                             + " --files %(requested_subtitles.:.filepath)#q"]
             else:
                 command += ["--embed-subs", "--compat-options", "no-keep-subs"]
-    if segments:
+    if segments and not cut:
         command += ["--sponsorblock-remove", ",".join(segments)]
-        if options.get("exactCuts"):
-            # yt-dlp hides this ffmpeg's output, so its progress goes through a file.
-            progress = os.path.join(temp_dir, "progress.txt").replace("\\", "/")
-            command += ["--force-keyframes-at-cuts", "--postprocessor-args",
-                        f"ModifyChapters+ffmpeg_o:-crf 18 -preset veryfast -progress {shlex.quote(progress)} -stats_period 0.5"]
     if cut:
         command += ["--download-sections", f"*{start or 0}-{'inf' if end is None else end}",
+                    "--no-embed-chapters",  # they'd have the full video's times
                     # Cuts run through ffmpeg, which reports how much of the clip is done.
                     "--downloader-args", "ffmpeg_i:-progress pipe:2 -nostats -stats_period 0.5"]
-        if not audio:
-            # Video can only be split cleanly at certain frames, so an exact cut re-encodes it.
-            command += ["--force-keyframes-at-cuts", "--downloader-args", "ffmpeg_o:-crf 18 -preset veryfast"]
-            if options.get("subtitles"):
-                # yt-dlp doesn't cut subtitles, so this file does it, between their download and the video's.
-                removed = [[0, start or 0]] + ([[end, 1e9]] if end else [])
-                command += ["--exec", "before_dl:" + own_command("--cut-subtitles", json.dumps(removed))
-                            + " %(requested_subtitles.:.filepath)#q"]
+    if exact_cuts or gif:
+        # Video can only be split cleanly at certain frames, so an exact cut re-encodes it.
+        command += ["--force-keyframes-at-cuts"]
+        if cut:
+            command += ["--downloader-args", "ffmpeg_o:-crf 18 -preset veryfast" + drop_filters(removed_from_clip(options))]
+        elif segments:
+            # yt-dlp hides this ffmpeg's output, so its progress goes through a file.
+            progress = os.path.join(temp_dir, "progress.txt").replace("\\", "/")
+            command += ["--postprocessor-args",
+                        f"ModifyChapters+ffmpeg_o:-crf 18 -preset veryfast -progress {shlex.quote(progress)} -stats_period 0.5"]
+        if cut and options.get("subtitles") and not segments:
+            # yt-dlp doesn't cut subtitles, so this file does it, between their download and the video's.
+            removed = [[0, start or 0]] + ([[end, 1e9]] if end else [])
+            command += ["--exec", "before_dl:" + own_command("--cut-subtitles", json.dumps(removed))
+                        + " %(requested_subtitles.:.filepath)#q"]
     command += [str(arg) for arg in config["yt_dlp_args"]]
     return command + ["--", "https://www.youtube.com/watch?v=" + options["videoId"]]
+
+
+def build_subtitle_command(options, config, temp_dir):
+    """Downloads only the subtitles, as SRT, into the temporary folder."""
+    language = options["subtitles"]
+    return ["yt-dlp", "--ignore-config", "--no-playlist", "--no-colors", "--encoding", "utf-8", "--skip-download",
+            "--write-subs", "--write-auto-subs", "--sub-format", SUBTITLE_FORMATS, "--convert-subs", "srt",
+            "--sub-langs", f"{language},{language}-orig",
+            "-P", "home:" + temp_dir, "-o", f"%(title).150B ({language}) [%(id)s].%(ext)s",
+            *[str(arg) for arg in config["yt_dlp_args"]],
+            "--", "https://www.youtube.com/watch?v=" + options["videoId"]]
+
+
+def plain_text(srt):
+    """The words of an SRT file, without numbers, times or styling."""
+    lines = []
+    for block in re.split(r"\n[ \t]*\n", srt.replace("\r", "")):
+        text = re.sub(r"^\d+\n", "", block.strip())
+        for line in re.sub(r"^.*-->.*\n?", "", text, count=1).splitlines():
+            line = re.sub(r"<[^>]*>|\{\\[^}]*\}", "", line).strip()
+            if line and (not lines or lines[-1] != line):
+                lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def build_lookup(options, config):
+    """Prints a video's segments, for when they have to be known before the download."""
+    return ["yt-dlp", "--ignore-config", "--no-playlist", "--no-colors", "--no-quiet", "--encoding", "utf-8",
+            "--sponsorblock-mark", ",".join(options["skipSegments"]),
+            "--print", "video:MOURA_SEGMENTS %(sponsorblock_chapters)j",
+            *[str(arg) for arg in config["yt_dlp_args"]],
+            "--", "https://www.youtube.com/watch?v=" + options["videoId"]]
 
 
 def cut_subtitles(path, removed, target=None):
@@ -236,11 +308,14 @@ def subtitle_command(arguments):
     target = arguments[1]
     lists = {}
     for argument in arguments[2:]:
-        if argument in ("--starts", "--ends", "--files"):
+        if argument in ("--starts", "--ends", "--files", "--removed"):
             current = lists.setdefault(argument, [])
         elif argument != "NA":
             current.append(argument)
-    removed = [[float(start), float(end)] for start, end in zip(lists["--starts"], lists["--ends"])]
+    if "--removed" in lists:
+        removed = json.loads(lists["--removed"][0])
+    else:
+        removed = [[float(start), float(end)] for start, end in zip(lists["--starts"], lists["--ends"])]
     files = [path for path in lists["--files"] if os.path.isfile(path)]
     if files:
         cut_subtitles(files[0], removed, target + os.path.splitext(files[0])[1])
@@ -271,6 +346,12 @@ def validate(body):
             raise ValueError(f"A GIF can be up to {GIF_MAX_SECONDS} seconds long.")
         options["gif"] = body["gif"]
         return options
+    if body.get("subtitleFile") is not None:
+        if body["subtitleFile"] not in ("srt", "txt"):
+            raise ValueError("Unknown subtitle format.")
+        if not isinstance(body.get("subtitles"), str) or not LANGUAGE.fullmatch(body["subtitles"]):
+            raise ValueError("Unknown subtitle language.")
+        return {"videoId": video_id, "subtitleFile": body["subtitleFile"], "subtitles": body["subtitles"]}
     if body.get("audioLanguage"):
         if not isinstance(body["audioLanguage"], str) or not LANGUAGE.fullmatch(body["audioLanguage"]):
             raise ValueError("Unknown audio language.")
@@ -279,11 +360,13 @@ def validate(body):
     if skip:
         if not isinstance(skip, list) or not all(isinstance(name, str) and name in SEGMENTS for name in skip):
             raise ValueError("Unknown segment type.")
-        if "start" in options or "end" in options:
-            raise ValueError("Segments can only be skipped in a full video.")
         options["skipSegments"] = [name for name in SEGMENTS if name in skip]
-        # Audio can be cut anywhere, so only video ever needs re-encoding.
-        if body.get("exactCuts") is True and body.get("audio") is None:
+    cut = "start" in options or "end" in options
+    if body.get("audio") is None and (cut or skip):
+        # Audio can be cut anywhere, so only video ever needs re-encoding. Clips are exact unless
+        # told otherwise, and always when segments are removed from them.
+        exact = body.get("exactCuts") is not False if cut else body.get("exactCuts") is True
+        if exact or (cut and skip) or body.get("subtitles"):  # rough cuts put subtitles out of step
             options["exactCuts"] = True
     if body.get("audio") is not None:
         if body["audio"] not in AUDIO_FORMATS:
@@ -293,8 +376,6 @@ def validate(body):
     if body.get("height") not in HEIGHTS:
         raise ValueError("Unknown quality.")
     options["height"] = body["height"]
-    if body.get("subtitles") and "skipSegments" in options:
-        options["exactCuts"] = True  # or the subtitles would drift out of step
     if body.get("subtitles"):
         if not isinstance(body["subtitles"], str) or not LANGUAGE.fullmatch(body["subtitles"]):
             raise ValueError("Unknown subtitle language.")
@@ -317,10 +398,11 @@ class Job:
         self.state = "starting"  # starting, downloading, cutting, converting, processing, done, error, cancelled
         self.percent = 0
         self.step = None  # what yt-dlp is doing before the download starts
+        self.clip_wanted = "start" in options or "end" in options
         end = options.get("end", options.get("duration"))
         self.clip_seconds = end - options.get("start", 0) if end and ("start" in options or "end" in options) else None
         self.clip_done = 0
-        self.half = bool(options.get("exactCuts"))  # downloading is only half of the work
+        self.half = bool(options.get("exactCuts") and options.get("skipSegments")) and not self.clip_wanted  # downloading is only half of the work
         self.converting = False  # the second half of making a GIF
         self.speed = None
         self.eta = None
@@ -345,7 +427,21 @@ class Job:
         try:
             if self.half:
                 threading.Thread(target=self.watch_exact_cuts, args=(os.path.join(temp_dir, "progress.txt"),), daemon=True).start()
-            code = self.run_program(build_command(self.options, self.config, temp_dir))
+            if self.options.get("subtitleFile"):
+                code = self.save_subtitles(temp_dir)
+            else:
+                code = 0
+            if self.clip_wanted and self.options.get("skipSegments"):
+                self.options["removed"] = []
+                self.step = "Looking up segments to skip"
+                code = self.run_program(build_lookup(self.options, self.config))
+                skipped = sum(last - first for first, last in removed_from_clip(self.options))
+                if self.clip_seconds:
+                    self.clip_seconds -= skipped
+                    if code == 0 and self.clip_seconds < 0.1:
+                        code, self.error = 1, "Everything in this cut is marked to be skipped."
+            if code == 0 and not self.options.get("subtitleFile"):
+                code = self.run_program(build_command(self.options, self.config, temp_dir))
             if code == 0 and self.file and self.options.get("gif"):
                 clip, self.file = self.file, None
                 name = os.path.splitext(os.path.basename(clip))[0] + ".gif"
@@ -357,6 +453,9 @@ class Job:
                     self.file = target
                 elif code is not None:
                     self.error = "ffmpeg couldn't make the GIF."
+            parts = removed_from_clip(self.options)
+            if code == 0 and self.file and self.options.get("audio") and parts:
+                code = self.drop_from_audio(parts, temp_dir)
             captions = glob.glob(os.path.join(temp_dir, "captions.*"))
             if code == 0 and self.file and captions:
                 merged = os.path.join(temp_dir, "merged.mp4")
@@ -385,6 +484,48 @@ class Job:
             shutil.rmtree(temp_dir, ignore_errors=True)
             self.finished_at = time.time()
 
+    def save_subtitles(self, temp_dir):
+        code = self.run_program(build_subtitle_command(self.options, self.config, temp_dir))
+        if code != 0:
+            return code
+        found = sorted(glob.glob(os.path.join(glob.escape(temp_dir), "*.srt")), key=len)
+        if not found:
+            self.error = "YouTube has no subtitles in that language for this video."
+            return 1
+        # "Title (en) [id].en.srt" -> "Title (en) [id].srt"
+        name = os.path.basename(found[0]).rsplit(".", 2)[0] + "." + self.options["subtitleFile"]
+        target = os.path.join(os.path.expanduser(self.config["download_dir"]), name)
+        if self.options["subtitleFile"] == "txt":
+            with open(found[0], encoding="utf-8") as file:
+                text = plain_text(file.read())
+            with open(found[0], "w", encoding="utf-8") as file:
+                file.write(text)
+        shutil.move(found[0], target)
+        self.file = target
+        return 0
+
+    def drop_from_audio(self, parts, temp_dir):
+        """Joins what's left of an audio clip without encoding it again."""
+        source = self.file.replace("\\", "/").replace("'", "'\\''")
+        lines, position = ["ffconcat version 1.0"], 0
+        for first, last in parts + [[None, None]]:
+            if first is None or first - position > 0.05:
+                lines += [f"file '{source}'", f"inpoint {position:.3f}"] + ([f"outpoint {first:.3f}"] if first is not None else [])
+            position = last
+        if self.clip_seconds and self.options.get("end", self.options.get("duration", 1e9)) - self.options.get("start", 0) - parts[-1][1] < 0.05:
+            lines = lines[:-2]  # the clip ends with a skipped part
+        listing = os.path.join(temp_dir, "parts.txt")
+        with open(listing, "w", encoding="utf-8") as file:
+            file.write("\n".join(lines) + "\n")
+        merged = os.path.join(temp_dir, "merged" + os.path.splitext(self.file)[1])
+        code = self.run_program(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", listing,
+                                 "-i", self.file, "-map", "0:a", "-map_metadata", "1", "-c", "copy", merged])
+        if code == 0:
+            shutil.move(merged, self.file)
+        elif code is not None:
+            self.error = "ffmpeg couldn't remove the skipped parts."
+        return code
+
     def run_program(self, command):
         # Its own process group, so cancelling stops ffmpeg too. No console window on Windows.
         new_group = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True}
@@ -401,7 +542,7 @@ class Job:
 
     def watch_exact_cuts(self, path):
         """Follows ffmpeg's progress file while it re-encodes the video, the second half of the bar."""
-        duration = self.options.get("duration")
+        duration = self.clip_seconds or self.options.get("duration")
         while self.running and duration:
             time.sleep(0.5)
             try:
@@ -447,7 +588,9 @@ class Job:
                 self.clip_done = max(0, done / 1e6)
                 self.state = "converting" if self.converting else "cutting"
                 percent = min(self.clip_done / self.clip_seconds, 1) * 100
-                if self.options.get("gif"):
+                if self.half:
+                    percent = percent / 2
+                elif self.options.get("gif"):
                     percent = percent / 2 + (50 if self.converting else 0)
                 self.percent = max(self.percent, round(percent, 1))
         elif line.startswith("speed=") and self.clip_seconds:
@@ -464,6 +607,10 @@ class Job:
                 self.step = "Looking up segments to skip"
             elif line.startswith(("[info]", "[download]", "[hlsnative]")):
                 self.step = "Connecting to YouTube's servers"
+        elif line.startswith("MOURA_SEGMENTS "):
+            text = line.split(" ", 1)[1]
+            found = [] if text == "NA" else json.loads(text) or []
+            self.options["removed"] = [[part["start_time"], part["end_time"]] for part in found]
         elif line.startswith("MOURA_FORMATS "):
             try:
                 self.streams = max(1, len(json.loads(line.split(" ", 1)[1]) or []))
@@ -621,6 +768,15 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, job.as_dict())
 
 
+def name_process():
+    """Linux lets a process name itself; macOS and Windows go by the program's file name."""
+    if sys.platform.startswith("linux"):
+        try:
+            ctypes.CDLL(None).prctl(15, b"yt-dl-helper", 0, 0, 0)  # 15 is PR_SET_NAME
+        except (OSError, AttributeError):
+            pass
+
+
 def main():
     os.environ["PATH"] = os.path.join(HERE, "bin") + os.pathsep + os.environ.get("PATH", "")
     if len(sys.argv) > 1 and sys.argv[1] in ("--cut-subtitles", "--take-subtitles"):
@@ -630,6 +786,7 @@ def main():
     if "--token" in sys.argv:
         print(config["token"])
         return
+    name_process()
     helper = Helper(config)
     print(f"YouTube Downloader helper {VERSION} on http://127.0.0.1:{config['port']}", flush=True)
 

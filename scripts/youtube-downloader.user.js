@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24
+// @version      2026-12-24.1
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -35,8 +35,10 @@
   const ONLINE_FORMATS = { 2160: 'mp44k', 1440: '1440', 1080: '1080', 720: '720', 480: '480', 360: '360' };
   // YouTube's Download entry in the "..." menu, and the button it uses when there's room.
   const NATIVE_DOWNLOAD = 'ytd-menu-service-item-download-renderer, ytd-download-button-renderer';
+  const ROW_BUTTON_ID = 'moura-download-btn';
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const ICONS = {
+    download: 'M12 2a1 1 0 00-1 1v11.586l-4.293-4.293a1 1 0 10-1.414 1.414L12 18.414l6.707-6.707a1 1 0 10-1.414-1.414L13 14.586V3a1 1 0 00-1-1Zm7 18H5a1 1 0 000 2h14a1 1 0 000-2Z',
     close: 'M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4Z',
     settings: 'M4 6h9.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-1.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1 0-2Zm12 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM4 16h1.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-9.2a3 3 0 0 1-5.6 0H4a1 1 0 1 1 0-2Zm4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
   };
@@ -45,6 +47,7 @@
     get engine() { return GM_getValue('engine', 'local'); },
     get token() { return String(GM_getValue('helperToken', '')).trim(); },
     get port() { return Number(GM_getValue('helperPort', DEFAULT_PORT)) || DEFAULT_PORT; },
+    get rowButton() { return Boolean(GM_getValue('rowButton', false)); },
     get apiKey() { return String(GM_getValue('onlineApiKey', '')).trim(); },
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -326,6 +329,13 @@
     .chip small { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: .7; }
     select, input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--base); }
     .field { display: block; margin-bottom: 16px; }
+    .switch { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; cursor: pointer; }
+    .switch > div { flex: 1; }
+    .switch .label { margin: 0; }
+    .switch input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: var(--fill-hover); cursor: pointer; transition: background .15s; }
+    .switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.4); transition: transform .15s; }
+    .switch input:checked { background: var(--link); }
+    .switch input:checked::after { transform: translateX(16px); }
     .field .muted { display: block; margin-top: 4px; }
     p { margin: 0 0 12px; }
     .command { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--fill); }
@@ -549,6 +559,11 @@
         el('input', { type, value, autocomplete: 'off', onchange: (e) => { GM_setValue(key, e.target.value.trim()); } }),
         el('span', { className: 'muted' }, hint));
       return [
+        el('label', { className: 'switch' },
+          el('div', {}, el('div', { className: 'label' }, 'Show Download under the video'),
+            el('div', { className: 'muted' }, 'Moves it out of the ... menu, next to Save.')),
+          el('input', { type: 'checkbox', role: 'switch', checked: setting.rowButton,
+            onchange: (e) => { GM_setValue('rowButton', e.target.checked); updateRowButton(); } })),
         field('Helper token', 'helperToken', setting.token, 'password', 'Shown and copied by the helper installer.'),
         field('Helper port', 'helperPort', String(setting.port), 'number', `Only change it if you changed it in the helper's config. Default: ${DEFAULT_PORT}.`),
         field('Online service API key (optional)', 'onlineApiKey', setting.apiKey, 'password',
@@ -643,9 +658,53 @@
   window.addEventListener('click', onNativeDownload, true);
   window.addEventListener('keydown', onNativeDownload, true);
 
-  // Drops the "Try Premium" line, since the button no longer leads there.
-  document.head.append(el('style', { textContent:
-    'ytd-menu-service-item-download-renderer basic-content-view-model { display: none !important; }' }));
+  // Drops the "Try Premium" line, since the button no longer leads there, and YouTube's own
+  // Download entry while ours is in the row (only for the open video, not for feed menus).
+  document.head.append(el('style', { textContent: `
+    ytd-menu-service-item-download-renderer basic-content-view-model,
+    html.moura-download-in-row ytd-watch-metadata ytd-download-button-renderer,
+    html.moura-download-in-row.moura-video-menu ytd-menu-service-item-download-renderer { display: none !important; }
+    #${ROW_BUTTON_ID} { flex: none; margin-left: 8px; }
+    #${ROW_BUTTON_ID} svg { width: 100%; height: 100%; pointer-events: none; }
+  ` }));
+
+  // YouTube reuses one popup for every "..." menu, so remember which one was opened last.
+  window.addEventListener('click', (event) => {
+    if (event.target.closest?.('ytd-popup-container')) return;
+    document.documentElement.classList.toggle('moura-video-menu', Boolean(event.target.closest?.('ytd-watch-metadata')));
+  }, true);
+
+  // ---------------------------------------------------------------------------
+  // Optional Download button in the row under the video
+  // ---------------------------------------------------------------------------
+
+  function buildRowButton(reference) {
+    const button = el('button', {
+      // Same classes as the native button next to it, in its icon-only form.
+      className: reference.className.replace('ytSpecButtonShapeNextIconLeading', 'ytSpecButtonShapeNextIconButton'),
+      type: 'button', title: 'Download', 'aria-label': 'Download', onclick: () => openDialog(getPageVideoId()),
+    }, el('div', { className: 'ytSpecButtonShapeNextIcon', 'aria-hidden': 'true' }, icon('download')));
+    return el('div', { id: ROW_BUTTON_ID }, button);
+  }
+
+  function updateRowButton() {
+    let wrapper = document.getElementById(ROW_BUTTON_ID);
+    const list = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer > #flexible-item-buttons');
+    const reference = list?.parentElement.querySelector('yt-button-view-model button.ytSpecButtonShapeNextTonal');
+    const show = setting.rowButton && location.pathname === '/watch' && Boolean(wrapper || reference);
+    // YouTube's own entry only goes away once ours is really there.
+    document.documentElement.classList.toggle('moura-download-in-row', show);
+    if (!show) return void wrapper?.remove();
+    wrapper ||= buildRowButton(reference);
+    // After YouTube's button list, not inside it, so its re-renders leave it alone. The Watch
+    // Later button userscript wants that same spot, so go after it when it's there.
+    const previous = document.getElementById('moura-watch-later-btn') || list;
+    if (previous && previous.nextElementSibling !== wrapper) previous.after(wrapper);
+  }
+
+  // YouTube swaps videos without reloading and fills the page in stages; a light poll covers both.
+  setInterval(updateRowButton, 1000);
+  updateRowButton();
 
   // For Shorts and videos where YouTube shows no Download button.
   GM_registerMenuCommand('Download this video', () => {

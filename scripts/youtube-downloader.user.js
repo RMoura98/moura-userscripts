@@ -494,7 +494,9 @@
           chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), "YouTube's original")));
         return nodes;
       }
-      const qualities = this.video.qualities.filter((q) => this.engine === 'local' || ONLINE_FORMATS[q.height]);
+      const qualities = this.video.qualities.filter((q) => this.engine === 'local'
+        // The service's keyless button quietly turns 1440p into 720p, so don't offer it there.
+        || (ONLINE_FORMATS[q.height] && (setting.apiKey || q.height !== 1440)));
       if (qualities.length && !qualities.some((q) => q.height === this.height)) this.height = qualities[qualities.length - 1].height;
       nodes.push(el('div', { className: 'label' }, 'Quality'), el('div', { className: 'chips' }, qualities.map((q) =>
         chip(`${q.height}p${q.fps}`, q.height === this.height, pick('height', q.height), formatSize(q.size)))));
@@ -555,7 +557,7 @@
     onlineEmbed() {
       const { audio, height } = this.choice;
       const format = audio || (height === 2160 ? '4k' : ONLINE_FORMATS[height]);
-      const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '#0f0f0f' });
+      const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '0f0f0f' });
       return [
         el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer' }),
         el('div', { className: 'muted' }, 'This button belongs to savenow.to, which sees the video you pick and may show ads.'),

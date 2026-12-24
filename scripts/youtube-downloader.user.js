@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.13
+// @version      2026-12-24.14
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -64,6 +64,8 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SPONSOR_URL = 'https://github.com/sponsors/RMoura98';
   const ICONS = {
+    back: 'M20 11H7.4l4.3-4.3a1 1 0 1 0-1.4-1.4l-6 6a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4-1.4L7.4 13H20a1 1 0 1 0 0-2Z',
+    connected: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.7 7.7-5.5 5.5a1 1 0 0 1-1.4 0l-2.5-2.5a1 1 0 1 1 1.4-1.4l1.8 1.8 4.8-4.8a1 1 0 0 1 1.4 1.4Z',
     subtitles: 'M4.5 4A2.5 2.5 0 0 0 2 6.5v11A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 19.5 4h-15ZM6 11h4v1.6H6V11Zm5.5 0H18v1.6h-6.5V11ZM6 14.5h6.5v1.6H6v-1.6Zm8 0h4v1.6h-4v-1.6Z',
     warning: 'M10.27 3.5a2 2 0 0 1 3.46 0l8.25 14.25A2 2 0 0 1 20.25 20.75H3.75a2 2 0 0 1-1.73-3L10.27 3.5ZM12 8a1 1 0 0 0-1 1v5a1 1 0 1 0 2 0V9a1 1 0 0 0-1-1Zm0 8a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 12 16Z',
     heart: 'M12 20.7l-1.4-1.3C5.4 14.7 2 11.6 2 7.9 2 4.9 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.7-3.4 6.8-8.6 11.5L12 20.7Z',
@@ -82,6 +84,11 @@
     get port() { return Number(GM_getValue('helperPort', DEFAULT_PORT)) || DEFAULT_PORT; },
     get rowButton() { return Boolean(GM_getValue('rowButton', false)); },
     get apiKey() { return String(GM_getValue('onlineApiKey', '')).trim(); },
+  };
+  // What "Reset to defaults" puts back. The token, port and API key stay: without them downloads stop working.
+  const DEFAULTS = {
+    tabs: 'both', engine: 'local', rowButton: false, type: 'video', height: 1080, audio: 'mp3', gifWidth: 480, subtitleFile: 'srt',
+    withSubtitles: false, subtitleLanguage: 'en', audioLanguage: '', exactClip: true, skipSponsors: false, skipSegments: ['sponsor'],
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -497,8 +504,11 @@
     .check input { width: 18px; height: 18px; margin: 1px 0 0; border: 2px solid var(--muted); border-radius: 4px; background: none; }
     .check input::after { inset: 0; width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; transition: none; }
     .check input:checked { border-color: var(--link); }
-    .check input:checked::after { left: 4px; top: 0; right: auto; bottom: auto; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-    .field .muted { display: block; margin-top: 4px; }
+    /* A rotated corner; its visible part sits a little below its middle, so it's raised to look centred. */
+    .check input:checked::after { left: 50%; top: 50%; right: auto; bottom: auto; width: 6px; height: 10px; box-sizing: border-box;
+      border: solid #fff; border-width: 0 2px 2px 0; transform: translate(-50%, calc(-50% - 1.8px)) rotate(45deg); }
+    .field > .muted { display: block; margin-top: 4px; }
+    .label .muted { font-weight: 400; }
     p { margin: 0 0 12px; }
     .warning { display: flex; gap: 12px; margin-bottom: 16px; padding: 12px; border: 1px solid var(--yt-sys-color-baseline--icon-warning, #be8800); border-radius: 8px;
       background: var(--yt-sys-color-baseline--background-warning, #ffeacf); }
@@ -512,7 +522,17 @@
     a { color: var(--link); text-decoration: none; }
     footer { padding: 4px 24px 8px; }
     footer p.muted { margin-bottom: 8px; text-align: center; }
+    .back { margin-left: -12px; }
+    .settings section { padding-bottom: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+    h3 { margin: 0 0 12px; font-size: 16px; line-height: 22px; font-weight: 700; }
+    .connected { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .connected svg { width: 20px; height: 20px; fill: var(--yt-sys-color-baseline--themed-green, #107516); }
+    .connected .text { margin-left: auto; }
+    details { margin-bottom: 12px; }
+    summary { width: fit-content; margin-bottom: 8px; color: var(--muted); cursor: pointer; }
+    .reset { display: block; margin: 0 auto; color: var(--muted); font-size: 12px; }
     .sponsor { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; margin: 0 auto 12px; padding: 4px 8px; border-radius: 6px; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .sponsor[hidden] { display: none; }
     .sponsor:hover { color: var(--text); }
     .sponsor svg { width: 14px; height: 14px; fill: #db61a2; }
     .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -580,9 +600,31 @@
   class DownloadDialog {
     constructor(video) {
       this.video = video;
-      this.engine = setting.engine;
       this.showSettings = false;
       this.helper = null; // null while checking, then { ok } or { problem }
+      if (!cuts.has(video.id)) cuts.set(video.id, { on: false, from: '', until: '', gif: { from: '', until: '' } });
+      this.readPreferences();
+
+      const { host, root } = createHost();
+      this.host = host;
+      this.body = el('div');
+      this.footer = el('footer');
+      this.element = el('dialog', { 'aria-label': 'Download', tabIndex: -1, onclose: () => this.destroy() }, this.body, this.footer,
+        this.sponsor = el('a', { className: 'sponsor', href: SPONSOR_URL, target: '_blank', rel: 'noopener' }, icon('heart'), 'Sponsor this project'));
+      // A press that starts and ends on the backdrop closes it, like YouTube's own dialogs.
+      let pressedOutside = false;
+      this.element.addEventListener('pointerdown', (e) => { pressedOutside = e.target === this.element; });
+      this.element.addEventListener('click', (e) => { if (pressedOutside && e.target === this.element) this.element.close(); });
+      root.append(this.element);
+      this.render();
+      this.element.showModal();
+      this.element.focus(); // otherwise the settings icon gets the focus ring
+      this.checkHelper();
+    }
+
+    readPreferences() {
+      const { video } = this;
+      this.engine = setting.engine;
       this.type = GM_getValue('type', 'video');
       this.audio = GM_getValue('audio', 'mp3');
       this.withSubtitles = GM_getValue('withSubtitles', false);
@@ -596,26 +638,9 @@
       this.segments = GM_getValue('skipSegments', ['sponsor']).filter((name) => SEGMENTS[name]);
       const dub = GM_getValue('audioLanguage', '');
       this.audioLanguage = video.audioTracks.some((t) => !t.original && t.code === dub) ? dub : '';
-      if (!cuts.has(video.id)) cuts.set(video.id, { on: false, from: '', until: '', gif: { from: '', until: '' } });
       const wanted = GM_getValue('height', 1080);
       const heights = video.qualities.map((q) => q.height);
       this.height = heights.find((h) => h <= wanted) || heights[heights.length - 1];
-
-      const { host, root } = createHost();
-      this.host = host;
-      this.body = el('div');
-      this.footer = el('footer');
-      this.element = el('dialog', { 'aria-label': 'Download', tabIndex: -1, onclose: () => this.destroy() }, this.body, this.footer,
-        el('a', { className: 'sponsor', href: SPONSOR_URL, target: '_blank', rel: 'noopener' }, icon('heart'), 'Sponsor this project'));
-      // A press that starts and ends on the backdrop closes it, like YouTube's own dialogs.
-      let pressedOutside = false;
-      this.element.addEventListener('pointerdown', (e) => { pressedOutside = e.target === this.element; });
-      this.element.addEventListener('click', (e) => { if (pressedOutside && e.target === this.element) this.element.close(); });
-      root.append(this.element);
-      this.render();
-      this.element.showModal();
-      this.element.focus(); // otherwise the settings icon gets the focus ring
-      this.checkHelper();
     }
 
     destroy() {
@@ -624,21 +649,26 @@
     }
 
     async checkHelper() {
-      if (this.engine !== 'local') return;
+      if (setting.tabs === 'online' || (this.engine !== 'local' && !this.showSettings)) return;
+      const check = {};
+      this.lastCheck = check;
       this.helper = null;
+      this.updateHelperStatus();
       let result;
       if (!setting.token) result = { problem: 'setup' };
       else {
         try {
           const status = await callHelper('GET', '/status');
           result = status.missing.length ? { problem: 'missing', missing: status.missing }
-            : { ok: true, features: status.features || [], outdated: isOlder(status.version, HELPER_VERSION) };
+            : { ok: true, version: status.version, features: status.features || [], outdated: isOlder(status.version, HELPER_VERSION) };
         } catch (err) {
           result = { problem: err.status === 401 ? 'token' : 'offline' };
         }
       }
+      if (this.lastCheck !== check) return; // a newer check is on its way
       this.helper = result;
-      if (this.engine === 'local' && !this.showSettings) this.render();
+      if (this.showSettings) this.updateHelperStatus();
+      else if (this.engine === 'local') this.render();
     }
 
     can(feature) {
@@ -715,11 +745,15 @@
       }, label);
       this.body.replaceChildren(
         el('header', {},
-          el('h2', {}, this.showSettings ? 'Download settings' : 'Download'),
-          el('button', { className: 'icon', type: 'button', title: 'Settings', 'aria-label': 'Settings', 'aria-pressed': String(this.showSettings),
-            onclick: () => { this.showSettings = !this.showSettings; this.render(); } }, icon('settings')),
+          ...(this.showSettings ? [
+            el('button', { className: 'icon back', type: 'button', title: 'Back', 'aria-label': 'Back', onclick: () => this.openSettings(false) }, icon('back')),
+            el('h2', {}, 'Settings'),
+          ] : [
+            el('h2', {}, 'Download'),
+            el('button', { className: 'icon', type: 'button', title: 'Settings', 'aria-label': 'Settings', onclick: () => this.openSettings(true) }, icon('settings')),
+          ]),
           el('button', { className: 'icon', type: 'button', title: 'Close', 'aria-label': 'Close', onclick: () => this.element.close() }, icon('close'))),
-        ...(this.showSettings ? [el('div', { className: 'body' }, this.settingsView())] : [
+        ...(this.showSettings ? [el('div', { className: 'body settings' }, this.settingsView())] : [
           el('div', { className: 'video' },
             el('div', { className: 'thumb' },
               el('img', { src: `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`, alt: '' }),
@@ -728,7 +762,14 @@
           setting.tabs === 'both' && el('div', { className: 'tabs', role: 'tablist' }, tab('local', 'On this computer'), tab('online', 'Online service')),
           el('div', { className: 'body' }, this.mainView()),
         ].filter(Boolean)));
+      this.sponsor.hidden = this.showSettings;
       this.renderFooter();
+    }
+
+    openSettings(open) {
+      this.showSettings = open;
+      this.render();
+      this.checkHelper();
     }
 
     mainView() {
@@ -763,8 +804,7 @@
       this.sizes = [];
       const nodes = this.optionNodes();
       if (this.engine === 'local' && this.helper.outdated) {
-        nodes.unshift(warning('Update available', `Update the helper to get the latest changes. Run this in ${TERMINAL}, then reopen this dialog:`,
-          command(INSTALL_COMMAND)));
+        nodes.unshift(this.updateNotice());
       }
       this.updateSizes();
       return nodes;
@@ -1118,18 +1158,31 @@
       this.renderFooter();
     }
 
-    setupView() {
+    // What's wrong with the helper, and the command that fixes it.
+    problemView() {
       const { problem, missing } = this.helper;
-      const problems = {
+      if (problem === 'setup') {
+        return [
+          el('p', {}, `Downloads run on your computer with yt-dlp. Set it up once: paste this into ${TERMINAL}, then paste the token it gives you below.`),
+          command(INSTALL_COMMAND),
+        ];
+      }
+      const [title, text] = {
         offline: ["The helper isn't running", `Run this in ${TERMINAL} to start it again:`],
         token: ["The token doesn't match the helper's", `Run this in ${TERMINAL} to copy the right one:`],
         missing: [`${(missing || []).join(' and ')} ${missing?.length > 1 ? 'are' : 'is'} missing`, `The helper is running, but needs this to download. Run this in ${TERMINAL} to install it:`],
-      };
+      }[problem];
+      return [warning(title, text, command(INSTALL_COMMAND))];
+    }
+
+    updateNotice() {
+      return warning('Update available', `Update the helper to get the latest changes. Run this in ${TERMINAL}, then reopen this dialog:`, command(INSTALL_COMMAND));
+    }
+
+    setupView() {
+      const { problem } = this.helper;
       return [
-        ...(problem === 'setup' ? [
-          el('p', {}, `Downloads run on your computer with yt-dlp. Set it up once: paste this into ${TERMINAL}, then paste the token it gives you below.`),
-          command(INSTALL_COMMAND),
-        ] : [warning(...problems[problem], command(INSTALL_COMMAND))]),
+        ...this.problemView(),
         problem === 'missing' ? null : this.tokenField(),
         el('p', { className: 'muted' }, `Or, if you have yt-dlp, download just this video from ${TERMINAL}:`), command(this.manualCommand()),
       ].filter(Boolean);
@@ -1153,11 +1206,9 @@
     }
 
     settingsView() {
-      const field = (label, key, value, type, hint) => el('label', { className: 'field' },
-        el('div', { className: 'label' }, label),
-        el('input', { type, value, autocomplete: 'off', onchange: (e) => { GM_setValue(key, e.target.value.trim()); } }),
-        el('span', { className: 'muted' }, hint));
-      return [
+      const { tabs } = setting;
+      const section = (title, ...children) => el('section', {}, el('h3', {}, title), children);
+      const sections = [section('General',
         el('label', { className: 'switch' },
           el('div', {}, el('div', { className: 'label' }, 'Show Download under the video'),
             el('div', { className: 'muted' }, 'Moves it out of the ... menu, next to Save.')),
@@ -1168,13 +1219,71 @@
             GM_setValue('tabs', e.target.value);
             this.engine = setting.engine;
             this.cutError = '';
-          } }, [['both', 'Show both tabs'], ['local', 'Only this computer'], ['online', 'Only the online service']]
-            .map(([value, name]) => el('option', { value, selected: value === setting.tabs }, name)))),
-        field('Helper token', 'helperToken', setting.token, 'password', 'Shown and copied by the helper installer.'),
-        field('Helper port', 'helperPort', String(setting.port), 'number', `Only change it if you changed it in the helper's config. Default: ${DEFAULT_PORT}.`),
-        field('Online service API key (optional)', 'onlineApiKey', setting.apiKey, 'password',
-          'From video-download-api.com. With a key, online downloads run in this dialog, with no ads or new tabs. It’s a paid service.'),
-      ];
+            this.openSettings(true);
+          } }, [['both', 'This computer or the online service'], ['local', 'Only this computer'], ['online', 'Only the online service']]
+            .map(([value, name]) => el('option', { value, selected: value === tabs }, name)))))];
+
+      this.statusBox = null;
+      if (tabs !== 'online') {
+        this.statusBox = el('div', { role: 'status' });
+        this.updateHelperStatus();
+        sections.push(section('This computer', this.statusBox,
+          el('details', {}, el('summary', {}, 'Advanced'),
+            el('label', { className: 'field' }, el('div', { className: 'label' }, 'Helper port'),
+              el('input', { type: 'number', value: String(setting.port), autocomplete: 'off', onchange: (e) => {
+                GM_setValue('helperPort', e.target.value.trim());
+                this.checkHelper();
+              } }),
+              el('span', { className: 'muted' }, `Only change it if you changed it in the helper's config. Default: ${DEFAULT_PORT}.`)))));
+      }
+      if (tabs !== 'local') {
+        sections.push(section('Online service',
+          el('label', { className: 'field' }, el('div', { className: 'label' }, 'API key ', el('span', { className: 'muted' }, 'optional')),
+            el('input', { type: 'password', value: setting.apiKey, autocomplete: 'off', onchange: (e) => { GM_setValue('onlineApiKey', e.target.value.trim()); } }),
+            el('span', { className: 'muted' }, 'Downloads run in this dialog, without ads. Paid, from ',
+              el('a', { href: 'https://video-download-api.com', target: '_blank', rel: 'noopener' }, 'video-download-api.com'), '.'))));
+      }
+
+      // Asks once more, in place, before putting everything back.
+      const reset = el('button', { className: 'text reset', type: 'button', onclick: () => {
+        if (!reset.dataset.sure) {
+          reset.dataset.sure = 'yes';
+          reset.textContent = 'Click again to reset. Your token and API key stay.';
+          setTimeout(() => {
+            delete reset.dataset.sure;
+            reset.textContent = 'Reset to defaults';
+          }, 4000);
+          return;
+        }
+        for (const [key, value] of Object.entries(DEFAULTS)) GM_setValue(key, value);
+        this.readPreferences();
+        updateRowButton();
+        this.openSettings(true);
+      } }, 'Reset to defaults');
+      return [...sections, reset];
+    }
+
+    // The helper's state in the settings, updated on its own so the other fields keep their focus.
+    updateHelperStatus() {
+      const box = this.statusBox;
+      if (!box || !this.showSettings) return;
+      const { helper } = this;
+      if (!helper) {
+        box.replaceChildren(el('p', { className: 'muted' }, 'Connecting to the helper…'));
+        return;
+      }
+      if (helper.problem) {
+        box.replaceChildren(...this.problemView(), ...(helper.problem === 'missing' ? [] : [this.tokenField()]));
+        return;
+      }
+      const change = el('button', { className: 'text', type: 'button', onclick: () => {
+        const field = this.tokenField();
+        change.replaceWith();
+        box.append(field);
+        field.querySelector('input').focus();
+      } }, 'Change token');
+      box.replaceChildren(...(helper.outdated ? [this.updateNotice()] : []),
+        el('div', { className: 'connected' }, icon('connected'), el('span', {}, 'Connected'), el('span', { className: 'muted' }, `Helper ${helper.version}`), change));
     }
 
     onlineEmbed() {
@@ -1220,11 +1329,7 @@
       const wide = (...buttons) => el('div', { className: 'wide' }, buttons);
       const actions = (text, ...buttons) => el('div', { className: 'actions' }, el('div', { className: 'muted' }, text), buttons);
       if (this.showSettings) {
-        this.footer.replaceChildren(actions('', button('Done', () => {
-          this.showSettings = false;
-          this.render();
-          this.checkHelper();
-        }, true)));
+        this.footer.replaceChildren();
         return;
       }
 

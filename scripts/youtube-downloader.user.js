@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.4
+// @version      2026-12-24.5
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -662,12 +662,12 @@
       const format = audio || (height === 2160 ? '4k' : ONLINE_FORMATS[height]);
       const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '0f0f0f',
         css: `data:text/css,${encodeURIComponent(ONLINE_BUTTON_CSS)}` });
-      const openSettings = () => { this.showSettings = true; this.render(); };
       return [
         el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer' }),
         el('div', { className: 'muted' },
-          'Free, but savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save. ',
-          el('button', { className: 'text', type: 'button', onclick: openSettings }, 'Use an API key'), ' to stay on this page.')];
+          'savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save. For no ads or new tabs, ',
+          el('button', { className: 'text', type: 'button', onclick: () => this.setEngine('local') },
+            setting.token ? 'download on this computer' : 'set up downloads on this computer'), '.')];
     }
 
     renderFooter() {

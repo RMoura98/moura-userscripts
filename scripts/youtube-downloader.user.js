@@ -665,7 +665,7 @@
     html.moura-download-in-row ytd-watch-metadata ytd-download-button-renderer,
     html.moura-download-in-row.moura-video-menu ytd-menu-service-item-download-renderer { display: none !important; }
     #${ROW_BUTTON_ID} { flex: none; margin-left: 8px; }
-    #${ROW_BUTTON_ID} svg { width: 100%; height: 100%; pointer-events: none; }
+    #${ROW_BUTTON_ID} svg { display: block; width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
   ` }));
 
   // YouTube reuses one popup for every "..." menu, so remember which one was opened last.

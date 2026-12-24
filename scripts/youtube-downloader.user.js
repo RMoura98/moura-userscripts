@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.16
+// @version      2026-12-24.17
 // @description  Makes YouTube's Download button open a dialog for video, audio, clips, GIFs and subtitles, with SponsorBlock skipping. Downloads with yt-dlp through a small free helper you install on your computer, or with an online service that shows ads.
 // @antifeature  ads The optional online service (savenow.to) opens ad tabs when you use its free button. Downloads on your computer have no ads.
 // @match        https://www.youtube.com/*
@@ -86,11 +86,13 @@
     get port() { return Number(GM_getValue('helperPort', DEFAULT_PORT)) || DEFAULT_PORT; },
     get rowButton() { return Boolean(GM_getValue('rowButton', false)); },
     get shortsButton() { return Boolean(GM_getValue('shortsButton', true)); },
+    // What the dialog starts with: null for the last used choices, or fixed ones as { type, height, audio, withSubtitles, skipSponsors }.
+    get startWith() { return GM_getValue('startWith', null); },
     get apiKey() { return String(GM_getValue('onlineApiKey', '')).trim(); },
   };
   // What "Reset to defaults" puts back. The token, port and API key stay: without them downloads stop working.
   const DEFAULTS = {
-    tabs: 'both', engine: 'local', rowButton: false, shortsButton: true, type: 'video', height: 1080, audio: 'mp3', gifWidth: 480, subtitleFile: 'srt',
+    tabs: 'both', engine: 'local', rowButton: false, shortsButton: true, startWith: null, type: 'video', height: 1080, audio: 'mp3', gifWidth: 480, subtitleFile: 'srt',
     withSubtitles: false, subtitleLanguage: 'en', audioLanguage: '', exactClip: true, skipSponsors: false, skipSegments: ['sponsor'],
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -525,7 +527,8 @@
     .command { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--fill); }
     .command code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/18px "Roboto Mono", Menlo, monospace; }
     a { color: var(--link); text-decoration: none; }
-    footer { padding: 4px 24px 8px; }
+    footer { padding: 4px 24px 0; }
+    footer:empty { padding-bottom: 8px; }
     footer p.muted { margin-bottom: 8px; text-align: center; }
     .back { margin-left: -12px; }
     .settings section { padding-bottom: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
@@ -540,7 +543,7 @@
     .sponsor[hidden] { display: none; }
     .sponsor:hover { color: var(--text); }
     .sponsor svg { width: 14px; height: 14px; fill: #db61a2; }
-    .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
     .actions .muted { flex: 1; }
     .wide { display: flex; gap: 8px; margin-bottom: 8px; }
     .wide .pill { flex: 1; }
@@ -629,21 +632,22 @@
 
     readPreferences() {
       const { video } = this;
+      const start = (key, fallback) => setting.startWith?.[key] ?? GM_getValue(key, fallback);
       this.engine = setting.engine;
-      this.type = GM_getValue('type', 'video');
-      this.audio = GM_getValue('audio', 'mp3');
-      this.withSubtitles = GM_getValue('withSubtitles', false);
+      this.type = start('type', 'video');
+      this.audio = start('audio', 'mp3');
+      this.withSubtitles = start('withSubtitles', false);
       const codes = video.subtitles.map((s) => s.code);
       const language = GM_getValue('subtitleLanguage', 'en');
       this.subtitles = codes.find((c) => c === language) || codes.find((c) => /^en\b/.test(c)) || codes[0] || '';
       this.subtitleFile = GM_getValue('subtitleFile', 'srt');
       this.gifWidth = GM_getValue('gifWidth', 480);
-      this.skipping = GM_getValue('skipSponsors', false);
+      this.skipping = start('skipSponsors', false);
       this.exactClip = GM_getValue('exactClip', true);
       this.segments = GM_getValue('skipSegments', ['sponsor']).filter((name) => SEGMENTS[name]);
       const dub = GM_getValue('audioLanguage', '');
       this.audioLanguage = video.audioTracks.some((t) => !t.original && t.code === dub) ? dub : '';
-      const wanted = GM_getValue('height', 1080);
+      const wanted = start('height', 1080);
       const heights = video.qualities.map((q) => q.height);
       this.height = heights.find((h) => h <= wanted) || heights[heights.length - 1];
     }
@@ -1230,7 +1234,8 @@
             this.cutError = '';
             this.openSettings(true);
           } }, [['both', 'This computer or the online service'], ['local', 'Only this computer'], ['online', 'Only the online service']]
-            .map(([value, name]) => el('option', { value, selected: value === tabs }, name)))))];
+            .map(([value, name]) => el('option', { value, selected: value === tabs }, name))))),
+      section('New downloads', ...this.startFields())];
 
       this.statusBox = null;
       if (tabs !== 'online') {
@@ -1271,6 +1276,36 @@
         this.openSettings(true);
       } }, 'Reset to defaults');
       return [...sections, reset];
+    }
+
+    // Whether the dialog opens with the last used choices or always with the same ones.
+    startFields() {
+      const { startWith } = setting;
+      const save = (value) => {
+        GM_setValue('startWith', value);
+        this.readPreferences();
+      };
+      const choose = (label, options, value, onchange, hint) => el('label', { className: 'field' }, el('div', { className: 'label' }, label),
+        el('select', { onchange: (e) => onchange(options[e.target.selectedIndex][0]) },
+          options.map(([key, name]) => el('option', { value: String(key), selected: key === value }, name))),
+        hint && el('span', { className: 'muted' }, hint));
+      const field = (label, key, options, hint) => choose(label, options, startWith[key], (value) => save({ ...setting.startWith, [key]: value }), hint);
+      const toggle = (label, key) => el('label', { className: 'switch' }, el('div', { className: 'label' }, label),
+        el('input', { type: 'checkbox', role: 'switch', checked: startWith[key], onchange: (e) => save({ ...setting.startWith, [key]: e.target.checked }) }));
+      const mode = choose('Start with', [['last', 'What I used last'], ['fixed', 'My defaults']], startWith ? 'fixed' : 'last', (value) => {
+        // The defaults begin as what's in use now, so turning them on changes nothing by itself.
+        save(value === 'last' ? null : {
+          type: GM_getValue('type', 'video'), height: GM_getValue('height', 1080), audio: GM_getValue('audio', 'mp3'),
+          withSubtitles: GM_getValue('withSubtitles', false), skipSponsors: GM_getValue('skipSponsors', false),
+        });
+        this.openSettings(true);
+      }, startWith && 'Languages, GIF size and other details stay as you last set them.');
+      if (!startWith) return [mode];
+      return [mode,
+        field('Type', 'type', [['video', 'Video'], ['audio', 'Audio'], ['gif', 'GIF'], ['subtitles', 'Subtitles']]),
+        field('Video quality', 'height', HEIGHTS.map((h) => [h, `${h}p`]), 'Or the next one down that the video has.'),
+        field('Audio format', 'audio', [['mp3', 'MP3'], ['m4a', 'M4A']]),
+        toggle('Subtitles in the video', 'withSubtitles'), toggle('Skip segments', 'skipSponsors')];
     }
 
     // The helper's state in the settings, updated on its own so the other fields keep their focus.

@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.10
+// @version      2026-12-24.11
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -586,8 +586,7 @@
       this.subtitleFile = GM_getValue('subtitleFile', 'srt');
       this.gifWidth = GM_getValue('gifWidth', 480);
       this.skipping = GM_getValue('skipSponsors', false);
-      this.exactCuts = GM_getValue('exactCuts', false); // when skipping segments in a full video
-      this.exactClip = GM_getValue('exactClip', true); // when cutting a clip
+      this.exactClip = GM_getValue('exactClip', true);
       this.segments = GM_getValue('skipSegments', ['sponsor']).filter((name) => SEGMENTS[name]);
       const dub = GM_getValue('audioLanguage', '');
       this.audioLanguage = video.audioTracks.some((t) => !t.original && t.code === dub) ? dub : '';
@@ -690,7 +689,7 @@
         ...(this.kind === 'audio' ? { audio: this.audio } : { height: this.height, subtitles: this.withSubtitles ? this.subtitles : '' }),
         audioLanguage: this.can('audio-language') ? this.audioLanguage : '',
         skipSegments: this.skipping && this.can('sponsors') && (!this.cutting || this.can('cut-segments')) && (this.can('segments') ? this.segments : ['sponsor']),
-        exactCuts: this.kind === 'video' && this.can('segments') ? this.exactNeeded || (this.cutting ? this.exactClip : this.exactCuts) : null,
+        exactCuts: this.kind === 'video' && this.can('segments') ? this.exactNeeded || (this.cutting && this.exactClip) : null,
       };
     }
 
@@ -837,14 +836,14 @@
       } }, this.video.subtitles.map((s) => el('option', { value: s.code, selected: s.code === this.subtitles }, s.name)));
     }
 
-    exactToggle(key, whenOff) {
+    exactToggle() {
       const needed = this.exactNeeded;
       const reason = this.withSubtitles && this.subtitles ? 'Needed to keep the subtitles in sync.' : 'Needed to skip segments inside a cut.';
-      const node = this.toggle('Exact cuts', this[key] || needed, () => {
-        this[key] = !this[key];
-        GM_setValue(key, this[key]);
+      const node = this.toggle('Exact cuts', this.exactClip || needed, () => {
+        this.exactClip = !this.exactClip;
+        GM_setValue('exactClip', this.exactClip);
         this.render();
-      }, `Takes longer. ${needed ? reason : whenOff}`);
+      }, `Takes longer. ${needed ? reason : 'When off, it can start a few seconds early.'}`);
       node.querySelector('input').disabled = needed;
       return node;
     }
@@ -872,7 +871,7 @@
         }));
         if (cut.on) {
           nodes.push(...this.cutEditor());
-          if (this.kind === 'video' && this.can('cut-segments')) nodes.push(this.exactToggle('exactClip', 'When off, it can start a few seconds early.'));
+          if (this.kind === 'video' && this.can('cut-segments')) nodes.push(this.exactToggle());
         }
       }
       if (this.can('sponsors') && (!this.cutting || this.can('cut-segments'))) {
@@ -882,8 +881,10 @@
           this.render();
         };
         const choosing = this.can('segments');
+        // Without re-encoding, a whole video can only be split at certain frames.
+        const rough = this.skipping && this.kind === 'video' && !this.exactNeeded;
         nodes.push(this.toggle(choosing ? 'Skip segments' : 'Skip sponsors', this.skipping, () => setSkipping(!this.skipping),
-          'Removes parts that SponsorBlock users have marked.'));
+          `Removes parts that SponsorBlock users have marked.${rough ? ' A few seconds of them can remain.' : ''}`));
         if (choosing && this.skipping) {
           nodes.push(el('div', { className: 'chips small', role: 'group', 'aria-label': 'Segments to skip' }, Object.entries(SEGMENTS).map(([name, [title, hint]]) => {
             const on = this.segments.includes(name);
@@ -896,7 +897,6 @@
               this.body.querySelector(`[data-segment="${name}"]`)?.focus();
             } }, title);
           })));
-          if (this.kind === 'video' && !this.cutting) nodes.push(this.exactToggle('exactCuts', 'When off, a few seconds of a skipped part can remain.'));
         }
       }
       return nodes;

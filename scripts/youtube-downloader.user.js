@@ -39,9 +39,10 @@
     .progress-button { display: flex; align-items: center; justify-content: center; border-radius: 18px; box-shadow: none; font: 500 14px/20px Roboto, Arial, sans-serif; }
     #percentageText { position: static; transform: none; width: auto; margin: 0; padding: 0; font-size: 14px; white-space: nowrap; }
     #percentageText svg, #buttonTitle { display: none; }
-    .header { top: auto; bottom: 0; left: 0; pointer-events: none; }
+    .header { position: absolute; z-index: 3; top: auto; bottom: 0; left: 0; width: 100%; height: 3px; pointer-events: none; }
+    #downloadButton, .progress-button { height: 100vh; }
     .progress-container { background: transparent; }
-    .progress-bar { background: #f03; }`;
+    .progress-bar { height: 3px; background: #f03; }`;
   // YouTube's Download entry in the "..." menu, and the button it uses when there's room.
   const NATIVE_DOWNLOAD = 'ytd-menu-service-item-download-renderer, ytd-download-button-renderer';
   const ROW_BUTTON_ID = 'moura-download-btn';
@@ -319,6 +320,7 @@
       border-radius: 12px; overflow: auto; background: var(--base); color: var(--text);
       font: 400 14px/20px Roboto, Arial, sans-serif; box-shadow: 0 4px 32px rgba(0,0,0,.25);
     }
+    dialog:focus { outline: none; }
     dialog::backdrop { background: rgba(0,0,0,.5); }
     header { display: flex; align-items: center; padding: 12px 12px 4px 24px; }
     h2 { flex: 1; margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; }
@@ -428,7 +430,7 @@
       this.host = host;
       this.body = el('div');
       this.footer = el('footer');
-      this.element = el('dialog', { 'aria-label': 'Download', onclose: () => this.destroy() }, this.body, this.footer);
+      this.element = el('dialog', { 'aria-label': 'Download', autofocus: true, onclose: () => this.destroy() }, this.body, this.footer);
       // A press that starts and ends on the backdrop closes it, like YouTube's own dialogs.
       let pressedOutside = false;
       this.element.addEventListener('pointerdown', (e) => { pressedOutside = e.target === this.element; });

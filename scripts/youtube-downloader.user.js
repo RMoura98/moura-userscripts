@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.5
+// @version      2026-12-24.6
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -57,7 +57,8 @@
   };
 
   const setting = {
-    get engine() { return GM_getValue('engine', 'local'); },
+    get tabs() { return GM_getValue('tabs', 'both'); }, // both, local or online
+    get engine() { return this.tabs === 'both' ? GM_getValue('engine', 'local') : this.tabs; },
     get token() { return String(GM_getValue('helperToken', '')).trim(); },
     get port() { return Number(GM_getValue('helperPort', DEFAULT_PORT)) || DEFAULT_PORT; },
     get rowButton() { return Boolean(GM_getValue('rowButton', false)); },
@@ -297,6 +298,7 @@
 
   function formatSize(bytes) {
     if (!bytes) return '';
+    if (bytes < 1e6) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
     return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
   }
 
@@ -540,9 +542,9 @@
               el('img', { src: `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`, alt: '' }),
               video.seconds > 0 && el('span', {}, formatTime(video.seconds))),
             el('div', {}, el('div', { className: 'title' }, video.title || 'YouTube video'), el('div', { className: 'muted' }, video.channel))),
-          el('div', { className: 'tabs', role: 'tablist' }, tab('local', 'On this computer'), tab('online', 'Online service')),
+          setting.tabs === 'both' && el('div', { className: 'tabs', role: 'tablist' }, tab('local', 'On this computer'), tab('online', 'Online service')),
           el('div', { className: 'body' }, this.mainView()),
-        ]));
+        ].filter(Boolean)));
       this.renderFooter();
     }
 
@@ -555,7 +557,33 @@
       return this.optionsView();
     }
 
+    // Shows a size that follows the cut while you type. "~" marks an estimate.
+    sizeLabel(bytes, estimate = false) {
+      const node = el('span');
+      this.sizes.push({ node, bytes, estimate });
+      return node;
+    }
+
+    updateSizes() {
+      const { seconds } = this.video;
+      let share = 1;
+      try {
+        const cut = seconds && this.readCut();
+        if (cut) share = ((cut.end ?? seconds) - (cut.start ?? 0)) / seconds;
+      } catch { /* times still being typed: keep showing the full size */ }
+      for (const { node, bytes, estimate } of this.sizes) {
+        node.textContent = bytes ? `${estimate || share < 1 ? '~' : ''}${formatSize(bytes * share)}` : '';
+      }
+    }
+
     optionsView() {
+      this.sizes = [];
+      const nodes = this.optionNodes();
+      this.updateSizes();
+      return nodes;
+    }
+
+    optionNodes() {
       const chip = (label, pressed, onclick, detail, iconName) => el('button', {
         className: 'chip', type: 'button', 'aria-pressed': String(pressed), onclick,
       }, iconName && icon(iconName), label, detail && el('small', {}, detail));
@@ -570,9 +598,12 @@
           chip('Audio only', this.type === 'audio', pick('type', 'audio'), '', 'audio')),
       ];
       if (this.type === 'audio') {
+        // The helper makes MP3s at LAME's best variable quality, around 245 kbit/s.
+        const mp3Size = this.engine === 'local' ? this.video.seconds * 245000 / 8 : 0;
+        const m4aSize = this.engine === 'local' ? this.video.audioSize : 0;
         nodes.push(el('div', { className: 'label' }, 'Format'), el('div', { className: 'chips' },
-          chip('MP3', this.audio === 'mp3', pick('audio', 'mp3'), 'plays anywhere'),
-          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), "YouTube's original")), ...this.cutView());
+          chip('MP3', this.audio === 'mp3', pick('audio', 'mp3'), mp3Size ? ['plays anywhere · ', this.sizeLabel(mp3Size, true)] : 'plays anywhere'),
+          chip('M4A', this.audio === 'm4a', pick('audio', 'm4a'), m4aSize ? ["YouTube's original · ", this.sizeLabel(m4aSize)] : "YouTube's original")), ...this.cutView());
         return nodes;
       }
       const qualities = this.video.qualities.filter((q) => this.engine === 'local'
@@ -580,7 +611,7 @@
         || (ONLINE_FORMATS[q.height] && (setting.apiKey || q.height !== 1440)));
       if (qualities.length && !qualities.some((q) => q.height === this.height)) this.height = qualities[qualities.length - 1].height;
       nodes.push(el('div', { className: 'label' }, 'Quality'), el('div', { className: 'chips' }, qualities.map((q) =>
-        chip(`${q.height}p${q.fps}`, q.height === this.height, pick('height', q.height), formatSize(q.size)))));
+        chip(`${q.height}p${q.fps}`, q.height === this.height, pick('height', q.height), q.size && this.sizeLabel(q.size)))));
       if (this.engine === 'local' && this.video.subtitles.length) {
         nodes.push(this.toggle('Subtitles', this.withSubtitles, pick('withSubtitles', !this.withSubtitles)));
         if (this.withSubtitles) {
@@ -618,11 +649,12 @@
       }
       const field = (key, name, placeholder) => {
         const input = el('input', { type: 'text', value: cut[key], placeholder, autocomplete: 'off', 'aria-label': `Cut ${name.toLowerCase()}`,
-          oninput: () => { cut[key] = input.value; this.clearCutError(); } });
+          oninput: () => { cut[key] = input.value; this.updateSizes(); this.clearCutError(); } });
         const now = el('button', { className: 'now', type: 'button', title: 'Use the time the player is at', onclick: () => {
           const player = unsafeWindow.document.getElementById('movie_player');
           const tenths = Math.floor(player.getCurrentTime() * 10);
           input.value = cut[key] = formatTime(Math.floor(tenths / 10)) + (tenths % 10 ? `.${tenths % 10}` : '');
+          this.updateSizes();
           this.clearCutError();
         } }, 'Now');
         return el('div', { className: 'time' }, el('span', { className: 'muted' }, name), input, getPlayerResponse(this.video.id) && now);
@@ -680,6 +712,13 @@
             el('div', { className: 'muted' }, 'Moves it out of the ... menu, next to Save.')),
           el('input', { type: 'checkbox', role: 'switch', checked: setting.rowButton,
             onchange: (e) => { GM_setValue('rowButton', e.target.checked); updateRowButton(); } })),
+        el('label', { className: 'field' }, el('div', { className: 'label' }, 'Download with'),
+          el('select', { onchange: (e) => {
+            GM_setValue('tabs', e.target.value);
+            this.engine = setting.engine;
+            this.cutError = '';
+          } }, [['both', 'Show both tabs'], ['local', 'Only this computer'], ['online', 'Only the online service']]
+            .map(([value, name]) => el('option', { value, selected: value === setting.tabs }, name)))),
         field('Helper token', 'helperToken', setting.token, 'password', 'Shown and copied by the helper installer.'),
         field('Helper port', 'helperPort', String(setting.port), 'number', `Only change it if you changed it in the helper's config. Default: ${DEFAULT_PORT}.`),
         field('Online service API key (optional)', 'onlineApiKey', setting.apiKey, 'password',
@@ -698,9 +737,10 @@
           el('iframe', { src: `${ONLINE_HOST}/api/button/?${query}`, title: 'Online download service', referrerPolicy: 'no-referrer',
             onload: (e) => e.target.classList.add('loaded') })),
         el('div', { className: 'muted' },
-          'savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save. For no ads or new tabs, ',
-          el('button', { className: 'text', type: 'button', onclick: () => this.setEngine('local') },
-            setting.token ? 'download on this computer' : 'set up downloads on this computer'), '.')];
+          'savenow.to opens an ad tab when you click. Its button shows the progress; click it again at the end to save.',
+          ...(setting.tabs === 'both' ? [' For no ads or new tabs, ',
+            el('button', { className: 'text', type: 'button', onclick: () => this.setEngine('local') },
+              setting.token ? 'download on this computer' : 'set up downloads on this computer'), '.'] : []))];
     }
 
     renderFooter() {

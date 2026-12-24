@@ -344,7 +344,7 @@ Shows when each message in a Gemini chat was sent: the date and time sit under y
 
 Makes YouTube's own **Download** button (in the **...** menu under a video) open a download dialog instead of the Premium offer, in YouTube's style, light or dark. Pick video or audio only, the quality (with its approximate size) and subtitles.
 
-There are two ways to download, and the dialog remembers the one you used last:
+There are two ways to download. The dialog remembers the one you used last, or you can pick one under **Download with** in its settings to hide the other:
 
 - **On this computer:** `yt-dlp` runs on your computer (macOS, Windows or Linux) through a small local helper. Up to 4K MP4, MP3 or M4A, embedded subtitles, live progress and cancel. Turn on **Cut** to download only part of a video, to the exact moment; **Now** fills in the time the player is at. Files go to your Downloads folder.
 - **Online service:** nothing to install. Shows the savenow.to (loader.to) button for the quality you picked. The service sees which video you download, and its free button opens ad tabs. With your own [video-download-api.com](https://video-download-api.com) API key (paid), set in the dialog's settings, the whole download runs in the dialog, with progress and no new tabs.

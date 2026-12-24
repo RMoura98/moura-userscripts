@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.1
+// @version      2026-12-24.2
 // @description  Makes YouTube's Download button open a dialog with quality, audio and subtitle options, then downloads with yt-dlp on your computer or an online service.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -372,8 +372,8 @@
     .bar div { height: 100%; border-radius: 2px; background: #f03; transition: width .4s; }
     .error { color: var(--error); }
     iframe { flex: none; display: block; width: 190px; height: 36px; border: 0; border-radius: 18px; }
-    .bar.waiting div { width: 30%; animation: waiting 1.2s ease-in-out infinite alternate; }
-    @keyframes waiting { from { margin-left: 0; } to { margin-left: 70%; } }
+    .bar.waiting div { width: 40%; transition: none; animation: waiting 1.4s ease-in-out infinite; }
+    @keyframes waiting { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
     .text { padding: 0; color: var(--link); }
     .toast { position: fixed; left: 24px; bottom: 24px; max-width: 400px; margin: 0; padding: 12px 16px; border: 0; border-radius: 8px;
       background: var(--text); color: var(--text-inverse); font: 400 14px/20px Roboto, Arial, sans-serif; }
@@ -627,10 +627,19 @@
         const left = job.eta ? ` · ${formatTime(job.eta)} left` : '';
         const text = job.state === 'starting' ? 'Starting…'
           : job.state === 'processing' ? 'Finishing the file…' : `${Math.floor(job.percent)}%${speed}${left}`;
-        const fill = el('div');
+        // Updated in place: rebuilding it on every progress check would restart the animation.
+        if (this.progress?.job !== job || !this.progress.bar.isConnected) {
+          const fill = el('div');
+          const bar = el('div', { className: 'bar' }, fill);
+          const status = el('div', { className: 'muted' });
+          this.progress = { job, bar, fill, status };
+          this.footer.replaceChildren(bar, el('div', { className: 'actions' }, status, button('Cancel', () => cancelJob(job))));
+        }
+        const { bar, fill, status } = this.progress;
         const waiting = !job.percent && job.state !== 'processing';
-        if (!waiting) fill.style.width = `${job.percent}%`;
-        this.footer.replaceChildren(el('div', { className: waiting ? 'bar waiting' : 'bar' }, fill), actions(text, button('Cancel', () => cancelJob(job))));
+        bar.classList.toggle('waiting', waiting);
+        fill.style.width = waiting ? '' : `${job.percent}%`;
+        status.textContent = text;
         return;
       }
       if (job?.state === 'done') {

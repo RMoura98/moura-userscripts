@@ -94,7 +94,8 @@ def build_command(options, config, temp_dir):
         ]
         if options.get("subtitles"):
             language = options["subtitles"]
-            command += ["--write-subs", "--write-auto-subs", "--embed-subs",
+            # Without --write-subs, the subtitle file is removed once it is embedded.
+            command += ["--write-auto-subs", "--embed-subs",
                         "--sub-langs", f"{language},{language}-orig"]
     command += [str(arg) for arg in config["yt_dlp_args"]]
     return command + ["--", "https://www.youtube.com/watch?v=" + options["videoId"]]

@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24.17
+// @version      2026-12-25
 // @description  Makes YouTube's Download button open a dialog for video, audio, clips, GIFs and subtitles, with SponsorBlock skipping. Downloads with yt-dlp through a small free helper you install on your computer, or with an online service that shows ads.
 // @antifeature  ads The optional online service (savenow.to) opens ad tabs when you use its free button. Downloads on your computer have no ads.
 // @match        https://www.youtube.com/*
@@ -47,16 +47,20 @@
   const GIF_WIDTHS = { Small: 320, Medium: 480, Large: 640 };
   const GIF_MAX_SECONDS = 30; // the helper has the same limit
   const ONLINE_FORMATS = { 2160: 'mp44k', 1440: '1440', 1080: '1080', 720: '720', 480: '480', 360: '360' };
-  // Look of the service's keyless button, passed through its own "css" option.
-  const ONLINE_BUTTON_CSS = `
-    body, button { font-family: Arial, sans-serif; }
-    #downloadButton { display: block; height: 100%; text-decoration: none; }
-    .progress-button { display: flex; align-items: center; justify-content: center; border-radius: 18px; box-shadow: none; font: 500 14px/20px Arial, sans-serif; }
+  // Makes the service's keyless button look like the dialog's own, passed through its "css" option.
+  // It's another site's page, so it can't see YouTube's colours or font and needs them spelled out.
+  const onlineButtonCss = (background, text) => `
+    @import url("https://fonts.googleapis.com/css2?family=Roboto:wght@500&display=block");
+    body, button { font-family: Roboto, Arial, sans-serif; }
+    body { border-radius: 18px; }
+    #downloadButton { display: block; text-decoration: none; }
+    #downloadButton, .progress-button { height: 100vh; }
+    #downloadButton:hover .progress-button { filter: none; }
+    .progress-button { display: flex; align-items: center; justify-content: center; border-radius: 18px; box-shadow: none;
+      background: ${background} !important; color: ${text} !important; font: 500 14px/20px Roboto, Arial, sans-serif; }
     #percentageText { position: static; transform: none; width: auto; margin: 0; padding: 0; font-size: 14px; white-space: nowrap; }
     #percentageText svg, #buttonTitle { display: none; }
     .header { position: absolute; z-index: 3; top: auto; bottom: 0; left: 0; width: 100%; height: 3px; background: transparent; pointer-events: none; }
-    body { border-radius: 18px; }
-    #downloadButton, .progress-button { height: 100vh; }
     .progress-container { background: transparent; }
     .progress-bar { height: 3px; background: #f03; }`;
   // YouTube's Download entry in the "..." menu, and the button it uses when there's room.
@@ -84,7 +88,7 @@
     get engine() { return this.tabs === 'both' ? GM_getValue('engine', 'local') : this.tabs; },
     get token() { return String(GM_getValue('helperToken', '')).trim(); },
     get port() { return Number(GM_getValue('helperPort', DEFAULT_PORT)) || DEFAULT_PORT; },
-    get rowButton() { return Boolean(GM_getValue('rowButton', false)); },
+    get rowButton() { return Boolean(GM_getValue('rowButton', true)); },
     get shortsButton() { return Boolean(GM_getValue('shortsButton', true)); },
     // What the dialog starts with: null for the last used choices, or fixed ones as { type, height, audio, withSubtitles, skipSponsors }.
     get startWith() { return GM_getValue('startWith', null); },
@@ -92,7 +96,7 @@
   };
   // What "Reset to defaults" puts back. The token, port and API key stay: without them downloads stop working.
   const DEFAULTS = {
-    tabs: 'both', engine: 'local', rowButton: false, shortsButton: true, startWith: null, type: 'video', height: 1080, audio: 'mp3', gifWidth: 480, subtitleFile: 'srt',
+    tabs: 'both', engine: 'local', rowButton: true, shortsButton: true, startWith: null, type: 'video', height: 1080, audio: 'mp3', gifWidth: 480, subtitleFile: 'srt',
     withSubtitles: false, subtitleLanguage: 'en', audioLanguage: '', exactClip: true, skipSponsors: false, skipSegments: ['sponsor'],
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -555,8 +559,9 @@
     .bar div { height: 100%; border-radius: 2px; background: #f03; transition: width .4s; }
     .error { color: var(--error); }
     /* Looks like the service's button while that one loads, so switching options doesn't flicker. */
-    .online { position: relative; height: 36px; margin-bottom: 8px; border-radius: 18px; background: #0f0f0f; color: #fff;
-      font: 500 14px/36px Arial, sans-serif; text-align: center; overflow: hidden; }
+    .online { position: relative; height: 36px; margin-bottom: 8px; border-radius: 18px; background: var(--text); color: var(--text-inverse);
+      font-weight: 500; line-height: 36px; text-align: center; overflow: hidden; }
+    .online:hover { opacity: .85; }
     .online iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none; transition: opacity .15s; }
     .online iframe.loaded { opacity: 1; pointer-events: auto; }
     .bar.waiting div { width: 40%; transition: none; animation: waiting 1.4s ease-in-out infinite; }
@@ -1334,8 +1339,10 @@
     onlineEmbed() {
       const { audio, height } = this.choice;
       const format = audio || (height === 2160 ? '4k' : ONLINE_FORMATS[height]);
-      const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format, color: '0f0f0f',
-        css: `data:text/css,${encodeURIComponent(ONLINE_BUTTON_CSS)}` });
+      const styles = getComputedStyle(this.footer);
+      const color = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
+      const query = new URLSearchParams({ url: `https://www.youtube.com/watch?v=${this.video.id}`, f: format,
+        css: `data:text/css,${encodeURIComponent(onlineButtonCss(color('--text', '#0f0f0f'), color('--text-inverse', '#fff')))}` });
       return [
         el('div', { className: 'online' },
           el('span', { 'aria-hidden': 'true' }, `Download ${this.formatName}`),

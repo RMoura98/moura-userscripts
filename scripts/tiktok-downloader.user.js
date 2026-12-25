@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.4
+// @version      2026-12-25.5
 // @description  Adds a Save button to TikTok's share buttons that saves the video without a watermark, or a post's photos. With a small free helper on your computer it also saves the best quality, clips, GIFs and audio.
 // @match        https://www.tiktok.com/*
 // @run-at       document-idle
@@ -16,7 +16,7 @@
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/557b000302da620adfb6732d55489858930f1649/lib/download-helper.js#sha256=/48o2VKY2ongS3qHFXjC5RWJkjgNYUPgjTPKk+mQJQk=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-dialog.js#sha256=1No/GzRiHtCQgrYu7p6ofsiws+0bIaHjkGTlMLVW4Wo=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/cut-editor.js#sha256=199uaaXxNErTocxDvvpiWes8C3GVFj2EKjc7QHcZSKk=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/557b000302da620adfb6732d55489858930f1649/lib/media-downloader.js#sha256=lpGmjvjZi2IksboyArZmhhoNoucCoPsWqTrL/yXRb88=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2f94fad72994d00289a3f23f6d8d9034fd39d983/lib/media-downloader.js#sha256=I5NzkCdZhsqAJ4s4wJK4mrS0g2hqVY83f+3ajCVCGRA=
 // @grant        unsafeWindow
 // @grant        GM_addStyle
 // @grant        GM_getValue
@@ -92,7 +92,7 @@
   const downloader = createDownloader({
     site: 'TikTok',
     offers: 'The best quality, clips, GIFs and audio',
-    version: '2026-12-25.2', // the first helper that takes files: VERSION in server.py
+    version: '2026-12-25.3', // the first helper that saves through the browser: VERSION in server.py
     feature: 'files',
     getBlob: (file) => fetchBlob(file.url),
     async toMedia(video, audio, setting) {

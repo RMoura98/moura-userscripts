@@ -736,7 +736,7 @@
     .moura-queue-list { overflow-y: auto; padding-bottom: 8px; scrollbar-width: thin; }
     .moura-queue-empty { padding: 24px 32px 32px; color: var(--mq-sub); text-align: center; }
     .moura-queue-row { position: relative; }
-    .moura-queue-row:hover, .moura-queue-row:focus-within, .moura-queue-row[data-current="true"] { background: var(--mq-chip); }
+    .moura-queue-row:hover, .moura-queue-row:focus-within, .moura-queue-row[data-current] { background: var(--mq-chip); }
     .moura-queue-row a { display: flex; gap: 10px; padding: 6px 48px 6px 16px; color: inherit; text-decoration: none; }
     .moura-queue-thumb { position: relative; flex: none; width: 112px; height: 63px; overflow: hidden; border-radius: 8px; background: var(--mq-chip); }
     .moura-queue-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }

@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.2
+// @version      2026-12-25.3
 // @description  Adds a Download button next to Save on Instagram posts and reels that saves the photo or video, or a whole carousel. With a small free helper on your computer it also saves 1080p, clips, GIFs and audio.
 // @match        https://www.instagram.com/*
 // @run-at       document-idle
@@ -13,10 +13,10 @@
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/format.js#sha256=Ht26tqliKHi92eJmb8K+dtbBpc02xvbrkO6kI0ijsSk=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-helper.js#sha256=6YjgI7zOlgXuI3OylU+xxLJbJoxPm0TufAkGmd2L6ZM=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/557b000302da620adfb6732d55489858930f1649/lib/download-helper.js#sha256=/48o2VKY2ongS3qHFXjC5RWJkjgNYUPgjTPKk+mQJQk=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-dialog.js#sha256=1No/GzRiHtCQgrYu7p6ofsiws+0bIaHjkGTlMLVW4Wo=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/cut-editor.js#sha256=199uaaXxNErTocxDvvpiWes8C3GVFj2EKjc7QHcZSKk=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/media-downloader.js#sha256=V0OkLq3T8RZt3rPpNAG2Hg/qBau21npx7EjP+EJSGZA=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/557b000302da620adfb6732d55489858930f1649/lib/media-downloader.js#sha256=lpGmjvjZi2IksboyArZmhhoNoucCoPsWqTrL/yXRb88=
 // @grant        GM_addStyle
 // @grant        GM_getValue
 // @grant        GM_setValue

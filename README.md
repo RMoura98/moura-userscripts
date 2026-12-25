@@ -352,7 +352,7 @@ Makes YouTube's own **Download** button (moved out of the **...** menu, to the r
 
 There are two ways to download. The dialog remembers the one you used last, or you can pick one under **Download with** in its settings to hide the other:
 
-- **On this computer:** `yt-dlp` runs on your computer (macOS, Windows or Linux) through a small local helper. Up to 4K MP4, MP3 or M4A, embedded subtitles, live progress and cancel. Files go to your Downloads folder. It can also:
+- **On this computer:** `yt-dlp` runs on your computer (macOS, Windows or Linux) through a small local helper. Up to 4K MP4, MP3 or M4A, embedded subtitles, live progress and cancel. Files show up in your browser's downloads while they're being made. It can also:
   - **Cut** a video to the exact moment: drag the handles on a timeline of preview frames, pick a chapter, or type the times (**Now** fills in the player's).
   - Save a clip of up to 30 seconds as a **GIF**.
   - **Skip segments** that [SponsorBlock](https://sponsor.ajay.app) users have marked: sponsors, self-promotion, reminders, intros, outros and more. You choose which. Works on a cut too.
@@ -395,7 +395,8 @@ irm https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yt
 - It sets up `yt-dlp` and `deno` (plus `ffmpeg` on macOS and Windows, and Python on Windows if it's missing), and starts the helper when you log in. On macOS it runs as **yt-dlp Helper** in Activity Monitor.
 - It used to be called YouTube Downloader Helper. The command moves your settings over and removes the old one.
 - The helper only accepts connections from your own computer that carry its secret token. A script gets the token when you allow it in the pop-up, or you can paste the one the command prints. The helper downloads from YouTube and, for [Instagram Downloader](#instagram-downloader), from Instagram's own file servers.
-- The folder, port and extra `yt-dlp` options are in `config.json`, inside the `yt-dlp-helper` folder in `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%LOCALAPPDATA%` (Windows). Restart the helper by running the command again.
+- Files go through your browser's downloads: each one appears there right away, stays in progress while the helper works, and lands in the browser's download folder. Cancelling it there stops the helper too. Each file's address is secret and works once. If the browser doesn't pick a file up, the helper saves it in its own folder instead.
+- The fallback folder, port and extra `yt-dlp` options are in `config.json`, inside the `yt-dlp-helper` folder in `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%LOCALAPPDATA%` (Windows). Restart the helper by running the command again.
 - To uninstall, run the same command ending in `| bash -s -- --uninstall`. On Windows, run `$env:MOURA_UNINSTALL=1` first, then the same command.
 
 Only download videos you have the right to save; YouTube's terms don't allow downloads outside its own features.

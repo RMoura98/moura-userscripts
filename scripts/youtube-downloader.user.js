@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.3
+// @version      2026-12-25.4
 // @description  Makes YouTube's Download button open a dialog for video, audio, clips, GIFs and subtitles, with SponsorBlock skipping. Downloads with yt-dlp through a small free helper you install on your computer, or with an online service that shows ads.
 // @antifeature  ads The optional online service (savenow.to) opens ad tabs when you use its free button. Downloads on your computer have no ads.
 // @match        https://www.youtube.com/*
@@ -15,7 +15,7 @@
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-helper.js#sha256=6YjgI7zOlgXuI3OylU+xxLJbJoxPm0TufAkGmd2L6ZM=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/557b000302da620adfb6732d55489858930f1649/lib/download-helper.js#sha256=/48o2VKY2ongS3qHFXjC5RWJkjgNYUPgjTPKk+mQJQk=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-dialog.js#sha256=1No/GzRiHtCQgrYu7p6ofsiws+0bIaHjkGTlMLVW4Wo=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/cut-editor.js#sha256=199uaaXxNErTocxDvvpiWes8C3GVFj2EKjc7QHcZSKk=
 // @grant        unsafeWindow
@@ -46,7 +46,7 @@
 
   const ONLINE_HOST = 'https://p.savenow.to';
   const HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
-  const HELPER_VERSION = '2026-12-24.4'; // the oldest helper with everything this script uses: VERSION in server.py
+  const HELPER_VERSION = '2026-12-25.3'; // the oldest helper with everything this script uses: VERSION in server.py
   const SEGMENTS = { // SponsorBlock's types, with a hint for the less obvious ones
     sponsor: ['Sponsors', 'Paid promotions'],
     selfpromo: ['Self-promotion', "The channel's own merch, memberships and shout-outs"],
@@ -243,7 +243,7 @@
   function updateJob(job, changes) {
     Object.assign(job, changes);
     if (dialog?.video.id === job.video.id) return dialog.renderFooter();
-    if (job.state === 'done') toast(job.engine === 'local' ? `Downloaded “${job.video.title}”` : `Saving “${job.video.title}”`);
+    if (job.state === 'done' && !job.browser) toast(job.engine === 'local' ? `Downloaded “${job.video.title}”` : `Saving “${job.video.title}”`);
     if (job.state === 'error') toast(`Couldn't download “${job.video.title}”`);
   }
 
@@ -934,10 +934,10 @@
       if (job?.state === 'done') {
         const isLocal = job.engine === 'local';
         this.footer.replaceChildren(el('p', { className: 'muted', role: 'status' },
-          isLocal ? `Saved to ${job.folder}` : "Saving with your browser's downloads."),
+          job.browser ? "Saved with your browser's downloads." : isLocal ? `Saved to ${job.folder}` : "Saving with your browser's downloads."),
         wide(
           button('Download again', again),
-          isLocal
+          job.browser ? null : isLocal
             ? button('Show file', () => localHelper.call('POST', `/jobs/${job.helperId}/reveal`).catch((err) => {
               updateJob(job, { state: 'error', error: err.status ? err.message : 'Lost contact with the helper on your computer.' });
             }), true)

@@ -34,11 +34,12 @@
   GM_addStyle(`
     .mid-button {
       display: flex; width: 24px; height: 24px; padding: 0; border: 0; background: none;
-      color: rgb(var(--ig-primary-text, 0, 0, 0)); cursor: pointer;
+      color: inherit; cursor: pointer; transition: transform .15s ease-out;
     }
-    .mid-button:hover { opacity: .5; }
+    .mid-button:hover { transform: scale(1.05); } /* the same as Instagram's own icons */
+    .mid-button:active { transform: scale(.95); }
     .mid-button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .mid-button.mid-busy { pointer-events: none; opacity: 1; }
+    .mid-button.mid-busy { pointer-events: none; }
     .mid-button.mid-busy svg { display: none; }
     .mid-button.mid-busy::after {
       content: ""; box-sizing: border-box; width: 20px; height: 20px; margin: 2px; border-radius: 50%;

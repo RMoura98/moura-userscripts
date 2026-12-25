@@ -3,18 +3,18 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
-| ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Downloader](#instagram-downloader) | Adds a Download button to posts and reels, for single photos and videos or a whole carousel | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js) | 2026-12-25 |
+| ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Downloader](#instagram-downloader) | Adds a Download button to posts and reels: photos, videos and carousels, plus 1080p, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js) | 2026-12-25 |
 | ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Seek Bar](#instagram-seek-bar) | Adds a progress bar to reels and videos that you can click or drag to jump around | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-seek-bar.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Shorts Remix](#youtube-hide-shorts-remix) | Hides the Remix button on Shorts | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-shorts-remix.user.js) | 2026-12-24 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-25 |
 | ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-20 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) | 2026-12-19 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-24 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to notifications and to hover previews in feeds | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-24 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-25 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to notifications and to hover previews in feeds | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar (videos and Shorts), with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-24 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-24 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js) | 2026-12-24 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-25 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js) | 2026-12-25 |
 | ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button (your repos, or every repo via a menu toggle), or makes Fork itself open the list | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js) | 2026-12-21 |
 | ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Stargazers button](#github-stargazers-button) | Adds a stargazers icon button inside the Star button group on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-stargazers-button.user.js) | 2026-11-23 |
 | ✅ | [![Riverside](https://www.google.com/s2/favicons?sz=12&domain=riverside.com) Riverside Copy Transcript](#riverside-copy-transcript) | Adds a button to the Riverside editor that copies the full transcript to the clipboard | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js) | 2026-11-19 |
@@ -389,7 +389,7 @@ irm https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yo
 ```
 
 - It sets up `yt-dlp` and `deno` (plus `ffmpeg` on macOS and Windows, and Python on Windows if it's missing), and starts the helper when you log in. On macOS it runs as **YouTube Downloader Helper** in Activity Monitor.
-- The helper only accepts connections from your own computer that carry its secret token.
+- The helper only accepts connections from your own computer that carry its secret token. It downloads from YouTube and, for [Instagram Downloader](#instagram-downloader), from Instagram's own file servers.
 - The folder, port and extra `yt-dlp` options are in `config.json`, inside the `moura-youtube-downloader` folder in `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%LOCALAPPDATA%` (Windows). Restart the helper by running the command again.
 - To uninstall, run the same command ending in `| bash -s -- --uninstall`. On Windows, run `$env:MOURA_UNINSTALL=1` first, then the same command.
 
@@ -431,16 +431,34 @@ Instagram on the web has no way to skip around in a video. This adds a thin whit
 
 ## Instagram Downloader
 
-Adds a **Download** button next to **Save** on Instagram posts and reels, drawn like Instagram's own icons. One click saves the photo or video to your downloads.
+Adds a **Download** button next to **Save** on Instagram posts and reels, drawn like Instagram's own icons. It saves photos and videos to your downloads.
 
 - Works in the feed, on a post's own page and pop-up, and in Reels.
 - On a carousel it asks whether you want the one on screen or all of them.
-- Saves the largest version Instagram's website offers (usually up to 1080 px wide for photos and 720p for videos), named `<username>_<post>_<number>`.
-- Files come straight from Instagram with your own login. No other site or helper app is involved, and it only makes a request when you click.
+- Photos are saved at the largest size Instagram offers, and videos as its ready-made file, usually 720p. Files are named `<username>_<post>_<number>`.
+- Files come straight from Instagram with your own login. No other site is involved, and it only makes a request when you click.
+
+**With the helper (optional):** Instagram keeps its best videos, usually 1080p, as separate video and sound. The small free helper that [YouTube Downloader](#youtube-downloader) uses can join them on your computer. Once it's set up, **Download video** saves the best quality, and **More options…** adds:
+
+- **Quality:** any size Instagram has, as an MP4 that plays everywhere.
+- **Cut:** just a part of the video, picked on a timeline with frames.
+- **GIF:** up to 30 seconds, in three sizes.
+- **Audio:** MP3 or M4A.
+
+If you already use the helper, run its [setup command](#youtube-downloader) once more to update it, then paste the token it gives you into **More options…**. If it isn't running, the script saves the ready-made file and tells you.
+
 - The first time you save a whole carousel, Chrome may ask to allow multiple downloads.
 
 [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js)
 
+![Download options](previews/instagram-downloader-options.png)
+
 | Before | After |
 |--------|-------|
 | ![Before](previews/instagram-downloader-before.png) | ![After](previews/instagram-downloader-after.png) |
+
+## Shared code
+
+`lib/` holds code that more than one script uses, split by purpose so each script loads only what it needs: page elements and icons (`dom.js`), times and sizes (`format.js`), requests and saving files (`net.js`), YouTube's button labels (`youtube-tooltip.js`), the download dialog (`download-dialog.js`), the cut timeline (`cut-editor.js`) and the connection to the helper (`download-helper.js`).
+
+Scripts load these files with `@require`, fixed to one commit and checked against its SHA-256. A change in `lib/` reaches a script only when that script's `@require` line is updated.

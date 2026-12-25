@@ -20,19 +20,22 @@ import json
 import os
 import re
 import secrets
+import select
 import shlex
 import shutil
 import signal
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
-VERSION = "2026-12-25.2"  # raise HELPER_VERSION in a userscript when it needs this version
-FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect"]  # lets the userscript tell when this file needs updating
+VERSION = "2026-12-25.3"  # raise HELPER_VERSION in a userscript when it needs this version
+FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
@@ -43,6 +46,7 @@ APPS = {"YouTube Downloader", "Instagram Downloader", "TikTok Downloader"}  # wh
 ASK_SECONDS = 90  # how long the pop-up waits
 MAX_FILE_BYTES = 1024 ** 3
 KEEP_FILE_SECONDS = 3600  # for files handed over and never used
+PICK_UP_SECONDS = 15  # how long a finished file waits for the browser before it goes to the download folder
 
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 LANGUAGE = re.compile(r"[A-Za-z0-9-]{2,20}")
@@ -173,6 +177,7 @@ def build_command(options, config, temp_dir):
         "download:MOURA_PROGRESS %(progress.downloaded_bytes)s %(progress.total_bytes)s "
         "%(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s",
         "--print", "before_dl:MOURA_FORMATS %(requested_formats.:.format_id)j",
+        "--print", "before_dl:MOURA_NAME %(filename)s",
         "--print", "after_move:MOURA_FILE %(filepath)s",
     ]
     dub = f"[language={language}]" if language else ""
@@ -366,6 +371,10 @@ def validate_media(media):
 def validate(body):
     if not isinstance(body, dict):
         raise ValueError("Expected a JSON object.")
+    return {**validate_options(body), "browser": body.get("browser") is True}
+
+
+def validate_options(body):
     if body.get("media") is not None:
         options = {"media": validate_media(body["media"])}
     else:
@@ -436,6 +445,19 @@ def validate(body):
     return options
 
 
+def media_name(options):
+    """What the file made from an Instagram or TikTok video is called."""
+    start, end = options.get("start"), options.get("end")
+    label = f"GIF {options['gif']}px" if options.get("gif") else options.get("audio") or f"{options['height']}p"
+    if start is not None or end is not None:
+        label += f", {clock(start or 0)}-{clock(end) if end is not None else 'end'}"
+    return f"{options['media']['name']} ({label}).{extension_of(options)}"
+
+
+def extension_of(options):
+    return "gif" if options.get("gif") else options.get("audio") or "mp4"
+
+
 def build_media_command(options, target):
     """Builds the ffmpeg command for an Instagram video. `options` has already been validated."""
     media, audio, gif = options["media"], options.get("audio"), options.get("gif")
@@ -488,6 +510,18 @@ class Job:
         self.id = secrets.token_hex(8)
         self.options = options
         self.config = config
+        # With "browser", the file is made in a folder of its own, and the browser downloads it from
+        # /downloads/<key>. The key is a secret that works once, since that request can't carry the token.
+        self.key = secrets.token_urlsafe(24) if options.get("browser") else None
+        self.out_dir = tempfile.mkdtemp(prefix="moura-out-") if self.key else None
+        if self.out_dir:
+            self.config = {**config, "download_dir": self.out_dir}
+        self.download_dir = os.path.expanduser(config["download_dir"])
+        self.name = media_name(options) if options.get("media") else None  # YouTube's comes from yt-dlp
+        self.made = False  # the file is complete
+        self.picked_up = False  # the browser asked for it
+        self.changed = threading.Condition()  # tells when either of those changes, or the job ends
+        self.sent = None  # whether the browser got all of it
         self.state = "starting"  # starting, downloading, cutting, converting, processing, done, error, cancelled
         self.percent = 0
         self.step = None  # what yt-dlp is doing before the download starts
@@ -564,6 +598,8 @@ class Job:
                     shutil.move(merged, self.file)
                 elif code is not None:
                     self.error = "ffmpeg couldn't add the subtitles."
+            if code == 0 and self.file and self.key and not self.hand_over():
+                return
             if code is None:  # cancelled before it started
                 return
             with self.lock:
@@ -583,20 +619,63 @@ class Job:
             shutil.rmtree(temp_dir, ignore_errors=True)
             if self.options.get("media", {}).get("path"):
                 remove_file(self.options["media"]["path"])
+            if self.out_dir:
+                shutil.rmtree(self.out_dir, ignore_errors=True)
             self.finished_at = time.time()
+            self.tell()
+
+    def tell(self):
+        with self.changed:
+            self.changed.notify_all()
+
+    def hand_over(self):
+        """Waits until the browser has the finished file. False if it was cancelled."""
+        with self.lock:
+            if self.state == "cancelled":
+                return False
+            self.state = "processing"
+        with self.changed:
+            self.name = self.name or os.path.basename(self.file)
+            self.made = True
+            self.changed.notify_all()
+            self.changed.wait_for(lambda: self.picked_up or self.state == "cancelled", PICK_UP_SECONDS)
+            if self.picked_up:
+                self.changed.wait_for(lambda: self.sent is not None)
+            else:
+                self.key = None  # too late for the browser now
+        if self.state == "cancelled" or self.sent is False:
+            self.state = "cancelled"
+            return False
+        if self.sent is None:
+            # The browser never came, so the file is kept the way it was without it.
+            target = os.path.join(self.download_dir, os.path.basename(self.file))
+            shutil.move(self.file, target)
+            self.file = target
+        return True
+
+    def pick_up(self):
+        """For the browser's request: True once, to whoever comes first."""
+        with self.changed:
+            if self.picked_up or not self.key or not self.name or not self.running:
+                return False
+            self.picked_up = True
+            self.changed.notify_all()
+            return True
+
+    def finish_sending(self, complete):
+        if not complete:
+            self.cancel()
+        with self.changed:
+            self.sent = complete
+            self.changed.notify_all()
 
     def save_media(self, temp_dir):
         options = self.options
-        start, end = options.get("start"), options.get("end")
-        label = f"GIF {options['gif']}px" if options.get("gif") else options.get("audio") or f"{options['height']}p"
-        if start is not None or end is not None:
-            label += f", {clock(start or 0)}-{clock(end) if end is not None else 'end'}"
-        extension = "gif" if options.get("gif") else options.get("audio") or "mp4"
-        made = os.path.join(temp_dir, "out." + extension)
+        made = os.path.join(temp_dir, "out." + extension_of(options))
         self.step = "Reading the video" if "path" in options["media"] else "Connecting to Instagram's servers"
         code = self.run_program(build_media_command(options, made))
         if code == 0:
-            target = os.path.join(os.path.expanduser(self.config["download_dir"]), f"{options['media']['name']} ({label}).{extension}")
+            target = os.path.join(os.path.expanduser(self.config["download_dir"]), self.name)
             shutil.move(made, target)
             self.file = target
         elif code is not None:
@@ -740,6 +819,10 @@ class Job:
                 self.streams = max(1, len(json.loads(line.split(" ", 1)[1]) or []))
             except (ValueError, TypeError):
                 self.streams = 1
+        elif line.startswith("MOURA_NAME "):
+            # Known before the download, when it still has the first format's extension.
+            stem = os.path.splitext(os.path.basename(line.split(" ", 1)[1]))[0]
+            self.name = f"{stem}.{extension_of(self.options)}"
         elif line.startswith("MOURA_FILE "):
             self.file = line.split(" ", 1)[1]
         elif "matches no streams" in line:
@@ -765,9 +848,10 @@ class Job:
                         os.killpg(self.process.pid, signal.SIGTERM)
                     except ProcessLookupError:
                         pass
+        self.tell()
 
     def reveal(self):
-        if self.state != "done" or not os.path.exists(self.file):
+        if self.state != "done" or self.sent or not os.path.exists(self.file):
             return False
         if sys.platform == "darwin":
             subprocess.Popen(["open", "-R", self.file])
@@ -783,7 +867,10 @@ class Job:
             "id": self.id, "state": self.state, "percent": self.percent, "step": self.step, "speed": self.speed,
             "eta": self.eta, "error": self.error,
             "file": os.path.basename(self.file) if self.file else None,
-            "folder": os.path.basename(os.path.dirname(self.file)) if self.file else None,
+            # Not while the browser has it, or may still get it: then the browser picks the folder.
+            "folder": os.path.basename(os.path.dirname(self.file)) if self.file and not self.key else None,
+            "download": f"/downloads/{self.key}" if self.key and self.name and not self.picked_up and self.running else None,
+            "browser": self.picked_up,
         }
 
 
@@ -944,6 +1031,69 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def send_download(self):
+        """Gives the browser a file, from its own request, which can't carry the token.
+
+        It answers before the file is ready, so the download shows up at once and stays there while
+        the file is being made. Nothing else can get it: the key is a secret, and works once."""
+        key = self.path[len("/downloads/"):]
+        job = next((job for job in list(self.server.jobs.values())
+                    if job.key and hmac.compare_digest(job.key.encode(), key.encode())), None)
+        if not job or not job.pick_up():
+            self.reply(404, {"error": "Not found."})
+            return
+        complete = False
+        try:
+            complete = self.stream_file(job)
+        except OSError:
+            pass  # the browser went away
+        finally:
+            job.finish_sending(complete)
+            self.close_connection = True
+            if not complete:
+                # A plain close would look like the end of the file. A reset shows as a failed download.
+                self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if WINDOWS else "ii", 1, 0))
+                self.connection.close()
+
+    def stream_file(self, job):
+        self.connection.settimeout(None)  # a paused download can wait as long as it likes
+        self.protocol_version = "HTTP/1.1"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        plain = re.sub(r'[^ -~]|["\\%]', "_", job.name)
+        self.send_header("Content-Disposition", f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(job.name, safe='')}")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        size = os.path.getsize(job.file) if job.made else None
+        if size is None:
+            self.send_header("Transfer-Encoding", "chunked")
+        else:
+            self.send_header("Content-Length", str(size))
+        self.end_headers()
+        while not job.made:
+            with job.changed:
+                job.changed.wait_for(lambda: job.made or not job.running, 0.5)
+            if not job.running or job.state == "cancelled" or self.browser_left():
+                return False
+        with open(job.file, "rb") as file:
+            while True:
+                chunk = file.read(1 << 18)
+                if job.state == "cancelled":
+                    return False
+                if size is None:
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))  # an empty one ends the file
+                elif chunk:
+                    self.wfile.write(chunk)
+                if not chunk:
+                    return True
+
+    def browser_left(self):
+        """Whether the browser closed the connection, which it does when the download is cancelled there."""
+        if not select.select([self.connection], [], [], 0)[0]:
+            return False
+        return not self.connection.recv(1, socket.MSG_PEEK)
+
     def find_job(self, action=""):
         match = re.fullmatch(r"/jobs/([0-9a-f]{16})" + action, self.path)
         job = self.server.jobs.get(match.group(1)) if match else None
@@ -955,6 +1105,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/hello":
             if self.from_userscript():
                 self.reply(200, {"name": NAME, "version": VERSION, "canConnect": can_ask()})
+            return
+        if self.path.startswith("/downloads/"):
+            if self.local():
+                self.send_download()
             return
         if not self.allowed():
             return

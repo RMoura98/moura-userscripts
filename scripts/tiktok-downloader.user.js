@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.1
+// @version      2026-12-25.2
 // @description  Adds a Save button to TikTok's share buttons that saves the video without a watermark, or a post's photos. With a small free helper on your computer it also saves the best quality, clips, GIFs and audio.
 // @match        https://www.tiktok.com/*
 // @run-at       document-idle
@@ -51,6 +51,8 @@
     html { --mtd-base: #fff; --mtd-text: 22, 24, 35; --mtd-muted: rgba(22, 24, 35, .6); }
     html[data-theme="dark"] { --mtd-base: #252525; --mtd-text: 255, 255, 255; --mtd-muted: rgba(255, 255, 255, .6); }
     .${BUTTON_CLASS} { cursor: pointer; }
+    /* TikTok's own CSS shows its icons, which would leave the arrow next to the spinner. */
+    .${BUTTON_CLASS}.moura-busy svg { display: none !important; }
     .${BUTTON_CLASS}-round svg { display: block; border-radius: 50%; background: rgba(22, 24, 35, .75); }
     html[data-theme="dark"] .${BUTTON_CLASS}-round svg { background: rgba(255, 255, 255, .2); }
     .${BUTTON_CLASS} .moura-spinner, .${BUTTON_CLASS}.moura-spinner { color: rgb(var(--mtd-text)); }

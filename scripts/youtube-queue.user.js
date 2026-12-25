@@ -11,7 +11,6 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
-// @grant        GM_unregisterMenuCommand
 // @grant        unsafeWindow
 // @grant        window.close
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-queue.user.js
@@ -31,7 +30,6 @@
   const MARKER = 'YouTube Queue userscript';
   const DESCRIPTION = `Synced by the ${MARKER}. Keep this text so your other computers can find the queue.`;
 
-  const WATCHED_PERCENT = 95; // from here on a video counts as finished
   const STALE_MS = 60 * 1000; // re-read the playlist when coming back to a tab after this long
   const FINISHED_GRACE_MS = 12 * 1000; // time after a video ends before it leaves the queue
   const ADD_CHUNK = 50; // videos per request when adding many
@@ -43,14 +41,23 @@
   const ICONS = {
     queue: 'M3 5h18v1.5H3V5Zm0 6h18v1.5H3V11Zm0 6h8v1.5H3V17Zm11-2.7v7.4l6.5-3.7-6.5-3.7Z',
     play: 'M6 4v16l14-8L6 4z',
+    gear: 'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1l.4 2.6h4l.4-2.6c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z',
+    back: 'M20 11.25H6.9l5.7-5.7-1.1-1.1L4 12l7.5 7.55 1.1-1.1-5.7-5.7H20v-1.5Z',
     close: 'm12.7 12 6.65 6.65-.7.7L12 12.7l-6.65 6.65-.7-.7L11.3 12 4.65 5.35l.7-.7L12 11.3l6.65-6.65.7.7L12.7 12z',
   };
 
+  // Changed from the gear in the queue panel. Settings without choices are on/off.
   const SETTINGS = [
-    { key: 'middleClick', label: 'Middle-click adds to queue' },
-    { key: 'autoRemove', label: 'Remove finished videos' },
+    { key: 'middleClick', initial: true, label: 'Middle-click adds to queue', hint: 'Shift + middle-click still opens a tab' },
+    { key: 'ctrlClick', initial: false, label: 'Ctrl/Cmd + click adds too', hint: 'Instead of opening a new tab' },
+    { key: 'addTo', initial: 'end', label: 'Add new videos to', choices: [['end', 'End of queue'], ['start', 'Start of queue']] },
+    { key: 'autoRemove', initial: true, label: 'Remove finished videos', hint: 'Also the ones you finish on your phone or TV' },
+    { key: 'watchedPercent', initial: 95, label: 'Count as finished at', choices: [[80, '80%'], [90, '90%'], [95, '95%'], [99, '99%']] },
+    { key: 'closeTabs', initial: true, label: 'Close tabs after gathering', hint: 'Only once their video is safely in the queue' },
+    { key: 'gatherPlaying', initial: false, label: 'Gather tabs that are playing' },
+    { key: 'badge', initial: true, label: 'Show video count on the button' },
   ];
-  const enabled = (key) => GM_getValue(key, true);
+  const setting = (key) => GM_getValue(key, SETTINGS.find((item) => item.key === key).initial);
   const warn = (...args) => console.warn('[YouTube Queue]', ...args);
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -192,12 +199,12 @@
       items = found?.items ?? [];
     }
     save({ playlistId, items, syncedAt: Date.now() });
-    if (playlistId !== before.playlistId || !enabled('autoRemove')) return;
+    if (playlistId !== before.playlistId || !setting('autoRemove')) return;
 
     // Finished somewhere else (phone, TV, another computer) since the last look. Videos that were
     // already watched when they entered the queue stay: you queued them to watch again.
     const known = new Map(before.items.filter((item) => item.percent !== null).map((item) => [item.setVideoId, item.percent]));
-    const done = items.filter((item) => item.percent >= WATCHED_PERCENT && known.get(item.setVideoId) < WATCHED_PERCENT &&
+    const done = items.filter((item) => item.percent >= setting('watchedPercent') && known.get(item.setVideoId) < setting('watchedPercent') &&
       item.videoId !== playerVideoId());
     if (done.length) await removeItems(done, { finished: true });
   }
@@ -215,10 +222,10 @@
   }
 
   /**
-   * Adds videos to the end of the queue, skipping the ones already there.
+   * Adds videos to the queue (start or end, as set), skipping the ones already there.
    * Returns the new items and the set of video ids that are confirmed to be in the queue.
    */
-  const add = (videoIds, { fresh = false } = {}) => locked(async () => {
+  const add = (videoIds, { fresh = false, atStart = setting('addTo') === 'start' } = {}) => locked(async () => {
     if (fresh || !load().playlistId || Date.now() - load().syncedAt > 5 * STALE_MS) await sync();
     let { playlistId } = load();
     if (!playlistId) {
@@ -239,6 +246,13 @@
       for (const { videoId } of results) delete finished[videoId];
       save({ items: [...load().items, ...results], finished });
     }
+    const first = load().items[0];
+    if (atStart && added.length && first && first.setVideoId !== added[0].setVideoId) {
+      await edit(playlistId, added.map(({ setVideoId }) => (
+        { action: 'ACTION_MOVE_VIDEO_BEFORE', setVideoId, movedSetVideoIdSuccessor: first.setVideoId })));
+      const moved = new Set(added.map((item) => item.setVideoId));
+      save({ items: [...added, ...load().items.filter((item) => !moved.has(item.setVideoId))] });
+    }
     for (const { videoId } of added) present.add(videoId);
     if (added.length) refreshSoon();
     return { added, present };
@@ -257,7 +271,7 @@
   }
 
   async function putBack(items, before) {
-    const { added } = await add(items.map((item) => item.videoId));
+    const { added } = await add(items.map((item) => item.videoId), { atStart: false });
     const newIds = new Map(added.map((item) => [item.videoId, item.setVideoId]));
     await locked(async () => {
       const { playlistId } = load();
@@ -334,16 +348,21 @@
     }
   }
 
-  // Shift + middle-click and Ctrl/Cmd + click still open a tab.
-  window.addEventListener('auxclick', (e) => {
-    if (e.button !== 1 || e.shiftKey || e.ctrlKey || e.metaKey || !enabled('middleClick') || !loggedIn()) return;
+  // Shift is the way out: with it, the browser opens its tab as usual.
+  function onClick(e) {
+    if (e.shiftKey || e.altKey) return;
+    const middle = e.type === 'auxclick' && e.button === 1 && setting('middleClick');
+    const ctrl = e.type === 'click' && e.button === 0 && (e.ctrlKey || e.metaKey) && setting('ctrlClick');
+    if (!(middle || ctrl) || !loggedIn()) return;
     const link = e.composedPath().find((node) => node.tagName === 'A' && node.href);
     const videoId = link && videoToQueue(link);
     if (!videoId) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     queueFromLink(videoId, link.href);
-  }, true);
+  }
+  window.addEventListener('auxclick', onClick, true);
+  window.addEventListener('click', onClick, true);
 
   // ---------------------------------------------------------------------------
   // Gathering other tabs
@@ -360,7 +379,7 @@
     const video = parseVideoUrl(location.href);
     if (!video) return null;
     const playing = [...document.querySelectorAll('video.html5-main-video')].some((el) => !el.paused && !el.ended);
-    if (playing) return null;
+    if (playing && !setting('gatherPlaying')) return null;
     return { tabId: TAB_ID, videoId: video.videoId, openedAt: performance.timeOrigin, account: storeKey() };
   }
 
@@ -392,11 +411,12 @@
     if (!found.length) return toast('No other video tabs to gather');
     const { added, present } = await add(found.map((tab) => tab.videoId), { fresh: true });
     const closing = found.filter((tab) => present.has(tab.videoId));
-    tabs.postMessage({ type: 'close', at: Date.now(), tabs: Object.fromEntries(closing.map((tab) => [tab.tabId, tab.videoId])) });
+    const close = setting('closeTabs');
+    if (close) tabs.postMessage({ type: 'close', at: Date.now(), tabs: Object.fromEntries(closing.map((tab) => [tab.tabId, tab.videoId])) });
     answers.clear();
     render();
     const left = found.length - closing.length;
-    toast(`${count(added.length, 'video')} added, ${count(closing.length, 'tab')} closed${left ? `, ${left} couldn't be saved` : ''}`);
+    toast(`${count(added.length, 'video')} added${close ? `, ${count(closing.length, 'tab')} closed` : ''}${left ? `, ${left} couldn't be saved` : ''}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -413,13 +433,13 @@
     if (!e.target.matches?.('video.html5-main-video') || (e.type === 'timeupdate' && Date.now() - lastCheck < 1000)) return;
     lastCheck = Date.now();
     const p = player();
-    if (!p || p.classList.contains('ad-showing') || !enabled('autoRemove')) return;
+    if (!p || p.classList.contains('ad-showing') || !setting('autoRemove')) return;
     const { video_id: videoId, isLive } = p.getVideoData?.() ?? {};
     const duration = p.getDuration?.() ?? 0;
     if (!videoId || isLive || duration <= 0) return;
     const left = duration - p.getCurrentTime();
     const state = load();
-    if (left <= Math.min(30, duration * (1 - WATCHED_PERCENT / 100))) {
+    if (left <= Math.min(30, duration * (1 - setting('watchedPercent') / 100))) {
       if (state.items.some((item) => item.videoId === videoId)) save({ finished: { ...state.finished, [videoId]: Date.now() } });
     } else if (state.finished[videoId]) { // rewound or playing again
       const { [videoId]: _, ...finished } = state.finished;
@@ -431,7 +451,7 @@
   let flushing = false;
   async function flushFinished() {
     const due = () => Object.keys(load().finished).filter((id) => Date.now() - load().finished[id] > FINISHED_GRACE_MS);
-    if (flushing || document.visibilityState !== 'visible' || !loggedIn() || !enabled('autoRemove') || !due().length) return;
+    if (flushing || document.visibilityState !== 'visible' || !loggedIn() || !setting('autoRemove') || !due().length) return;
     flushing = true;
     try {
       await locked(async () => {
@@ -543,7 +563,7 @@
 
   let button = null;
   let panel = null;
-  let pasting = false;
+  let view = 'list'; // 'list', 'paste' or 'settings'
   let working = false; // gathering or adding pasted links
 
   function ensureButton() {
@@ -560,13 +580,19 @@
   }
 
   function openPanel() {
-    pasting = false;
+    view = 'list';
     panel = el('div', { class: 'moura-queue-panel', role: 'dialog', 'aria-label': 'Queue' });
     document.body.append(panel);
     button.setAttribute('aria-expanded', 'true');
     askTabs();
     render();
     refresh();
+  }
+
+  function show(name) {
+    view = name;
+    panel.replaceChildren();
+    render();
   }
 
   function closePanel() {
@@ -597,10 +623,11 @@
     const submit = chip('Add to queue', () => busyWith(async () => {
       const ids = parseLinks(input.value);
       if (!ids.length) return toast('No YouTube links found');
+      submit.textContent = 'Adding…';
       const { added, present } = await add(ids, { fresh: true });
       const failed = ids.filter((id) => !present.has(id)).length;
       const known = ids.length - added.length - failed;
-      pasting = false;
+      view = 'list';
       toast([`${count(added.length, 'video')} added`, known && `${known} already there`, failed && `${failed} unavailable`]
         .filter(Boolean).join(', '));
     }), { 'data-main': true });
@@ -610,8 +637,24 @@
     });
     setTimeout(() => input.focus());
     return el('div', { class: 'moura-queue-paste' }, input,
-      el('div', { class: 'moura-queue-chips' }, submit, chip('Cancel', () => { pasting = false; render(); })));
+      el('div', { class: 'moura-queue-chips' }, submit, chip('Cancel', () => { show('list'); })));
   }
+
+  function settingRow({ key, label, hint, choices }) {
+    const change = (value) => {
+      GM_setValue(key, value);
+      render();
+    };
+    const control = choices
+      ? el('select', { onchange: (e) => change(choices[e.target.selectedIndex][0]) },
+        ...choices.map(([value, text]) => el('option', { selected: value === setting(key) }, text)))
+      : el('input', { type: 'checkbox', role: 'switch', checked: setting(key), onchange: (e) => change(e.target.checked) });
+    return el('label', { class: 'moura-queue-setting' },
+      el('span', {}, label, hint ? el('span', { class: 'moura-queue-sub' }, hint) : null), control);
+  }
+
+  const roundButton = (name, label, onclick) =>
+    el('button', { class: 'moura-queue-round', type: 'button', 'aria-label': label, title: label, onclick }, icon(name));
 
   function progressBar(percent) {
     const bar = el('span', { class: 'moura-queue-progress' });
@@ -648,27 +691,36 @@
     const { items, playlistId } = load();
     if (button) {
       const badge = button.querySelector('.moura-queue-badge');
-      badge.textContent = items.length > 99 ? '99+' : String(items.length || '');
+      badge.textContent = !setting('badge') || !items.length ? '' : items.length > 99 ? '99+' : String(items.length);
       button.setAttribute('aria-label', items.length ? `Queue, ${count(items.length, 'video')}` : 'Queue');
     }
     if (!panel) return;
-    if (pasting && !working && panel.querySelector('textarea')) return; // don't wipe what is being typed
+    if (view === 'paste' && panel.querySelector('textarea')) return; // don't wipe what is being typed
+    if (view === 'settings') {
+      if (panel.querySelector('.moura-queue-setting')) return; // the controls already show the new value
+      panel.replaceChildren(
+        el('div', { class: 'moura-queue-head' }, roundButton('back', 'Back to queue', () => show('list')),
+          el('div', { class: 'moura-queue-heading' }, 'Queue settings')),
+        el('div', { class: 'moura-queue-list' }, ...SETTINGS.map(settingRow)));
+      return;
+    }
 
     const left = items.reduce((sum, item) => sum + item.seconds * (1 - item.percent / 100), 0);
-    const watched = items.filter((item) => item.percent >= WATCHED_PERCENT && item.setVideoId);
-    const next = items.find((item) => item.percent < WATCHED_PERCENT) ?? items[0];
+    const watched = items.filter((item) => item.percent >= setting('watchedPercent') && item.setVideoId);
+    const next = items.find((item) => item.percent < setting('watchedPercent')) ?? items[0];
     const scroll = panel.querySelector('.moura-queue-list')?.scrollTop ?? 0;
 
     const head = el('div', { class: 'moura-queue-head' },
-      el('div', {},
+      el('div', { class: 'moura-queue-summary' },
         el('div', { class: 'moura-queue-heading' }, 'Queue'),
         el('div', { class: 'moura-queue-sub' }, items.length ? `${count(items.length, 'video')} · ${roughTime(left)} left` : 'No videos')),
-      next ? el('button', { class: 'moura-queue-play', type: 'button', onclick: () => play(next.videoId) }, icon('play', 20), 'Play') : null);
+      next ? el('button', { class: 'moura-queue-play', type: 'button', onclick: () => play(next.videoId) }, icon('play', 20), 'Play') : null,
+      roundButton('gear', 'Queue settings', () => show('settings')));
 
     const actions = el('div', { class: 'moura-queue-chips' },
       chip(working ? 'Working…' : answers.size ? `Gather ${count(answers.size, 'tab')}` : 'Gather tabs', () => busyWith(gather),
         { title: 'Add your other open video tabs to the queue and close them', disabled: working }),
-      chip('Paste links', () => { pasting = true; render(); }),
+      chip('Paste links', () => { show('paste'); }),
       watched.length ? chip(`Remove ${watched.length} watched`, () => remove(watched)) : null,
       playlistId ? el('a', { class: 'moura-queue-chip', href: `/playlist?list=${playlistId}` }, 'Open playlist') : null);
 
@@ -676,7 +728,7 @@
     if (!items.length) {
       list.append(el('div', { class: 'moura-queue-empty' }, 'Middle-click a video anywhere on YouTube to add it here.'));
     }
-    panel.replaceChildren(head, ...(pasting ? [pasteForm()] : [actions, list]));
+    panel.replaceChildren(head, ...(view === 'paste' ? [pasteForm()] : [actions, list]));
     list.scrollTop = scroll;
   }
 
@@ -723,7 +775,33 @@
       background: var(--mq-menu); color: var(--mq-text); font: 400 14px/20px Roboto, Arial, sans-serif;
       box-shadow: 0 4px 32px rgba(0,0,0,.2);
     }
-    .moura-queue-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px; }
+    .moura-queue-head { display: flex; align-items: center; gap: 8px; padding: 14px 12px 10px 16px; }
+    .moura-queue-summary { flex: 1; }
+    .moura-queue-round {
+      width: 40px; height: 40px; padding: 8px; border: 0; border-radius: 50%; background: none; color: var(--mq-text); cursor: pointer;
+    }
+    .moura-queue-round:hover { background: var(--mq-chip); }
+    .moura-queue-round:first-child { margin-left: -8px; }
+    .moura-queue-setting {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; padding: 6px 16px; cursor: pointer;
+    }
+    .moura-queue-setting:hover { background: var(--mq-chip); }
+    .moura-queue-setting .moura-queue-sub { display: block; }
+    .moura-queue-setting select {
+      height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--mq-chip); color: var(--mq-text); font: inherit; cursor: pointer;
+    }
+    .moura-queue-setting option { background: var(--mq-menu); color: var(--mq-text); }
+    .moura-queue-setting input {
+      appearance: none; position: relative; flex: none; width: 36px; height: 20px; margin: 0; border-radius: 10px;
+      background: var(--mq-hover); cursor: pointer; transition: background .15s;
+    }
+    .moura-queue-setting input::after {
+      content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+      background: var(--mq-sub); transition: transform .15s;
+    }
+    .moura-queue-setting input:checked { background: var(--mq-text); }
+    .moura-queue-setting input:checked::after { background: var(--mq-page); transform: translateX(16px); }
+    .moura-queue-setting input:focus-visible { outline: 2px solid var(--mq-toast-action); outline-offset: 2px; }
     .moura-queue-heading { font: 700 18px/26px "YouTube Sans", Roboto, Arial, sans-serif; }
     .moura-queue-sub { color: var(--mq-sub); font-size: 12px; line-height: 18px; }
     .moura-queue-play {
@@ -782,18 +860,11 @@
   // Setup
   // ---------------------------------------------------------------------------
 
-  const menuIds = [];
-  function registerMenu() {
-    menuIds.splice(0).forEach((id) => GM_unregisterMenuCommand(id));
-    for (const { key, label } of SETTINGS) {
-      menuIds.push(GM_registerMenuCommand(`${enabled(key) ? '✓' : '✗'} ${label}`, () => {
-        GM_setValue(key, !enabled(key));
-        registerMenu();
-      }));
-    }
-  }
-
-  registerMenu();
+  GM_registerMenuCommand('Queue settings', () => {
+    if (!button) return;
+    if (!panel) openPanel();
+    show('settings');
+  });
   window.addEventListener('storage', (e) => { if (e.key === storeKey()) render(); });
   document.addEventListener('visibilitychange', refreshIfStale);
   // YouTube rebuilds its top bar now and then; a light poll covers that without watching its busy DOM.

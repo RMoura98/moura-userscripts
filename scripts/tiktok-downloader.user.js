@@ -4,8 +4,8 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25
-// @description  Adds a Save button under Share on TikTok that saves the video without a watermark, or a post's photos. With a small free helper on your computer it also saves the best quality, clips, GIFs and audio.
+// @version      2026-12-25.1
+// @description  Adds a Save button to TikTok's share buttons that saves the video without a watermark, or a post's photos. With a small free helper on your computer it also saves the best quality, clips, GIFs and audio.
 // @match        https://www.tiktok.com/*
 // @run-at       document-idle
 // @noframes
@@ -38,6 +38,9 @@
   const { BUSY_CSS, createDownloader } = MouraMedia;
 
   const SHARE = '[data-e2e="share-icon"]';
+  // The full-screen viewer has its own row of small round share icons instead.
+  const VIEWER_SHARE = '[data-e2e="browse-share-group"]';
+  const VIEWER_ICON = '[data-e2e="video-share-embed"]';
   const BUTTON_CLASS = 'moura-tiktok-save';
   // A solid arrow into a tray, drawn on the same 48px grid as TikTok's icons.
   const ICON = 'M24 5a3 3 0 0 1 3 3v15.8l4.9-4.9a3 3 0 0 1 4.2 4.2l-10 10a3 3 0 0 1-4.2 0l-10-10a3 3 0 0 1 4.2-4.2l4.9 4.9V8a3 3 0 0 1 3-3Z' +
@@ -48,7 +51,9 @@
     html { --mtd-base: #fff; --mtd-text: 22, 24, 35; --mtd-muted: rgba(22, 24, 35, .6); }
     html[data-theme="dark"] { --mtd-base: #252525; --mtd-text: 255, 255, 255; --mtd-muted: rgba(255, 255, 255, .6); }
     .${BUTTON_CLASS} { cursor: pointer; }
-    .${BUTTON_CLASS} .moura-spinner { color: rgb(var(--mtd-text)); }
+    .${BUTTON_CLASS}-round svg { display: block; border-radius: 50%; background: rgba(22, 24, 35, .75); }
+    html[data-theme="dark"] .${BUTTON_CLASS}-round svg { background: rgba(255, 255, 255, .2); }
+    .${BUTTON_CLASS} .moura-spinner, .${BUTTON_CLASS}.moura-spinner { color: rgb(var(--mtd-text)); }
   `);
 
   // TikTok only gives its files to its own page, so everything is fetched from here. The last video
@@ -107,9 +112,10 @@
 
   /** TikTok's own data for the post a button belongs to, from the React component around it. */
   function getItem(button) {
-    // Its share button, as the page's own scripts see it: that's where React keeps its data.
-    const shares = unsafeWindow.document.querySelectorAll(SHARE);
-    const share = shares[[...document.querySelectorAll(SHARE)].indexOf(button.parentElement.querySelector(SHARE))];
+    // The button it was made from, as the page's own scripts see it: that's where React keeps its data.
+    const native = button.closest(VIEWER_SHARE) ? VIEWER_ICON : SHARE;
+    const shares = unsafeWindow.document.querySelectorAll(native);
+    const share = shares[[...document.querySelectorAll(native)].indexOf(button.parentElement.querySelector(native))];
     let fiber = share?.[Object.keys(share).find((key) => key.startsWith('__reactFiber'))];
     for (let i = 0; fiber && i < 80; i++, fiber = fiber.return) {
       const item = fiber.memoizedProps?.item;
@@ -173,6 +179,24 @@
     const label = button.querySelector('strong');
     if (label) label.textContent = 'Save';
     (button.querySelector('button') || button).setAttribute('aria-label', 'Download');
+    return whenPressed(button);
+  }
+
+  /** The same for the full-screen viewer: one more round icon, without a label. */
+  function buildRoundButton(native) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `${native.className} ${BUTTON_CLASS} ${BUTTON_CLASS}-round moura-spinner`;
+    // Set here as well, since TikTok's classes are written for a link.
+    const { width, height, margin } = getComputedStyle(native);
+    Object.assign(button.style, { width, height, margin, padding: '0', border: '0', background: 'none', flex: 'none' });
+    button.title = 'Download';
+    button.setAttribute('aria-label', 'Download');
+    button.append(svgIcon(ICON, { viewBox: '-14 -14 76 76', width: '24', height: '24', fill: '#fff' }));
+    return whenPressed(button);
+  }
+
+  function whenPressed(button) {
     button.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -182,6 +206,8 @@
   }
 
   function getItemSlide(button) {
+    // Which photo is on screen can't be read in the viewer, so it offers all of them.
+    if (button.closest(VIEWER_SHARE)) return location.pathname.includes('/photo/') ? -1 : 0;
     return button.closest('article')?.querySelector('.swiper-slide[data-swiper-slide-index]') ? getSlide(button) : 0;
   }
 
@@ -189,6 +215,10 @@
     for (const share of document.querySelectorAll(SHARE)) {
       // Not until TikTok has drawn it: before that there's nothing to copy.
       if (share.querySelector('svg') && !share.parentElement.querySelector(`.${BUTTON_CLASS}`)) share.after(buildButton(share));
+    }
+    for (const group of document.querySelectorAll(VIEWER_SHARE)) {
+      const native = group.querySelector(VIEWER_ICON);
+      if (native && !group.querySelector(`.${BUTTON_CLASS}`)) group.prepend(buildRoundButton(native));
     }
   });
 })();

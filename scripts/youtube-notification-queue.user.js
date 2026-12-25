@@ -4,10 +4,14 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24
+// @version      2026-12-25.1
 // @description  Adds YouTube's "Add to queue" button to the videos in the notifications (bell) menu and to the hover previews in feeds (under the mute and captions buttons), so you can queue videos without opening them.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/menu-toggles.js#sha256=wJ12kupgjDPXVrt4vFv+iRAB/pjuI6xjtNZMX+fRnX4=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -20,6 +24,11 @@
 (function () {
   'use strict';
 
+  const { svgIcon } = MouraDom;
+  const { addTooltip } = MouraYouTubeTooltip;
+  const { menuToggles } = MouraMenu;
+  const { watchPage } = MouraPage;
+
   // YouTube's app object lives in the page; the script manager may run us in a separate world.
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
 
@@ -27,7 +36,6 @@
   const BTN_CLASS = 'moura-nq-btn';
   const PREVIEW_CLASS = 'moura-nq-preview';
   const STYLE_ID = 'moura-nq-style';
-  const SVG_NS = 'http://www.w3.org/2000/svg';
 
   // YouTube's own "Add to queue" and checkmark icons (24px).
   const ICONS = {
@@ -36,11 +44,13 @@
   };
 
   // Each place has its own toggle in the Tampermonkey menu; both on by default.
-  const PLACES = [
-    { key: 'notifications', label: 'Notifications menu' },
-    { key: 'previews', label: 'Hover previews' },
-  ];
-  const enabled = (key) => GM_getValue(key, true);
+  const enabled = menuToggles([
+    { key: 'notifications', label: 'Queue button on Notifications menu', on: true },
+    { key: 'previews', label: 'Queue button on Hover previews', on: true },
+  ], () => {
+    removeAll();
+    run();
+  });
 
   // ---------------------------------------------------------------------------
   // Queueing: the same command YouTube's own "Add to queue" menu item sends
@@ -91,64 +101,13 @@
   // Shared button behaviour
   // ---------------------------------------------------------------------------
 
-  function svgIcon(size) {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', String(size));
-    svg.setAttribute('height', String(size));
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', ICONS.queue);
-    svg.appendChild(path);
-    return svg;
-  }
+  const queueIcon = (size) => svgIcon(ICONS.queue, { width: String(size), height: String(size), focusable: 'false' });
 
   function setDone(btn, done) {
     btn.querySelector('path').setAttribute('d', done ? ICONS.done : ICONS.queue);
     const label = done ? 'Added to queue' : 'Add to queue';
     btn.setAttribute('aria-label', label);
     btn.toggleAttribute('data-done', done);
-  }
-
-  // The small grey label YouTube shows under its own buttons, in the same place and style. The
-  // text is the button's aria-label, read each time, so it follows changes.
-  function addTooltip(btn) {
-    let tip = null;
-    let watcher = 0;
-    const hide = () => {
-      clearInterval(watcher);
-      tip?.remove();
-      tip = null;
-    };
-    const show = () => {
-      hide();
-      tip = document.createElement('div');
-      tip.className = 'moura-tooltip';
-      tip.setAttribute('aria-hidden', 'true');
-      tip.textContent = btn.getAttribute('aria-label');
-      tip.style.cssText = 'position:absolute;z-index:9999;padding:8px;border-radius:4px;background:#606060;color:#fff;' +
-        'font:400 12px/18px Roboto,Arial,sans-serif;white-space:nowrap;opacity:.9;pointer-events:none';
-      document.body.append(tip);
-      const box = btn.getBoundingClientRect();
-      const page = document.body.getBoundingClientRect();
-      const room = document.documentElement.clientWidth - tip.offsetWidth - 8;
-      const left = Math.max(8, Math.min(box.left + (box.width - tip.offsetWidth) / 2, room));
-      const below = box.bottom + 16;
-      const top = below + tip.offsetHeight <= innerHeight ? below : box.top - 16 - tip.offsetHeight;
-      const offset = getComputedStyle(document.body).position === 'static'
-        ? { left: -scrollX, top: -scrollY } : { left: page.left, top: page.top };
-      tip.style.left = `${left - offset.left}px`;
-      tip.style.top = `${top - offset.top}px`;
-      tip.animate([{ opacity: 0 }, { opacity: 0.9 }], { duration: 150, easing: 'ease-in' });
-      // YouTube can remove or hide the button without the pointer ever leaving it.
-      watcher = setInterval(() => { if (!btn.getClientRects().length) hide(); }, 300);
-    };
-    btn.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') show(); });
-    btn.addEventListener('pointerleave', hide);
-    btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) show(); });
-    btn.addEventListener('blur', hide);
-    btn.addEventListener('click', hide);
   }
 
   // Notifications and previews are links: keep presses on the button from opening the video.
@@ -186,7 +145,7 @@
     if (!videoId || !thumb) return;
     const btn = document.createElement('button');
     btn.className = BTN_CLASS;
-    btn.appendChild(svgIcon(20));
+    btn.appendChild(queueIcon(20));
     wire(btn, () => videoId);
     thumb.appendChild(btn);
   }
@@ -212,7 +171,7 @@
       icon.className = 'ytInlinePlayerControlsButtonIcon';
       const btn = document.createElement('button');
       btn.className = 'ytmMuteButtonButton';
-      btn.appendChild(svgIcon(24));
+      btn.appendChild(queueIcon(24));
       wire(btn, () => previewVideoId(controls));
       icon.appendChild(btn);
       wrap.appendChild(icon);
@@ -259,32 +218,7 @@
     document.querySelectorAll(`[${MARK}]`).forEach((el) => el.removeAttribute(MARK));
   }
 
-  const menuIds = [];
-  function registerMenu() {
-    if (typeof GM_unregisterMenuCommand === 'function') menuIds.splice(0).forEach((id) => GM_unregisterMenuCommand(id));
-    for (const { key, label } of PLACES) {
-      menuIds.push(GM_registerMenuCommand(`${enabled(key) ? '✓' : '✗'} Queue button on ${label}`, () => {
-        GM_setValue(key, !enabled(key));
-        removeAll();
-        run();
-        registerMenu();
-      }));
-    }
-  }
-
-  // Both the bell menu and the hover preview are rendered lazily and reused: check on DOM changes, once per frame.
-  let queued = false;
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      run();
-    });
-  }
-
+  // Both the bell menu and the hover preview are rendered lazily and reused, so check whenever the page changes.
   ensureStyle();
-  registerMenu();
-  schedule();
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  watchPage(run);
 })();

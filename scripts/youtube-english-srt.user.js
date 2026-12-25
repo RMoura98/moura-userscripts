@@ -4,10 +4,14 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24
+// @version      2026-12-25.1
 // @description  Adds a button under YouTube videos that downloads the English subtitles as an .srt file, auto-translating them when the video has no English track.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
 // @grant        none
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js
 // @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js
@@ -16,9 +20,15 @@
 (function () {
   'use strict';
 
+  const { svgIcon } = MouraDom;
+  const { saveBlob } = MouraNet;
+  const { findRow, buildRowButton } = MouraYouTubeRow;
+
   const BTN_ID = 'moura-english-srt-btn';
   const LABEL = 'Download English subtitles';
-  const SVG_NS = 'http://www.w3.org/2000/svg';
+  // Caption box with a download arrow.
+  const ICON = 'M21 10V6.5A1.5 1.5 0 0 0 19.5 5h-15A1.5 1.5 0 0 0 3 6.5v11A1.5 1.5 0 0 0 4.5 19H12' +
+    'M6.5 11.5h4M13 11.5h3M6.5 15h5.5M18 13v7.5M14.75 17.5 18 20.75l3.25-3.25';
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   // ---------------------------------------------------------------------------
@@ -158,15 +168,6 @@
       .join('\n');
   }
 
-  function save(text, name) {
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/x-subrip' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  }
-
   async function downloadSrt() {
     const videoId = getVideoId();
     const response = getResponse(videoId);
@@ -181,7 +182,7 @@
     if (!srt) throw new Error('The subtitles are empty.');
 
     const safeTitle = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
-    save(srt, `${safeTitle.slice(0, 150) || videoId}.en.srt`);
+    saveBlob(new Blob([srt], { type: 'application/x-subrip' }), `${safeTitle.slice(0, 150) || videoId}.en.srt`);
     return source.translate ? 'Subtitles translated to English and downloaded' : 'English subtitles downloaded';
   }
 
@@ -209,69 +210,6 @@
     }));
   }
 
-  // Caption box with a download arrow. Built node by node: YouTube's Trusted Types policy
-  // blocks innerHTML.
-  function buildIcon() {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '24');
-    svg.setAttribute('height', '24');
-    svg.setAttribute('focusable', 'false');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.style.cssText = 'pointer-events:none;display:block;width:100%;height:100%';
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d',
-      'M21 10V6.5A1.5 1.5 0 0 0 19.5 5h-15A1.5 1.5 0 0 0 3 6.5v11A1.5 1.5 0 0 0 4.5 19H12' +
-      'M6.5 11.5h4M13 11.5h3M6.5 15h5.5M18 13v7.5M14.75 17.5 18 20.75l3.25-3.25');
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '1.7');
-    path.setAttribute('stroke-linecap', 'round');
-    path.setAttribute('stroke-linejoin', 'round');
-    svg.append(path);
-    return svg;
-  }
-
-  // The small grey label YouTube shows under its own buttons, in the same place and style. The
-  // text is the button's aria-label, read each time, so it follows changes.
-  function addTooltip(btn) {
-    let tip = null;
-    let watcher = 0;
-    const hide = () => {
-      clearInterval(watcher);
-      tip?.remove();
-      tip = null;
-    };
-    const show = () => {
-      hide();
-      tip = document.createElement('div');
-      tip.className = 'moura-tooltip';
-      tip.setAttribute('aria-hidden', 'true');
-      tip.textContent = btn.getAttribute('aria-label');
-      tip.style.cssText = 'position:absolute;z-index:9999;padding:8px;border-radius:4px;background:#606060;color:#fff;' +
-        'font:400 12px/18px Roboto,Arial,sans-serif;white-space:nowrap;opacity:.9;pointer-events:none';
-      document.body.append(tip);
-      const box = btn.getBoundingClientRect();
-      const page = document.body.getBoundingClientRect();
-      const room = document.documentElement.clientWidth - tip.offsetWidth - 8;
-      const left = Math.max(8, Math.min(box.left + (box.width - tip.offsetWidth) / 2, room));
-      const below = box.bottom + 16;
-      const top = below + tip.offsetHeight <= innerHeight ? below : box.top - 16 - tip.offsetHeight;
-      const offset = getComputedStyle(document.body).position === 'static'
-        ? { left: -scrollX, top: -scrollY } : { left: page.left, top: page.top };
-      tip.style.left = `${left - offset.left}px`;
-      tip.style.top = `${top - offset.top}px`;
-      tip.animate([{ opacity: 0 }, { opacity: 0.9 }], { duration: 150, easing: 'ease-in' });
-      // YouTube can remove or hide the button without the pointer ever leaving it.
-      watcher = setInterval(() => { if (!btn.getClientRects().length) hide(); }, 300);
-    };
-    btn.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') show(); });
-    btn.addEventListener('pointerleave', hide);
-    btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) show(); });
-    btn.addEventListener('blur', hide);
-    btn.addEventListener('click', hide);
-  }
-
   async function onClick(btn) {
     if (btn.disabled) return;
     btn.disabled = true;
@@ -286,42 +224,19 @@
     btn.style.opacity = '';
   }
 
-  function buildButton(reference) {
-    const btn = document.createElement('button');
-    // Same classes as the native button next to it, in its icon-only form.
-    btn.className = reference.className.replace('ytSpecButtonShapeNextIconLeading', 'ytSpecButtonShapeNextIconButton');
-    btn.setAttribute('aria-label', LABEL);
-
-    const icon = document.createElement('div');
-    icon.className = 'ytSpecButtonShapeNextIcon';
-    icon.setAttribute('aria-hidden', 'true');
-    const iconSize = document.createElement('span');
-    iconSize.className = 'ytIconWrapperHost';
-    iconSize.style.cssText = 'display:block;width:24px;height:24px';
-    iconSize.append(buildIcon());
-    icon.append(iconSize);
-    btn.append(icon);
-    btn.addEventListener('click', () => onClick(btn));
-    addTooltip(btn);
-
-    const wrapper = document.createElement('div');
-    wrapper.id = BTN_ID;
-    wrapper.style.cssText = 'flex:none;margin-left:8px';
-    wrapper.append(btn);
-    return wrapper;
-  }
-
   function ensureButton() {
     const videoId = getVideoId();
     if (!videoId) return;
 
     let wrapper = document.getElementById(BTN_ID);
     if (!wrapper) {
-      // Placed after YouTube's own button list, not inside it, so its re-renders leave it alone.
-      const list = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer > #flexible-item-buttons');
-      const reference = list?.parentElement.querySelector('yt-button-view-model button.ytSpecButtonShapeNextTonal');
+      const { list, reference } = findRow();
       if (!reference) return;
-      wrapper = buildButton(reference);
+      const icon = svgIcon(ICON, {
+        width: '24', height: '24', focusable: 'false',
+        fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+      });
+      wrapper = buildRowButton({ id: BTN_ID, label: LABEL, icon, reference, onclick: (e) => onClick(e.currentTarget) });
       list.after(wrapper);
     }
 

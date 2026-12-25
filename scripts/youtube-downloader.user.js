@@ -4,12 +4,20 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25
+// @version      2026-12-25.3
 // @description  Makes YouTube's Download button open a dialog for video, audio, clips, GIFs and subtitles, with SponsorBlock skipping. Downloads with yt-dlp through a small free helper you install on your computer, or with an online service that shows ads.
 // @antifeature  ads The optional online service (savenow.to) opens ad tabs when you use its free button. Downloads on your computer have no ads.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/format.js#sha256=Ht26tqliKHi92eJmb8K+dtbBpc02xvbrkO6kI0ijsSk=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-helper.js#sha256=6YjgI7zOlgXuI3OylU+xxLJbJoxPm0TufAkGmd2L6ZM=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-dialog.js#sha256=1No/GzRiHtCQgrYu7p6ofsiws+0bIaHjkGTlMLVW4Wo=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/cut-editor.js#sha256=199uaaXxNErTocxDvvpiWes8C3GVFj2EKjc7QHcZSKk=
 // @grant        unsafeWindow
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -25,14 +33,20 @@
 (function () {
   'use strict';
 
-  const IS_WINDOWS = /^win/i.test(navigator.userAgentData?.platform || navigator.platform);
-  const TERMINAL = IS_WINDOWS ? 'PowerShell' : 'Terminal';
-  const HELPER_URL = 'https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader';
-  const INSTALL_COMMAND = IS_WINDOWS ? `irm ${HELPER_URL}/install.ps1 | iex` : `curl -fsSL ${HELPER_URL}/install.sh | bash`;
+  const { el, svgIcon } = MouraDom;
+  const { formatTime, formatMoment } = MouraFormat;
+  const { request } = MouraNet;
+  const { addTooltip } = MouraYouTubeTooltip;
+  const { findRow, buildRowButton } = MouraYouTubeRow;
+  const { TERMINAL, DEFAULT_PORT, createHelper } = MouraHelper;
+  const { RUNNING, createUi, chip, tokenField, drawProgress, sponsorLink } = MouraDialog;
+  const { GIF_MAX_SECONDS, readCut, cutEditor } = MouraCut;
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
   const ONLINE_HOST = 'https://p.savenow.to';
-  const DEFAULT_PORT = 47823;
   const HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
-  const HELPER_VERSION = '2026-12-24.4'; // the newest helper this script knows: VERSION in server.py
+  const HELPER_VERSION = '2026-12-24.4'; // the oldest helper with everything this script uses: VERSION in server.py
   const SEGMENTS = { // SponsorBlock's types, with a hint for the less obvious ones
     sponsor: ['Sponsors', 'Paid promotions'],
     selfpromo: ['Self-promotion', "The channel's own merch, memberships and shout-outs"],
@@ -45,7 +59,6 @@
     music_offtopic: ['Non-music', 'Parts of a music video without music'],
   };
   const GIF_WIDTHS = { Small: 320, Medium: 480, Large: 640 };
-  const GIF_MAX_SECONDS = 30; // the helper has the same limit
   const ONLINE_FORMATS = { 2160: 'mp44k', 1440: '1440', 1080: '1080', 720: '720', 480: '480', 360: '360' };
   // Makes the service's keyless button look like the dialog's own, passed through its "css" option.
   // It's another site's page, so it can't see YouTube's colours or font and needs them spelled out.
@@ -67,20 +80,13 @@
   const NATIVE_DOWNLOAD = 'ytd-menu-service-item-download-renderer, ytd-download-button-renderer';
   const ROW_BUTTON_ID = 'moura-download-btn';
   const SHORTS_BUTTON_CLASS = 'moura-shorts-download';
-  const SVG_NS = 'http://www.w3.org/2000/svg';
-  const SPONSOR_URL = 'https://github.com/sponsors/RMoura98';
   const ICONS = {
+    ...MouraDialog.ICONS,
     back: 'M20 11H7.4l4.3-4.3a1 1 0 1 0-1.4-1.4l-6 6a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4-1.4L7.4 13H20a1 1 0 1 0 0-2Z',
     connected: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.7 7.7-5.5 5.5a1 1 0 0 1-1.4 0l-2.5-2.5a1 1 0 1 1 1.4-1.4l1.8 1.8 4.8-4.8a1 1 0 0 1 1.4 1.4Z',
     subtitles: 'M4.5 4A2.5 2.5 0 0 0 2 6.5v11A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 19.5 4h-15ZM6 11h4v1.6H6V11Zm5.5 0H18v1.6h-6.5V11ZM6 14.5h6.5v1.6H6v-1.6Zm8 0h4v1.6h-4v-1.6Z',
-    warning: 'M10.27 3.5a2 2 0 0 1 3.46 0l8.25 14.25A2 2 0 0 1 20.25 20.75H3.75a2 2 0 0 1-1.73-3L10.27 3.5ZM12 8a1 1 0 0 0-1 1v5a1 1 0 1 0 2 0V9a1 1 0 0 0-1-1Zm0 8a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 12 16Z',
-    heart: 'M12 20.7l-1.4-1.3C5.4 14.7 2 11.6 2 7.9 2 4.9 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.7-3.4 6.8-8.6 11.5L12 20.7Z',
-    gif: 'M4.5 4A2.5 2.5 0 0 0 2 6.5v11A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 19.5 4h-15ZM8.3 9c1 0 1.8.4 2.3 1.1l-1 .9c-.3-.4-.7-.6-1.3-.6-.9 0-1.5.6-1.5 1.6s.6 1.6 1.5 1.6c.4 0 .7-.1.9-.2v-.7H8.2v-1.2h2.5v2.6c-.6.5-1.4.9-2.4.9-1.8 0-3.1-1.2-3.1-3S6.5 9 8.3 9Zm3.7.1h1.6v5.8H12V9.1Zm2.9 0h4v1.4h-2.4v1h2.2v1.3h-2.2v2.1h-1.6V9.1Z',
-    video: 'M4.5 5A2.5 2.5 0 0 0 2 7.5v9A2.5 2.5 0 0 0 4.5 19h9a2.5 2.5 0 0 0 2.5-2.5v-2.1l4.5 2.9a1 1 0 0 0 1.5-.8v-9a1 1 0 0 0-1.5-.8L16 9.6V7.5A2.5 2.5 0 0 0 13.5 5h-9Z',
-    audio: 'M20 3.6a1 1 0 0 0-1.2-1l-10 2A1 1 0 0 0 8 5.6v9.1A3.5 3.5 0 1 0 10 17.9V9.4l8-1.6v4.9a3.5 3.5 0 1 0 2 3.2V3.6Z',
-    download: 'M12 2a1 1 0 00-1 1v11.586l-4.293-4.293a1 1 0 10-1.414 1.414L12 18.414l6.707-6.707a1 1 0 10-1.414-1.414L13 14.586V3a1 1 0 00-1-1Zm7 18H5a1 1 0 000 2h14a1 1 0 000-2Z',
-    close: 'M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 0 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4Z',
     settings: 'M4 6h9.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-1.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1 0-2Zm12 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM4 16h1.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-9.2a3 3 0 0 1-5.6 0H4a1 1 0 1 1 0-2Zm4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
+    download: 'M12 2a1 1 0 00-1 1v11.586l-4.293-4.293a1 1 0 10-1.414 1.414L12 18.414l6.707-6.707a1 1 0 10-1.414-1.414L13 14.586V3a1 1 0 00-1-1Zm7 18H5a1 1 0 000 2h14a1 1 0 000-2Z',
   };
 
   const setting = {
@@ -99,7 +105,8 @@
     tabs: 'both', engine: 'local', rowButton: true, shortsButton: true, startWith: null, type: 'video', height: 1080, audio: 'mp3', gifWidth: 480, subtitleFile: 'srt',
     withSubtitles: false, subtitleLanguage: 'en', audioLanguage: '', exactClip: true, skipSponsors: false, skipSegments: ['sponsor'],
   };
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const localHelper = createHelper('YouTube Downloader', setting, HELPER_VERSION);
 
   // ---------------------------------------------------------------------------
   // Video details
@@ -227,48 +234,6 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Requests
-  // ---------------------------------------------------------------------------
-
-  function request(method, url, { headers = {}, body, timeout = 20000 } = {}) {
-    return new Promise((resolve, reject) => {
-      GM_xmlhttpRequest({
-        method, url, timeout, anonymous: true,
-        headers: { Accept: 'application/json', ...headers },
-        data: body,
-        onload: (res) => {
-          let data = {};
-          try { data = JSON.parse(res.responseText) || {}; } catch { /* not JSON */ }
-          resolve({ status: res.status, data });
-        },
-        onerror: () => reject(new Error('unreachable')),
-        ontimeout: () => reject(new Error('unreachable')),
-      });
-    });
-  }
-
-  // Versions look like "2026-12-24" or "2026-12-24.2".
-  function isOlder(version, than) {
-    const [a, b] = [version, than].map((v) => String(v || '').split(/[-.]/).map(Number));
-    for (let i = 0; i < Math.max(a.length, b.length); i++) {
-      if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
-    }
-    return false;
-  }
-
-  async function callHelper(method, path, body) {
-    const { status, data } = await request(method, `http://127.0.0.1:${setting.port}${path}`, {
-      headers: { Authorization: `Bearer ${setting.token}`, ...(body && { 'Content-Type': 'application/json' }) },
-      body: body && JSON.stringify(body),
-      timeout: 6000,
-    });
-    if (status < 200 || status >= 300) {
-      throw Object.assign(new Error(data.error || `The helper answered with an error (${status}).`), { status });
-    }
-    return data;
-  }
-
-  // ---------------------------------------------------------------------------
   // Downloads: they keep going when the dialog is closed or the video changes
   // ---------------------------------------------------------------------------
 
@@ -297,7 +262,7 @@
 
   async function runLocal(job) {
     const { choice, video } = job;
-    let data = await callHelper('POST', '/jobs', {
+    await localHelper.run(job, {
       videoId: video.id,
       ...(choice.cut && { ...choice.cut, duration: video.seconds || null }),
       ...(choice.gif ? { gif: choice.gif }
@@ -305,23 +270,9 @@
         : choice.audio ? { audio: choice.audio } : { height: choice.height, subtitles: choice.subtitles || null }),
       ...(choice.exactCuts != null && { exactCuts: choice.exactCuts }),
       ...(choice.audioLanguage && { audioLanguage: choice.audioLanguage }),
+      // skipSponsors is for older helpers
       ...(choice.skipSegments && { skipSegments: choice.skipSegments, skipSponsors: true }),
-      // the second is for older helpers
-    });
-    job.helperId = data.id;
-    let misses = 0;
-    while (!['done', 'error', 'cancelled'].includes(data.state)) {
-      if (job.state === 'cancelled') return void (await callHelper('DELETE', `/jobs/${job.helperId}`));
-      await sleep(700);
-      try {
-        data = await callHelper('GET', `/jobs/${job.helperId}`);
-        misses = 0;
-      } catch (err) {
-        if (err.message !== 'unreachable' || ++misses >= 5) throw err;
-        continue;
-      }
-      if (job.state !== 'cancelled') updateJob(job, data);
-    }
+    }, (changes) => updateJob(job, changes));
   }
 
   async function runOnline(job) {
@@ -375,33 +326,12 @@
 
   function cancelJob(job) {
     updateJob(job, { state: 'cancelled' });
-    if (job.helperId) callHelper('DELETE', `/jobs/${job.helperId}`).catch(() => {});
+    if (job.helperId) localHelper.call('DELETE', `/jobs/${job.helperId}`).catch(() => {});
   }
 
   // ---------------------------------------------------------------------------
-  // UI helpers. Built node by node: YouTube's Trusted Types policy blocks innerHTML.
+  // Look of the dialog
   // ---------------------------------------------------------------------------
-
-  function el(tag, props = {}, ...children) {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(props)) {
-      if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-      else if (key in node && key !== 'role') node[key] = value;
-      else node.setAttribute(key, value);
-    }
-    node.append(...children.flat().filter((child) => child != null && child !== false));
-    return node;
-  }
-
-  function icon(name) {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', ICONS[name]);
-    svg.append(path);
-    return svg;
-  }
 
   function formatSize(bytes) {
     if (!bytes) return '';
@@ -409,30 +339,10 @@
     return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
   }
 
-  /** Seconds from "83", "1:23", "1:23.5" or "1:02:03"; null when empty, NaN when it isn't a time. */
-  function parseTime(text) {
-    const value = text.trim().replace(',', '.');
-    if (!value) return null;
-    if (!/^(\d+:){0,2}\d+(\.\d+)?$/.test(value)) return NaN;
-    const parts = value.split(':').map(Number);
-    if (parts.slice(1).some((n) => n >= 60)) return NaN;
-    return parts.reduce((total, n) => total * 60 + n, 0);
-  }
-
-  /** 83.52 -> "1:23.5" */
-  function formatMoment(seconds) {
-    const tenths = Math.round(seconds * 10);
-    return formatTime(Math.floor(tenths / 10)) + (tenths % 10 ? `.${tenths % 10}` : '');
-  }
-
-  function formatTime(total) {
-    const s = Math.round(total);
-    const parts = s >= 3600 ? [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60] : [Math.floor(s / 60), s % 60];
-    return parts.map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
-  }
+  const icon = (name) => svgIcon(ICONS[name]);
 
   // YouTube's own colours, so the dialog follows its light and dark themes.
-  const CSS = `
+  const { createHost, toast, command, problemView, updateNotice } = createUi(`${MouraCut.css}
     :host {
       --base: var(--yt-sys-color-baseline--menu-background, #fff);
       --text: var(--yt-sys-color-baseline--text-primary, #0f0f0f);
@@ -443,166 +353,21 @@
       --line: var(--yt-sys-color-baseline--outline, rgba(0,0,0,.1));
       --link: var(--yt-sys-color-baseline--call-to-action, #065fd4);
       --error: var(--yt-sys-color-baseline--error-indicator, #c30027);
+      --warning: var(--yt-sys-color-baseline--icon-warning, #be8800);
+      --warning-fill: var(--yt-sys-color-baseline--background-warning, #ffeacf);
+      --good: var(--yt-sys-color-baseline--themed-green, #107516);
+      --primary: var(--text);
+      --primary-text: var(--text-inverse);
+      --progress: #f03;
+      --font: Roboto, Arial, sans-serif;
     }
-    * { box-sizing: border-box; }
-    dialog {
-      width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 0;
-      border-radius: 12px; overflow: auto; background: var(--base); color: var(--text);
-      font: 400 14px/20px Roboto, Arial, sans-serif; box-shadow: 0 4px 32px rgba(0,0,0,.25);
-    }
-    dialog:focus { outline: none; }
-    dialog::backdrop { background: rgba(0,0,0,.5); }
-    header { display: flex; align-items: center; padding: 12px 12px 4px 24px; }
-    h2 { flex: 1; margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; }
-    button, select, input { font: inherit; color: inherit; }
-    button { border: 0; background: none; cursor: pointer; }
-    :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-    .icon { width: 40px; height: 40px; padding: 8px; border-radius: 50%; }
-    .icon:hover { background: var(--fill-hover); }
-    svg { display: block; width: 24px; height: 24px; fill: currentColor; }
-    .video { display: flex; gap: 12px; padding: 8px 24px 16px; }
-    .thumb { position: relative; flex: none; width: 128px; height: 72px; border-radius: 8px; overflow: hidden; background: var(--fill); }
-    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .thumb span { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 4px; background: rgba(0,0,0,.6); color: #fff; font: 500 12px/18px Roboto, Arial, sans-serif; }
-    .title { font-weight: 500; font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .muted { color: var(--muted); font-size: 12px; line-height: 18px; }
-    .tabs { display: flex; padding: 0 24px; border-bottom: 1px solid var(--line); }
-    .tabs button { flex: 1; padding: 12px 0 10px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 500; }
-    .tabs [aria-selected=true] { color: var(--text); border-color: var(--text); }
-    .body { padding: 16px 24px 0; }
-    .label { margin: 0 0 8px; font-weight: 500; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-    .chip { min-height: 32px; padding: 6px 12px; border-radius: 8px; background: var(--fill); font-weight: 500; }
-    .chip svg { width: 18px; height: 18px; margin: 0 6px 0 -2px; display: inline-block; vertical-align: -4px; }
-    .small { gap: 6px; }
-    .small .chip { min-height: 28px; padding: 4px 10px; font-size: 12px; }
-    .chip:hover { background: var(--fill-hover); }
-    .chip[aria-pressed=true] { background: var(--text); color: var(--text-inverse); }
-    .chip small { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: .7; }
-    select, input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--base); }
-    .cut { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
-    .time { position: relative; display: flex; align-items: center; gap: 8px; }
-    .time input { min-width: 0; padding-right: 48px; }
-    .now { position: absolute; right: 4px; height: 28px; padding: 0 8px; border-radius: 6px; color: var(--link); font-weight: 500; font-size: 12px; }
-    .now:hover { background: var(--fill-hover); }
-    .timeline-box { margin-bottom: 12px; }
-    .timeline { position: relative; height: 45px; margin: 0 6px; border-radius: 4px; background: var(--fill-hover); cursor: pointer; touch-action: none; user-select: none; }
-    .strip { display: flex; height: 100%; border-radius: 4px; overflow: hidden; }
-    .strip div { flex: none; height: 100%; background-repeat: no-repeat; }
-    .marks i { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.7); }
-    .shade { position: absolute; top: 0; bottom: 0; background: var(--base); opacity: .75; }
-    .range { position: absolute; top: 0; bottom: 0; box-shadow: inset 0 3px var(--link), inset 0 -3px var(--link); }
-    .handle { position: absolute; top: -2px; bottom: -2px; width: 12px; margin-left: -6px; border-radius: 4px; background: var(--link); cursor: ew-resize; }
-    .handle::after { content: ''; position: absolute; left: 5px; top: 15px; bottom: 15px; width: 2px; border-radius: 1px; background: var(--base); }
-    .mouse .handle { outline: none; }
-    .invalid .range, .invalid .handle { opacity: .4; }
-    .preview { position: absolute; bottom: calc(100% + 8px); z-index: 2; border-radius: 8px; overflow: hidden; background: #000; color: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.4); pointer-events: none; }
-    .frame { background-repeat: no-repeat; }
-    .at { min-width: 48px; text-align: center; font: 500 12px/20px Roboto, Arial, sans-serif; }
-    .ends { display: flex; justify-content: space-between; margin: 4px 6px 0; }
-    .field { display: block; margin-bottom: 16px; }
-    .switch { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; cursor: pointer; }
-    .switch > div { flex: 1; }
-    .body > .switch + :is(.field, .cut, .chips, p) { margin-top: -4px; }
-    .switch .label { margin: 0; }
-    .switch input { appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: var(--fill-hover); cursor: pointer; transition: background .15s; }
-    .switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.4); transition: transform .15s; }
-    .switch input:disabled { opacity: .5; cursor: default; }
-    .switch input:checked { background: var(--link); }
-    .switch input:checked::after { transform: translateX(16px); }
-    .check { flex-direction: row-reverse; align-items: flex-start; gap: 8px; margin-top: -4px; }
-    .check .label { font-weight: 400; }
-    .check input { width: 18px; height: 18px; margin: 1px 0 0; border: 2px solid var(--muted); border-radius: 4px; background: none; }
-    .check input::after { inset: 0; width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; transition: none; }
-    .check input:checked { border-color: var(--link); }
-    /* A rotated corner; its visible part sits a little below its middle, so it's raised to look centred. */
-    .check input:checked::after { left: 50%; top: 50%; right: auto; bottom: auto; width: 6px; height: 10px; box-sizing: border-box;
-      border: solid #fff; border-width: 0 2px 2px 0; transform: translate(-50%, calc(-50% - 1.8px)) rotate(45deg); }
-    .field > .muted { display: block; margin-top: 4px; }
-    .label .muted { font-weight: 400; }
-    p { margin: 0 0 12px; }
-    .warning { display: flex; gap: 12px; margin-bottom: 16px; padding: 12px; border: 1px solid var(--yt-sys-color-baseline--icon-warning, #be8800); border-radius: 8px;
-      background: var(--yt-sys-color-baseline--background-warning, #ffeacf); }
-    .warning > svg { flex: none; width: 20px; height: 20px; fill: var(--yt-sys-color-baseline--icon-warning, #be8800); }
-    .warning > div { flex: 1; min-width: 0; }
-    .warning .label { margin-bottom: 2px; }
-    .warning p { margin-bottom: 8px; }
-    .warning .command { margin: 0; }
-    .command { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--fill); }
-    .command code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/18px "Roboto Mono", Menlo, monospace; }
-    a { color: var(--link); text-decoration: none; }
-    footer { padding: 4px 24px 0; }
-    footer:empty { padding-bottom: 8px; }
-    footer p.muted { margin-bottom: 8px; text-align: center; }
-    .back { margin-left: -12px; }
-    .settings section { padding-bottom: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
-    h3 { margin: 0 0 12px; font-size: 16px; line-height: 22px; font-weight: 700; }
-    .connected { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-    .connected svg { width: 20px; height: 20px; fill: var(--yt-sys-color-baseline--themed-green, #107516); }
-    .connected .text { margin-left: auto; }
-    details { margin-bottom: 12px; }
-    summary { width: fit-content; margin-bottom: 8px; color: var(--muted); cursor: pointer; }
-    .reset { display: block; margin: 0 auto; color: var(--muted); font-size: 12px; }
-    .sponsor { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; margin: 0 auto 12px; padding: 4px 8px; border-radius: 6px; color: var(--muted); font-size: 12px; line-height: 18px; }
-    .sponsor[hidden] { display: none; }
-    .sponsor:hover { color: var(--text); }
-    .sponsor svg { width: 14px; height: 14px; fill: #db61a2; }
-    .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
-    .actions .muted { flex: 1; }
-    .wide { display: flex; gap: 8px; margin-bottom: 8px; }
-    .wide .pill { flex: 1; }
-    .pill { height: 36px; padding: 0 16px; border-radius: 18px; background: var(--fill); font-weight: 500; white-space: nowrap; }
-    .pill:hover { background: var(--fill-hover); }
-    .pill.primary { background: var(--text); color: var(--text-inverse); }
-    .pill.primary:hover { opacity: .85; }
-    .bar { height: 4px; margin: 0 0 12px; border-radius: 2px; background: var(--fill-hover); overflow: hidden; }
-    .bar div { height: 100%; border-radius: 2px; background: #f03; transition: width .4s; }
-    .error { color: var(--error); }
     /* Looks like the service's button while that one loads, so switching options doesn't flicker. */
     .online { position: relative; height: 36px; margin-bottom: 8px; border-radius: 18px; background: var(--text); color: var(--text-inverse);
       font-weight: 500; line-height: 36px; text-align: center; overflow: hidden; }
     .online:hover { opacity: .85; }
     .online iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none; transition: opacity .15s; }
     .online iframe.loaded { opacity: 1; pointer-events: auto; }
-    .bar.waiting div { width: 40%; transition: none; animation: waiting 1.4s ease-in-out infinite; }
-    @keyframes waiting { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-    .text { padding: 0; color: var(--link); }
-    .toast { position: fixed; left: 24px; bottom: 24px; max-width: 400px; margin: 0; padding: 12px 16px; border: 0; border-radius: 8px;
-      background: var(--text); color: var(--text-inverse); font: 400 14px/20px Roboto, Arial, sans-serif; }
-  `;
-
-  // A shadow root keeps YouTube's styles out of the dialog and the dialog's out of YouTube.
-  function createHost() {
-    const host = el('div');
-    const root = host.attachShadow({ mode: 'closed' });
-    root.append(el('style', { textContent: CSS }));
-    // Typing here must not trigger YouTube's keyboard shortcuts.
-    for (const type of ['keydown', 'keypress', 'keyup']) host.addEventListener(type, (e) => e.stopPropagation());
-    document.body.append(host);
-    return { host, root };
-  }
-
-  function toast(text) {
-    const { host, root } = createHost();
-    root.append(el('div', { className: 'toast', role: 'status' }, text));
-    host.style.cssText = 'position:relative;z-index:9999';
-    setTimeout(() => host.remove(), 5000);
-  }
-
-  function copyButton(text) {
-    const button = el('button', { className: 'pill', type: 'button', onclick: () => {
-      GM_setClipboard(text, 'text');
-      button.textContent = 'Copied';
-      setTimeout(() => { button.textContent = 'Copy'; }, 1500);
-    } }, 'Copy');
-    return button;
-  }
-
-  // YouTube's own warning colours. No close button: it goes away once the problem is fixed.
-  const warning = (title, text, ...children) => el('div', { className: 'warning', role: 'note' }, icon('warning'),
-    el('div', {}, el('div', { className: 'label' }, title), el('p', {}, text), children));
-
-  const command = (text) => el('div', { className: 'command' }, el('code', { title: text }, text), copyButton(text));
+  `);
 
   // ---------------------------------------------------------------------------
   // Dialog
@@ -623,7 +388,7 @@
       this.body = el('div');
       this.footer = el('footer');
       this.element = el('dialog', { 'aria-label': 'Download', tabIndex: -1, onclose: () => this.destroy() }, this.body, this.footer,
-        this.sponsor = el('a', { className: 'sponsor', href: SPONSOR_URL, target: '_blank', rel: 'noopener' }, icon('heart'), 'Sponsor this project'));
+        this.sponsor = sponsorLink());
       // A press that starts and ends on the backdrop closes it, like YouTube's own dialogs.
       let pressedOutside = false;
       this.element.addEventListener('pointerdown', (e) => { pressedOutside = e.target === this.element; });
@@ -658,6 +423,7 @@
     }
 
     destroy() {
+      this.stopWatching?.();
       this.host.remove();
       if (dialog === this) dialog = null;
     }
@@ -668,18 +434,10 @@
       this.lastCheck = check;
       this.helper = null;
       this.updateHelperStatus();
-      let result;
-      if (!setting.token) result = { problem: 'setup' };
-      else {
-        try {
-          const status = await callHelper('GET', '/status');
-          result = status.missing.length ? { problem: 'missing', missing: status.missing }
-            : { ok: true, version: status.version, features: status.features || [], outdated: isOlder(status.version, HELPER_VERSION) };
-        } catch (err) {
-          result = { problem: err.status === 401 ? 'token' : 'offline' };
-        }
-      }
+      const result = await localHelper.check();
       if (this.lastCheck !== check) return; // a newer check is on its way
+      this.stopWatching?.();
+      if (!result.ok || result.outdated) this.stopWatching = localHelper.whenChanged(result, () => this.checkHelper());
       this.helper = result;
       if (this.showSettings) this.updateHelperStatus();
       else if (this.engine === 'local') this.render();
@@ -717,19 +475,7 @@
     // { start, end } in seconds, null for the whole video, or a thrown message for the user.
     readCut() {
       if (!this.cutting) return null;
-      const { from, until } = this.times;
-      const { seconds } = this.video;
-      let [start, end] = [parseTime(from), parseTime(until)];
-      if (Number.isNaN(start) || Number.isNaN(end)) throw new Error('Write the cut times like 1:23 or 1:02:03.');
-      if (seconds && start >= seconds) throw new Error(`The cut starts after the video ends (${formatTime(seconds)}).`);
-      if (seconds && end >= seconds) end = null;
-      if (!start) start = null;
-      if (end !== null && end <= (start || 0)) throw new Error('The cut has to end after it starts.');
-      if (this.kind === 'gif') {
-        end ??= seconds || null;
-        if (end === null || end - (start || 0) > GIF_MAX_SECONDS) throw new Error(`A GIF can be up to ${GIF_MAX_SECONDS} seconds long.`);
-      }
-      return start === null && end === null ? null : { start, end };
+      return readCut(this.times, this.video.seconds, this.kind === 'gif');
     }
 
     get choice() {
@@ -818,16 +564,13 @@
       this.sizes = [];
       const nodes = this.optionNodes();
       if (this.engine === 'local' && this.helper.outdated) {
-        nodes.unshift(this.updateNotice());
+        nodes.unshift(updateNotice());
       }
       this.updateSizes();
       return nodes;
     }
 
     optionNodes() {
-      const chip = (label, pressed, onclick, detail, iconName) => el('button', {
-        className: 'chip', type: 'button', 'aria-pressed': String(pressed), onclick,
-      }, iconName && icon(iconName), label, detail && el('small', {}, detail));
       const pick = (key, value) => () => {
         this[key] = value;
         GM_setValue(key, value);
@@ -835,10 +578,10 @@
       };
       const nodes = [
         el('div', { className: 'chips' },
-          chip('Video', this.kind === 'video', pick('type', 'video'), '', 'video'),
-          chip('Audio', this.kind === 'audio', pick('type', 'audio'), '', 'audio'),
-          this.can('gif') && chip('GIF', this.kind === 'gif', pick('type', 'gif'), '', 'gif'),
-          this.canSaveSubtitles && chip('Subtitles', this.kind === 'subtitles', pick('type', 'subtitles'), '', 'subtitles')),
+          chip('Video', this.kind === 'video', pick('type', 'video'), '', ICONS.video),
+          chip('Audio', this.kind === 'audio', pick('type', 'audio'), '', ICONS.audio),
+          this.can('gif') && chip('GIF', this.kind === 'gif', pick('type', 'gif'), '', ICONS.gif),
+          this.canSaveSubtitles && chip('Subtitles', this.kind === 'subtitles', pick('type', 'subtitles'), '', ICONS.subtitles)),
       ];
       if (this.kind === 'gif') {
         nodes.push(el('div', { className: 'label' }, 'Size'), el('div', { className: 'chips' }, Object.entries(GIF_WIDTHS).map(([name, width]) =>
@@ -967,203 +710,19 @@
       return nodes;
     }
 
-    // The From and Until boxes, chapters and the timeline. They all edit the same two times.
     cutEditor() {
-      const { video } = this;
-      const { seconds } = video;
-      const gif = this.kind === 'gif';
-      const cut = this.times;
-      const player = getPlayer(video.id);
-      if (gif && !cut.from && !cut.until && seconds) {
-        const now = Math.max(0, Math.min(player?.getCurrentTime?.() || 0, seconds - 5));
-        cut.from = formatMoment(now);
-        cut.until = formatMoment(Math.min(now + 5, seconds));
-      }
-
-      const inputs = {};
-      const changed = (moved) => {
-        for (const key of ['from', 'until']) if (inputs[key].value !== cut[key]) inputs[key].value = cut[key];
-        timeline?.refresh(moved);
-        if (chapterSelect) {
-          chapterSelect.value = String(video.chapters.findIndex((c) => formatMoment(c.start) === (cut.from || '0:00')
-            && formatMoment(c.end) === (cut.until || formatMoment(seconds))));
-        }
-        this.updateSizes();
-        this.updateStartButton();
-        this.clearCutError();
-      };
-      const field = (key, name, placeholder) => {
-        inputs[key] = el('input', { type: 'text', value: cut[key], placeholder, autocomplete: 'off', 'aria-label': `Cut ${name.toLowerCase()}`,
-          oninput: (e) => { cut[key] = e.target.value; changed(); } });
-        return el('div', { className: 'time' }, el('span', { className: 'muted' }, name), inputs[key],
-          player && el('button', { className: 'now', type: 'button', title: 'Use the time the player is at', onclick: () => {
-            cut[key] = formatMoment(player.getCurrentTime());
-            changed();
-          } }, 'Now'));
-      };
-      const fields = el('div', { className: 'cut' }, field('from', 'From', '0:00'), field('until', 'Until', seconds ? formatTime(seconds) : 'end'));
-
-      const chapterSelect = !gif && video.chapters.length > 0 && el('select', { className: 'field', 'aria-label': 'Chapter', onchange: (e) => {
-        const chapter = video.chapters[e.target.value];
-        if (!chapter) return;
-        cut.from = formatMoment(chapter.start);
-        cut.until = formatMoment(chapter.end);
-        changed();
-      } }, el('option', { value: '-1' }, 'Choose a chapter…'),
-      video.chapters.map((c, i) => el('option', { value: String(i) }, `${formatTime(c.start)}  ${c.title}`)));
-
-      const timeline = seconds > 1 && this.timeline(cut, gif, () => changed(true));
-      changed();
-      return [chapterSelect, timeline?.node, fields].filter(Boolean);
-    }
-
-    // A strip of preview frames with a handle at each end of the cut.
-    timeline(cut, gif, onmove) {
-      const { seconds, storyboard, chapters } = this.video;
-      const step = seconds > 60 && !gif ? 1 : 0.1;
-      const strip = el('div', { className: 'strip' });
-      const marks = el('div', { className: 'marks' });
-      const range = el('div', { className: 'range' });
-      const before = el('div', { className: 'shade' });
-      const after = el('div', { className: 'shade' });
-      const image = el('div', { className: 'frame' });
-      const time = el('div', { className: 'at' });
-      const preview = el('div', { className: 'preview', hidden: true }, storyboard && image, time);
-      const ends = [el('span'), el('span')];
-      const bar = el('div', { className: 'timeline' }, strip, marks, before, after, range);
-      let view = [0, seconds];
-      let drawn = '';
-
-      const read = () => {
-        const start = parseTime(cut.from) || 0;
-        const end = parseTime(cut.until) ?? seconds;
-        return Number.isNaN(end) || end <= start || start >= seconds ? null : [start, Math.min(end, seconds)];
-      };
-      const place = (t) => Math.max(0, Math.min(100, ((t - view[0]) / (view[1] - view[0])) * 100));
-
-      // A GIF is a sliver of a long video, so show only the two minutes around it.
-      const chooseView = (times) => {
-        const span = gif ? 120 : seconds;
-        if (span >= seconds) return [0, seconds];
-        if (times && times[0] >= view[0] && times[1] <= view[1] && view[1] - view[0] === span) return view;
-        const middle = times ? (times[0] + Math.min(times[1], times[0] + span)) / 2 : 0;
-        const start = Math.max(0, Math.min(middle - span / 2, seconds - span));
-        return [start, start + span];
-      };
-      const drawStrip = () => {
-        if (drawn === view.join()) return;
-        drawn = view.join();
-        ends[0].textContent = formatTime(view[0]);
-        ends[1].textContent = formatTime(view[1]);
-        marks.replaceChildren(...chapters.filter((c) => c.start > view[0] && c.start < view[1]).map((c) => {
-          const mark = el('i');
-          mark.style.left = `${place(c.start)}%`;
-          return mark;
-        }));
-        if (!storyboard) return;
-        const width = 45 * storyboard.ratio;
-        const total = 432; // the dialog's inner width; anything past the edge is clipped
-        strip.replaceChildren(...Array.from({ length: Math.ceil(total / width) }, (_, i) => {
-          const cell = el('div');
-          cell.style.width = `${width}px`;
-          storyboard.draw(cell, view[0] + (((i + 0.5) * width) / total) * (view[1] - view[0]), seconds, width);
-          return cell;
-        }));
-      };
-
-      const handles = ['Start', 'End'].map((name, index) => el('div', {
-        className: 'handle', role: 'slider', tabIndex: 0, 'aria-label': `${name} of the cut`, 'aria-valuemin': '0', 'aria-valuemax': String(seconds),
-        onfocus: (e) => { if (e.target.matches(':focus-visible')) showPreview(index); },
-        onblur: () => { preview.hidden = true; },
-        onkeydown: (e) => {
-          const times = read() || [0, seconds];
-          const size = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
-          const moves = { ArrowLeft: -size, ArrowDown: -size, ArrowRight: size, ArrowUp: size, Home: -seconds, End: seconds };
-          if (!(e.key in moves)) return;
-          e.preventDefault();
-          bar.classList.remove('mouse');
-          move(index, times[index] + moves[e.key]);
-          showPreview(index);
+      const player = getPlayer(this.video.id);
+      return cutEditor({
+        video: this.video,
+        cut: this.times,
+        gif: this.kind === 'gif',
+        now: player && (() => player.getCurrentTime?.() || 0),
+        onchange: () => {
+          this.updateSizes();
+          this.updateStartButton();
+          this.clearCutError();
         },
-      }));
-      bar.append(...handles, preview);
-
-      const showPreview = (index) => {
-        const times = read();
-        if (!times) return;
-        preview.hidden = false;
-        time.textContent = formatMoment(times[index]);
-        const width = storyboard ? Math.min(160, 90 * storyboard.ratio) : 48;
-        if (storyboard) {
-          image.style.width = `${width}px`;
-          image.style.height = `${width / storyboard.ratio}px`;
-          storyboard.draw(image, times[index], seconds, width);
-        }
-        const room = bar.clientWidth;
-        preview.style.left = `${Math.max(0, Math.min(room - width, (place(times[index]) / 100) * room - width / 2))}px`;
-      };
-
-      const move = (index, to) => {
-        const times = read() || [0, seconds];
-        const gap = Math.min(1, seconds / 2);
-        let value = Math.round(to / step) * step;
-        value = index ? Math.max(times[0] + gap, Math.min(value, seconds)) : Math.max(0, Math.min(value, times[1] - gap));
-        times[index] = value;
-        // A GIF's other end follows once the clip would get too long.
-        if (gif && times[1] - times[0] > GIF_MAX_SECONDS) times[1 - index] = index ? value - GIF_MAX_SECONDS : value + GIF_MAX_SECONDS;
-        cut.from = times[0] > 0 ? formatMoment(times[0]) : '';
-        cut.until = times[1] < seconds ? formatMoment(times[1]) : '';
-        // Two empty boxes would mean "not chosen yet" for a GIF.
-        if (gif && !cut.from && !cut.until) cut.until = formatMoment(seconds);
-        onmove();
-      };
-
-      let dragged = null;
-      const timeAt = (e) => {
-        const box = bar.getBoundingClientRect();
-        return view[0] + ((e.clientX - box.left) / box.width) * (view[1] - view[0]);
-      };
-      const drag = (e) => {
-        move(dragged, timeAt(e));
-        showPreview(dragged);
-      };
-      bar.addEventListener('pointerdown', (e) => {
-        if (e.button) return;
-        const times = read() || [0, seconds];
-        const at = timeAt(e);
-        const pressed = handles.indexOf(e.target);
-        bar.classList.add('mouse');
-        dragged = pressed >= 0 ? pressed : Math.abs(at - times[0]) <= Math.abs(at - times[1]) ? 0 : 1;
-        bar.setPointerCapture(e.pointerId);
-        handles[dragged].focus({ preventScroll: true });
-        if (pressed < 0) drag(e);
-        else showPreview(dragged);
-        e.preventDefault();
       });
-      bar.addEventListener('pointermove', (e) => { if (dragged !== null) drag(e); });
-      for (const type of ['pointerup', 'pointercancel']) {
-        bar.addEventListener(type, () => {
-          dragged = null;
-          preview.hidden = true;
-        });
-      }
-
-      const refresh = (moved) => {
-        const times = read();
-        if (!moved) view = chooseView(times);
-        drawStrip();
-        bar.classList.toggle('invalid', !times);
-        const [start, end] = times || [0, seconds];
-        before.style.cssText = `left:0;width:${place(start)}%`;
-        after.style.cssText = `left:${place(end)}%;right:0`;
-        range.style.cssText = `left:${place(start)}%;right:${100 - place(end)}%`;
-        [start, end].forEach((t, i) => {
-          handles[i].style.left = `${place(t)}%`;
-          handles[i].setAttribute('aria-valuenow', String(t));
-          handles[i].setAttribute('aria-valuetext', formatMoment(t));
-        });
-      };
-      return { node: el('div', { className: 'timeline-box' }, bar, el('div', { className: 'ends muted' }, ends)), refresh };
     }
 
     clearCutError() {
@@ -1172,32 +731,23 @@
       this.renderFooter();
     }
 
-    // What's wrong with the helper, and the command that fixes it.
-    problemView() {
-      const { problem, missing } = this.helper;
-      if (problem === 'setup') {
-        return [
-          el('p', {}, `Downloads run on your computer with yt-dlp. Set it up once: paste this into ${TERMINAL}, then paste the token it gives you below.`),
-          command(INSTALL_COMMAND),
-        ];
-      }
-      const [title, text] = {
-        offline: ["The helper isn't running", `Run this in ${TERMINAL} to start it again:`],
-        token: ["The token doesn't match the helper's", `Run this in ${TERMINAL} to copy the right one:`],
-        missing: [`${(missing || []).join(' and ')} ${missing?.length > 1 ? 'are' : 'is'} missing`, `The helper is running, but needs this to download. Run this in ${TERMINAL} to install it:`],
-      }[problem];
-      return [warning(title, text, command(INSTALL_COMMAND))];
+    tokenField() {
+      return tokenField(setting, () => {
+        this.helper = null;
+        this.checkHelper();
+      });
     }
 
-    updateNotice() {
-      return warning('Update available', `Update the helper to get the latest changes. Run this in ${TERMINAL}, then reopen this dialog:`, command(INSTALL_COMMAND));
+    problemView() {
+      return problemView(this.helper, {
+        first: 'Downloads run on your computer with yt-dlp, through a small free helper.',
+        connect: localHelper.connect, done: () => this.checkHelper(), setting,
+      });
     }
 
     setupView() {
-      const { problem } = this.helper;
       return [
         ...this.problemView(),
-        problem === 'missing' ? null : this.tokenField(),
         el('p', { className: 'muted' }, `Or, if you have yt-dlp, download just this video from ${TERMINAL}:`), command(this.manualCommand()),
       ].filter(Boolean);
     }
@@ -1207,16 +757,6 @@
       return this.type === 'audio'
         ? `yt-dlp -x --audio-format ${this.audio} ${url}`
         : `yt-dlp -S res:${this.height} --merge-output-format mp4 ${url}`;
-    }
-
-    tokenField() {
-      const input = el('input', { type: 'password', value: setting.token, autocomplete: 'off', 'aria-label': 'Helper token', placeholder: 'Paste the token' });
-      input.addEventListener('change', () => {
-        GM_setValue('helperToken', input.value.trim());
-        this.helper = null;
-        this.checkHelper();
-      });
-      return el('label', { className: 'field' }, el('div', { className: 'label' }, 'Helper token'), input);
     }
 
     settingsView() {
@@ -1323,7 +863,7 @@
         return;
       }
       if (helper.problem) {
-        box.replaceChildren(...this.problemView(), ...(helper.problem === 'missing' ? [] : [this.tokenField()]));
+        box.replaceChildren(...this.problemView());
         return;
       }
       const change = el('button', { className: 'text', type: 'button', onclick: () => {
@@ -1332,7 +872,7 @@
         box.append(field);
         field.querySelector('input').focus();
       } }, 'Change token');
-      box.replaceChildren(...(helper.outdated ? [this.updateNotice()] : []),
+      box.replaceChildren(...(helper.outdated ? [updateNotice()] : []),
         el('div', { className: 'connected' }, icon('connected'), el('span', {}, 'Connected'), el('span', { className: 'muted' }, `Helper ${helper.version}`), change));
     }
 
@@ -1387,24 +927,8 @@
 
       const job = jobs.get(this.video.id);
       const again = () => { jobs.delete(this.video.id); this.renderFooter(); };
-      if (job && ['starting', 'downloading', 'cutting', 'converting', 'processing'].includes(job.state)) {
-        const speed = job.speed ? ` · ${(job.speed / 1e6).toFixed(1)} MB/s` : '';
-        const left = job.eta ? ` · ${formatTime(job.eta)} left` : '';
-        const text = job.state === 'starting' ? `${job.step || 'Starting'}…`
-          : job.state === 'processing' ? 'Finishing the file…' : `${{ cutting: 'Cutting · ', converting: 'Making the GIF · ' }[job.state] || ''}${Math.floor(job.percent)}%${speed}${left}`;
-        // Updated in place: rebuilding it on every progress check would restart the animation.
-        if (this.progress?.job !== job || !this.progress.bar.isConnected) {
-          const fill = el('div');
-          const bar = el('div', { className: 'bar' }, fill);
-          const status = el('div', { className: 'muted' });
-          this.progress = { job, bar, fill, status };
-          this.footer.replaceChildren(bar, el('div', { className: 'actions' }, status, button('Cancel', () => cancelJob(job))));
-        }
-        const { bar, fill, status } = this.progress;
-        const waiting = !job.percent && job.state !== 'processing';
-        bar.classList.toggle('waiting', waiting);
-        fill.style.width = waiting ? '' : `${job.percent}%`;
-        status.textContent = text;
+      if (job && RUNNING.includes(job.state)) {
+        this.progress = drawProgress(this.footer, this.progress, job, button('Cancel', () => cancelJob(job)));
         return;
       }
       if (job?.state === 'done') {
@@ -1414,7 +938,7 @@
         wide(
           button('Download again', again),
           isLocal
-            ? button('Show file', () => callHelper('POST', `/jobs/${job.helperId}/reveal`).catch((err) => {
+            ? button('Show file', () => localHelper.call('POST', `/jobs/${job.helperId}/reveal`).catch((err) => {
               updateJob(job, { state: 'error', error: err.status ? err.message : 'Lost contact with the helper on your computer.' });
             }), true)
             : button('Save again', () => saveInBrowser(job.url), true)));
@@ -1480,9 +1004,9 @@
     ytd-menu-service-item-download-renderer basic-content-view-model,
     html.moura-download-in-row ytd-watch-metadata ytd-download-button-renderer,
     html.moura-download-in-row.moura-video-menu ytd-menu-service-item-download-renderer { display: none !important; }
-    #${ROW_BUTTON_ID} { flex: none; margin-left: 8px; }
     .${SHORTS_BUTTON_CLASS} { flex: none; }
-    #${ROW_BUTTON_ID} svg, .${SHORTS_BUTTON_CLASS} svg { display: block; width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
+    #${ROW_BUTTON_ID} svg { fill: currentColor; }
+    .${SHORTS_BUTTON_CLASS} svg { display: block; width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
   ` }));
 
   // YouTube reuses one popup for every "..." menu, so remember which one was opened last.
@@ -1495,67 +1019,18 @@
   // Optional Download button in the row under the video
   // ---------------------------------------------------------------------------
 
-  // The small grey label YouTube shows under its own buttons, in the same place and style. The
-  // text is the button's aria-label, read each time, so it follows changes.
-  function addTooltip(btn) {
-    let tip = null;
-    let watcher = 0;
-    const hide = () => {
-      clearInterval(watcher);
-      tip?.remove();
-      tip = null;
-    };
-    const show = () => {
-      hide();
-      tip = document.createElement('div');
-      tip.className = 'moura-tooltip';
-      tip.setAttribute('aria-hidden', 'true');
-      tip.textContent = btn.getAttribute('aria-label');
-      tip.style.cssText = 'position:absolute;z-index:9999;padding:8px;border-radius:4px;background:#606060;color:#fff;' +
-        'font:400 12px/18px Roboto,Arial,sans-serif;white-space:nowrap;opacity:.9;pointer-events:none';
-      document.body.append(tip);
-      const box = btn.getBoundingClientRect();
-      const page = document.body.getBoundingClientRect();
-      const room = document.documentElement.clientWidth - tip.offsetWidth - 8;
-      const left = Math.max(8, Math.min(box.left + (box.width - tip.offsetWidth) / 2, room));
-      const below = box.bottom + 16;
-      const top = below + tip.offsetHeight <= innerHeight ? below : box.top - 16 - tip.offsetHeight;
-      const offset = getComputedStyle(document.body).position === 'static'
-        ? { left: -scrollX, top: -scrollY } : { left: page.left, top: page.top };
-      tip.style.left = `${left - offset.left}px`;
-      tip.style.top = `${top - offset.top}px`;
-      tip.animate([{ opacity: 0 }, { opacity: 0.9 }], { duration: 150, easing: 'ease-in' });
-      // YouTube can remove or hide the button without the pointer ever leaving it.
-      watcher = setInterval(() => { if (!btn.getClientRects().length) hide(); }, 300);
-    };
-    btn.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') show(); });
-    btn.addEventListener('pointerleave', hide);
-    btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) show(); });
-    btn.addEventListener('blur', hide);
-    btn.addEventListener('click', hide);
-  }
-
-  function buildRowButton(reference) {
-    const button = el('button', {
-      // Same classes as the native button next to it, in its icon-only form.
-      className: reference.className.replace('ytSpecButtonShapeNextIconLeading', 'ytSpecButtonShapeNextIconButton'),
-      type: 'button', 'aria-label': 'Download',
-      // Opened with the mouse, focus shouldn't come back to the button as a blue ring.
-      onclick: (e) => { if (e.detail) button.blur(); openDialog(getPageVideoId()); },
-    }, el('div', { className: 'ytSpecButtonShapeNextIcon', 'aria-hidden': 'true' }, icon('download')));
-    addTooltip(button);
-    return el('div', { id: ROW_BUTTON_ID }, button);
-  }
-
   function updateRowButton() {
     let wrapper = document.getElementById(ROW_BUTTON_ID);
-    const list = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer > #flexible-item-buttons');
-    const reference = list?.parentElement.querySelector('yt-button-view-model button.ytSpecButtonShapeNextTonal');
+    const { list, reference } = findRow();
     const show = setting.rowButton && location.pathname === '/watch' && Boolean(wrapper || reference);
     // YouTube's own entry only goes away once ours is really there.
     document.documentElement.classList.toggle('moura-download-in-row', show);
     if (!show) return void wrapper?.remove();
-    wrapper ||= buildRowButton(reference);
+    wrapper ||= buildRowButton({
+      id: ROW_BUTTON_ID, label: 'Download', icon: icon('download'), reference,
+      // Opened with the mouse, focus shouldn't come back to the button as a blue ring.
+      onclick: (e) => { if (e.detail) e.currentTarget.blur(); openDialog(getPageVideoId()); },
+    });
     // After YouTube's button list, not inside it, so its re-renders leave it alone. The Watch
     // Later button userscript wants that same spot, so go after it when it's there.
     const previous = document.getElementById('moura-watch-later-btn') || list;

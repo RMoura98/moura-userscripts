@@ -4,10 +4,11 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-20
+// @version      2026-12-25
 // @description  Shows the date and time of each message in Gemini chats, under your message and next to the reply's buttons, taken from the chat data Gemini already loads.
 // @match        https://gemini.google.com/*
 // @run-at       document-start
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
 // @grant        none
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js
 // @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js
@@ -17,6 +18,8 @@
 
 (function () {
   'use strict';
+
+  const { oncePerFrame } = MouraPage;
 
   const PREFIX = 'moura-gts';
   const LOAD_CHAT_RPC = 'hNvQHb'; // the batchexecute call that returns a chat's turns
@@ -134,15 +137,7 @@
     settle = setTimeout(() => { loadingChat = false; }, 4000);
   }
 
-  let queued = false;
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      document.querySelectorAll('.conversation-container[id]').forEach(decorate);
-    });
-  }
+  const schedule = oncePerFrame(() => document.querySelectorAll('.conversation-container[id]').forEach(decorate));
 
   function start() {
     const style = document.createElement('style');

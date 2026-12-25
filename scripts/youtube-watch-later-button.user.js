@@ -4,12 +4,13 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25
+// @version      2026-12-25.1
 // @description  Adds a Watch Later button next to Save under YouTube videos that adds or removes the video in one click, without opening the playlist dialog.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
 // @grant        none
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js
 // @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js
@@ -19,7 +20,7 @@
   'use strict';
 
   const { svgIcon } = MouraDom;
-  const { addTooltip } = MouraYouTubeTooltip;
+  const { findRow, buildRowButton } = MouraYouTubeRow;
 
   const BTN_ID = 'moura-watch-later-btn';
   const ICONS = {
@@ -135,47 +136,17 @@
     }
   }
 
-  function buildButton(reference) {
-    const svg = svgIcon(ICONS.off, {
-      focusable: 'false', 'fill-rule': 'evenodd', style: 'pointer-events:none;display:block;width:100%;height:100%;fill:currentcolor',
-    });
-
-    const iconSize = document.createElement('span');
-    iconSize.className = 'ytIconWrapperHost';
-    iconSize.style.cssText = 'display:block;width:24px;height:24px';
-    iconSize.append(svg);
-
-    const icon = document.createElement('div');
-    icon.className = 'ytSpecButtonShapeNextIcon';
-    icon.setAttribute('aria-hidden', 'true');
-    icon.append(iconSize);
-
-    const btn = document.createElement('button');
-    // Same classes as the native button next to it, in its icon-only form.
-    btn.className = reference.className.replace('ytSpecButtonShapeNextIconLeading', 'ytSpecButtonShapeNextIconButton');
-    btn.append(icon);
-
-    const wrapper = document.createElement('div');
-    wrapper.id = BTN_ID;
-    wrapper.style.cssText = 'flex:none;margin-left:8px';
-    wrapper.append(btn);
-    btn.addEventListener('click', () => onClick(wrapper));
-    addTooltip(btn);
-    return wrapper;
-  }
-
   function ensureButton() {
     const videoId = getVideoId();
     if (!videoId || !window.ytcfg?.get('LOGGED_IN')) return;
 
-    // Placed after YouTube's own button list, not inside it, so its re-renders leave it alone.
-    const list = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer > #flexible-item-buttons');
-    const reference = list?.parentElement.querySelector('yt-button-view-model button.ytSpecButtonShapeNextTonal');
+    const { list, reference } = findRow();
     if (!reference) return;
 
     let wrapper = document.getElementById(BTN_ID);
     if (!wrapper) {
-      wrapper = buildButton(reference);
+      const icon = svgIcon(ICONS.off, { focusable: 'false', fill: 'currentcolor', 'fill-rule': 'evenodd' });
+      wrapper = buildRowButton({ id: BTN_ID, label: '', icon, reference, onclick: () => onClick(wrapper) });
       render(wrapper);
     }
     // Stay right beside Save even if another script adds its own button there.

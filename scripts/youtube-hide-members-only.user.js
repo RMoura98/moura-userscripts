@@ -4,10 +4,11 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-19
+// @version      2026-12-25
 // @description  Hides "Members only" and "Members first" videos from YouTube's home, subscriptions, channel pages, playlists and watch-page suggestions, with a menu toggle per place.
 // @match        https://www.youtube.com/*
 // @run-at       document-start
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/menu-toggles.js#sha256=wJ12kupgjDPXVrt4vFv+iRAB/pjuI6xjtNZMX+fRnX4=
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -20,6 +21,8 @@
 
 (() => {
   'use strict';
+
+  const { menuToggles } = MouraMenu;
 
   const ATTR = 'data-moura-hmo'; // on <html>: the places where hiding is on, space-separated
   const STYLE_ID = 'moura-hmo-style';
@@ -52,7 +55,7 @@
     { key: 'search', label: 'Search results', scope: 'ytd-search' },
   ];
 
-  const enabled = (key) => GM_getValue(key, true);
+  const enabled = menuToggles(PLACES.map(({ key, label }) => ({ key, label: `Hide on ${label}`, on: true })), () => applyAttr());
 
   function buildCss() {
     return PLACES.map(({ key, scope }) => {
@@ -80,25 +83,9 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
-  // ---------------- Tampermonkey menu: one toggle per place ----------------
-  const menuIds = [];
-  function registerMenu() {
-    if (typeof GM_unregisterMenuCommand === 'function') menuIds.splice(0).forEach((id) => GM_unregisterMenuCommand(id));
-    for (const { key, label } of PLACES) {
-      menuIds.push(
-        GM_registerMenuCommand(`${enabled(key) ? '✓' : '✗'} Hide on ${label}`, () => {
-          GM_setValue(key, !enabled(key));
-          applyAttr();
-          registerMenu();
-        })
-      );
-    }
-  }
-
   applyAttr();
   markMembersPlaylist();
   injectStyle();
-  registerMenu();
 
   // YouTube is a single-page app: re-check the playlist id after each in-page navigation.
   window.addEventListener('yt-navigate-finish', markMembersPlaylist);

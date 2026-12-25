@@ -4,11 +4,13 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25
+// @version      2026-12-25.1
 // @description  Adds YouTube's "Add to queue" button to the videos in the notifications (bell) menu and to the hover previews in feeds (under the mute and captions buttons), so you can queue videos without opening them.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/menu-toggles.js#sha256=wJ12kupgjDPXVrt4vFv+iRAB/pjuI6xjtNZMX+fRnX4=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -24,6 +26,8 @@
 
   const { svgIcon } = MouraDom;
   const { addTooltip } = MouraYouTubeTooltip;
+  const { menuToggles } = MouraMenu;
+  const { watchPage } = MouraPage;
 
   // YouTube's app object lives in the page; the script manager may run us in a separate world.
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
@@ -40,11 +44,13 @@
   };
 
   // Each place has its own toggle in the Tampermonkey menu; both on by default.
-  const PLACES = [
-    { key: 'notifications', label: 'Notifications menu' },
-    { key: 'previews', label: 'Hover previews' },
-  ];
-  const enabled = (key) => GM_getValue(key, true);
+  const enabled = menuToggles([
+    { key: 'notifications', label: 'Queue button on Notifications menu', on: true },
+    { key: 'previews', label: 'Queue button on Hover previews', on: true },
+  ], () => {
+    removeAll();
+    run();
+  });
 
   // ---------------------------------------------------------------------------
   // Queueing: the same command YouTube's own "Add to queue" menu item sends
@@ -212,32 +218,7 @@
     document.querySelectorAll(`[${MARK}]`).forEach((el) => el.removeAttribute(MARK));
   }
 
-  const menuIds = [];
-  function registerMenu() {
-    if (typeof GM_unregisterMenuCommand === 'function') menuIds.splice(0).forEach((id) => GM_unregisterMenuCommand(id));
-    for (const { key, label } of PLACES) {
-      menuIds.push(GM_registerMenuCommand(`${enabled(key) ? '✓' : '✗'} Queue button on ${label}`, () => {
-        GM_setValue(key, !enabled(key));
-        removeAll();
-        run();
-        registerMenu();
-      }));
-    }
-  }
-
-  // Both the bell menu and the hover preview are rendered lazily and reused: check on DOM changes, once per frame.
-  let queued = false;
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      run();
-    });
-  }
-
+  // Both the bell menu and the hover preview are rendered lazily and reused, so check whenever the page changes.
   ensureStyle();
-  registerMenu();
-  schedule();
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  watchPage(run);
 })();

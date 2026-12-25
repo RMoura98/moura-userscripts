@@ -4,11 +4,12 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25
+// @version      2026-12-25.1
 // @description  Adds a "Fill screen" button to the YouTube player that zooms the video to fill the player (cropping the edges), so there are no black bars in full screen. Only in full screen; also toggles with the Z key.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js
@@ -19,6 +20,7 @@
   'use strict';
 
   const { el, svgIcon } = MouraDom;
+  const { watchPage } = MouraPage;
 
   const ON_CLASS = 'moura-fill'; // on #movie_player while filling
   const BTN_CLASS = 'moura-fill-button';
@@ -149,13 +151,6 @@
 
   ensureStyle();
   // The player is built once and kept across in-page navigation; re-check after each navigation and as it renders.
-  let queued = false;
-  const schedule = () => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => { queued = false; ensureButton(); });
-  };
+  const schedule = watchPage(ensureButton);
   window.addEventListener('yt-navigate-finish', schedule);
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
-  schedule();
 })();

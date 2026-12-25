@@ -3,20 +3,21 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![TikTok](https://www.google.com/s2/favicons?sz=12&domain=tiktok.com) TikTok Downloader](#tiktok-downloader) | Adds a Save button for videos without a watermark and photo posts, plus best quality, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js) | 2026-12-25 |
 | ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Downloader](#instagram-downloader) | Adds a Download button to posts and reels: photos, videos and carousels, plus 1080p, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js) | 2026-12-25 |
 | ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Seek Bar](#instagram-seek-bar) | Adds a progress bar to reels and videos that you can click or drag to jump around | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-seek-bar.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Shorts Remix](#youtube-hide-shorts-remix) | Hides the Remix button on Shorts | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-shorts-remix.user.js) | 2026-12-24 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-25 |
-| ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-20 |
+| ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to notifications and to hover previews in feeds | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-25 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) | 2026-12-19 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar (videos and Shorts), with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-24 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js) | 2026-12-25 |
-| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button (your repos, or every repo via a menu toggle), or makes Fork itself open the list | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js) | 2026-12-21 |
-| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Stargazers button](#github-stargazers-button) | Adds a stargazers icon button inside the Star button group on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-stargazers-button.user.js) | 2026-11-23 |
+| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button (your repos, or every repo via a menu toggle), or makes Fork itself open the list | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js) | 2026-12-25 |
+| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Stargazers button](#github-stargazers-button) | Adds a stargazers icon button inside the Star button group on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-stargazers-button.user.js) | 2026-12-25 |
 | ✅ | [![Riverside](https://www.google.com/s2/favicons?sz=12&domain=riverside.com) Riverside Copy Transcript](#riverside-copy-transcript) | Adds a button to the Riverside editor that copies the full transcript to the clipboard | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js) | 2026-11-19 |
 | ✅ | [![Rails](https://www.google.com/s2/favicons?sz=12&domain=rubyonrails.org) Mini Profiler fade](#mini-profiler-fade) | Dims the rack-mini-profiler badge on localhost:3000 | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mini-profiler-fade.user.js) | 2026-11-17 |
 | ✅ | [![Google Flights](https://www.google.com/s2/favicons?sz=12&domain=flights.google.com) Google Flights price per person](#google-flights-price-per-person) | Hover a total price to see it split per passenger | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js) | 2026-11-23 |
@@ -374,23 +375,26 @@ The button sits in the row under the video. To leave it inside the **...** menu,
 
 Where YouTube shows no Download button on a video, use **Download this video** in the Tampermonkey menu.
 
-**Setting up the local helper:** run the command for your system, then paste the token it gives you into the dialog. Run it again any time to update `yt-dlp`, which fixes most failed downloads.
+### yt-dlp Helper
+
+A small free program that runs on your computer and does the downloading, joining and cutting for YouTube, Instagram and TikTok Downloader. Run the command for your system, then press **Connect** in the download dialog and allow it in the pop-up on your computer. Run the command again any time to update `yt-dlp`, which fixes most failed downloads.
 
 macOS (needs [Homebrew](https://brew.sh)) and Linux (needs Python 3, `ffmpeg` and systemd), in a terminal:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yt-dlp-helper/install.sh | bash
 ```
 
 Windows, in PowerShell:
 
 ```
-irm https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/youtube-downloader/install.ps1 | iex
+irm https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yt-dlp-helper/install.ps1 | iex
 ```
 
-- It sets up `yt-dlp` and `deno` (plus `ffmpeg` on macOS and Windows, and Python on Windows if it's missing), and starts the helper when you log in. On macOS it runs as **YouTube Downloader Helper** in Activity Monitor.
-- The helper only accepts connections from your own computer that carry its secret token. It downloads from YouTube and, for [Instagram Downloader](#instagram-downloader), from Instagram's own file servers.
-- The folder, port and extra `yt-dlp` options are in `config.json`, inside the `moura-youtube-downloader` folder in `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%LOCALAPPDATA%` (Windows). Restart the helper by running the command again.
+- It sets up `yt-dlp` and `deno` (plus `ffmpeg` on macOS and Windows, and Python on Windows if it's missing), and starts the helper when you log in. On macOS it runs as **yt-dlp Helper** in Activity Monitor.
+- It used to be called YouTube Downloader Helper. The command moves your settings over and removes the old one.
+- The helper only accepts connections from your own computer that carry its secret token. A script gets the token when you allow it in the pop-up, or you can paste the one the command prints. The helper downloads from YouTube and, for [Instagram Downloader](#instagram-downloader), from Instagram's own file servers.
+- The folder, port and extra `yt-dlp` options are in `config.json`, inside the `yt-dlp-helper` folder in `~/Library/Application Support` (macOS), `~/.local/share` (Linux) or `%LOCALAPPDATA%` (Windows). Restart the helper by running the command again.
 - To uninstall, run the same command ending in `| bash -s -- --uninstall`. On Windows, run `$env:MOURA_UNINSTALL=1` first, then the same command.
 
 Only download videos you have the right to save; YouTube's terms don't allow downloads outside its own features.
@@ -438,14 +442,14 @@ Adds a **Download** button next to **Save** on Instagram posts and reels, drawn 
 - Photos are saved at the largest size Instagram offers, and videos as its ready-made file, usually 720p. Files are named `<username>_<post>_<number>`.
 - Files come straight from Instagram with your own login. No other site is involved, and it only makes a request when you click.
 
-**With the helper (optional):** Instagram keeps its best videos, usually 1080p, as separate video and sound. The small free helper that [YouTube Downloader](#youtube-downloader) uses can join them on your computer. Once it's set up, **Download video** saves the best quality, and **More options…** adds:
+**With the helper (optional):** Instagram keeps its best videos, usually 1080p, as separate video and sound. The small free [yt-dlp Helper](#yt-dlp-helper) can join them on your computer. Once it's set up, **Download video** saves the best quality, and **More options…** adds:
 
 - **Quality:** any size Instagram has, as an MP4 that plays everywhere.
 - **Cut:** just a part of the video, picked on a timeline with frames.
 - **GIF:** up to 30 seconds, in three sizes.
 - **Audio:** MP3 or M4A.
 
-If you already use the helper, run its [setup command](#youtube-downloader) once more to update it, then paste the token it gives you into **More options…**. If it isn't running, the script saves the ready-made file and tells you.
+If the helper is already on your computer for another script, **More options…** finds it and shows a **Connect** button. If it isn't running, the script saves the ready-made file and tells you.
 
 - The first time you save a whole carousel, Chrome may ask to allow multiple downloads.
 
@@ -457,8 +461,38 @@ If you already use the helper, run its [setup command](#youtube-downloader) once
 |--------|-------|
 | ![Before](previews/instagram-downloader-before.png) | ![After](previews/instagram-downloader-after.png) |
 
+## TikTok Downloader
+
+Adds a **Save** button under **Share** on TikTok, copied from TikTok's own buttons so it looks the same in light and dark. It saves the video without a watermark.
+
+- Works in the feeds and on a post's own page.
+- On photo posts it asks whether you want the photo on screen or all of them.
+- Files come straight from TikTok, through the page you're on. No other site is involved.
+
+**With [yt-dlp Helper](#yt-dlp-helper) (optional):** TikTok often keeps its largest version in a format many apps can't play. With the helper, **Download video** saves that one as an MP4 that plays everywhere, and **More options…** adds quality, cuts, GIFs up to 30 seconds, and MP3 or M4A audio. The script hands the video to the helper itself, so TikTok's cookies never leave your browser.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js)
+
+![Download options](previews/tiktok-downloader-options.png)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/tiktok-downloader-before.png) | ![After](previews/tiktok-downloader-after.png) |
+
 ## Shared code
 
-`lib/` holds code that more than one script uses, split by purpose so each script loads only what it needs: page elements and icons (`dom.js`), times and sizes (`format.js`), requests and saving files (`net.js`), YouTube's button labels (`youtube-tooltip.js`), the download dialog (`download-dialog.js`), the cut timeline (`cut-editor.js`) and the connection to the helper (`download-helper.js`).
+`lib/` holds code that two or more scripts use, split by purpose so each script loads only what it needs. Code that only one script uses stays in that script.
+
+| File | What's in it |
+|------|--------------|
+| `dom.js` | Page elements and icons |
+| `format.js` | Times, written and read |
+| `net.js` | Requests and saving files |
+| `page.js` | Running again as the page changes |
+| `menu-toggles.js` | On/off settings in the userscript menu |
+| `github-button.js` | Buttons in a repository's header |
+| `youtube-tooltip.js`, `youtube-row-button.js` | YouTube's button labels, and icon buttons next to Save |
+| `download-dialog.js`, `cut-editor.js`, `media-downloader.js` | The download dialog, its cut timeline, and the menu and saving for Instagram and TikTok |
+| `download-helper.js` | The connection to [yt-dlp Helper](#yt-dlp-helper) |
 
 Scripts load these files with `@require`, fixed to one commit and checked against its SHA-256. A change in `lib/` reaches a script only when that script's `@require` line is updated.

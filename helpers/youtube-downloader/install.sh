@@ -192,10 +192,10 @@ main() {
   echo
   # The token is a secret, so it's only shown when it can't be copied.
   if copy_token; then
-    echo "Helper installed. Its token is on your clipboard: paste it into the download dialog on YouTube."
+    echo "Helper installed. Its token is on your clipboard: paste it into the download dialog on YouTube or Instagram."
     echo "If the dialog already works, there's nothing more to do."
   else
-    echo "Helper installed. Paste this token into the download dialog on YouTube, and keep it private:"
+    echo "Helper installed. Paste this token into the download dialog on YouTube or Instagram, and keep it private:"
     echo "$TOKEN"
   fi
 }

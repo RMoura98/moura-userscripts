@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Local helper for the YouTube Downloader userscript.
+"""Local helper for the YouTube Downloader and Instagram Downloader userscripts.
 
-Listens on 127.0.0.1 only and runs yt-dlp for the userscript. Every request needs the
+Listens on 127.0.0.1 only. Runs yt-dlp for YouTube, and ffmpeg for the files Instagram's page points to. Every request needs the
 secret token from config.json, so other websites and pages can't use it.
 
   python3 server.py            start the helper
@@ -27,9 +27,10 @@ import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
-VERSION = "2026-12-24.4"  # keep HELPER_VERSION in the userscript the same
-FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file"]  # lets the userscript tell when this file needs updating
+VERSION = "2026-12-25"  # raise HELPER_VERSION in a userscript when it needs this version
+FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
@@ -49,6 +50,9 @@ SEGMENTS = {
 SUBTITLE_FORMATS = "srt/vtt/best"
 GIF_WIDTHS = {320, 480, 640}
 GIF_MAX_SECONDS = 30
+# Instagram files: the userscript sends their addresses, so only Instagram's own file servers are allowed.
+MEDIA_HOST = re.compile(r"(?:[a-z0-9-]+\.)+(?:fbcdn\.net|cdninstagram\.com)")
+MEDIA_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}")
 
 
 # --- Config ------------------------------------------------------------------
@@ -323,13 +327,40 @@ def subtitle_command(arguments):
         os.remove(path)
 
 
+def media_url(value):
+    """An https address on one of Instagram's file servers, or an error."""
+    # Plain characters only and nothing but a host name before the path, so ffmpeg can't read the
+    # address differently than this check does.
+    if not isinstance(value, str) or len(value) > 4000 or not re.fullmatch(r"[!-\[\]-~]+", value):
+        raise ValueError("That isn't a valid file address.")
+    parts = urlsplit(value)
+    if parts.scheme != "https" or not value.startswith("https://") or not MEDIA_HOST.fullmatch(parts.netloc):
+        raise ValueError("That isn't one of Instagram's files.")
+    return value
+
+
+def validate_media(media):
+    if not isinstance(media, dict) or not isinstance(media.get("name"), str) or not MEDIA_NAME.fullmatch(media["name"]):
+        raise ValueError("That isn't a valid file name.")
+    return {
+        "name": media["name"],
+        "video": media_url(media.get("video")),
+        # Instagram keeps the sound of its best versions in a file of its own.
+        "audio": media_url(media["audio"]) if media.get("audio") else None,
+        "h264": media.get("h264") is True,
+    }
+
+
 def validate(body):
     if not isinstance(body, dict):
         raise ValueError("Expected a JSON object.")
-    video_id = body.get("videoId")
-    if not isinstance(video_id, str) or not VIDEO_ID.fullmatch(video_id):
-        raise ValueError("That isn't a valid video ID.")
-    options = {"videoId": video_id}
+    if body.get("media") is not None:
+        options = {"media": validate_media(body["media"])}
+    else:
+        video_id = body.get("videoId")
+        if not isinstance(video_id, str) or not VIDEO_ID.fullmatch(video_id):
+            raise ValueError("That isn't a valid video ID.")
+        options = {"videoId": video_id}
     for key in ("start", "end", "duration"):
         value = body.get(key)
         if value is None:
@@ -345,6 +376,16 @@ def validate(body):
         if "end" not in options or options["end"] - options.get("start", 0) > GIF_MAX_SECONDS:
             raise ValueError(f"A GIF can be up to {GIF_MAX_SECONDS} seconds long.")
         options["gif"] = body["gif"]
+        return options
+    if "media" in options:
+        if body.get("audio") is not None:
+            if body["audio"] not in AUDIO_FORMATS:
+                raise ValueError("Unknown audio format.")
+            options["audio"] = body["audio"]
+        elif isinstance(body.get("height"), bool) or not isinstance(body.get("height"), int) or not 0 < body["height"] <= 4320:
+            raise ValueError("Unknown quality.")
+        else:
+            options["height"] = body["height"]
         return options
     if body.get("subtitleFile") is not None:
         if body["subtitleFile"] not in ("srt", "txt"):
@@ -383,6 +424,38 @@ def validate(body):
     return options
 
 
+def build_media_command(options, target):
+    """Builds the ffmpeg command for an Instagram video. `options` has already been validated."""
+    media, audio, gif = options["media"], options.get("audio"), options.get("gif")
+    start, end = options.get("start", 0), options.get("end")
+    cut = "start" in options or "end" in options
+    command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats", "-stats_period", "0.5"]
+
+    def add_input(url):
+        times = (["-ss", str(start)] if start else []) + (["-t", str(round(end - start, 2))] if end is not None else [])
+        # Read as a plain MP4 over https, so a file can't point ffmpeg to anywhere else.
+        return times + ["-protocol_whitelist", "https,tls,tcp,httpproxy", "-f", "mov", "-i", url]
+
+    if gif:
+        filters = (f"fps=12,scale={gif}:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];"
+                   "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
+        return command + add_input(media["video"]) + ["-filter_complex", "[0:v:0]" + filters, "-loop", "0", target]
+    if audio:
+        encoding = ["-c:a", "libmp3lame", "-q:a", "0"] if audio == "mp3" else ["-c:a", "aac", "-b:a", "192k"] if cut else ["-c:a", "copy"]
+        return command + add_input(media["audio"] or media["video"]) + ["-map", "0:a:0", "-vn", *encoding, target]
+    command += add_input(media["video"])
+    if media["audio"]:
+        command += add_input(media["audio"])
+    command += ["-map", "0:v:0", "-map", "1:a:0" if media["audio"] else "0:a:0?"]
+    if media["h264"] and not cut:
+        command += ["-c:v", "copy"]
+    else:
+        # The best versions are VP9, which iPhones and many apps can't play, and cuts need encoding anyway.
+        command += ["-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"]
+    command += ["-c:a", "aac", "-b:a", "192k"] if cut else ["-c:a", "copy"]
+    return command + ["-movflags", "+faststart", target]
+
+
 def number(text):
     try:
         return float(text)
@@ -401,6 +474,8 @@ class Job:
         self.clip_wanted = "start" in options or "end" in options
         end = options.get("end", options.get("duration"))
         self.clip_seconds = end - options.get("start", 0) if end and ("start" in options or "end" in options) else None
+        if options.get("media") and (end or 0) > options.get("start", 0):
+            self.clip_seconds = end - options.get("start", 0)  # ffmpeg does all of the work, so it's all counted in seconds
         self.clip_done = 0
         self.half = bool(options.get("exactCuts") and options.get("skipSegments")) and not self.clip_wanted  # downloading is only half of the work
         self.converting = False  # the second half of making a GIF
@@ -408,6 +483,7 @@ class Job:
         self.eta = None
         self.file = None
         self.error = None
+        self.no_stream = False  # ffmpeg found nothing to work with, such as a video without sound
         self.finished_at = None
         self.process = None
         self.streams = 1
@@ -427,7 +503,9 @@ class Job:
         try:
             if self.half:
                 threading.Thread(target=self.watch_exact_cuts, args=(os.path.join(temp_dir, "progress.txt"),), daemon=True).start()
-            if self.options.get("subtitleFile"):
+            if self.options.get("media"):
+                code = self.save_media(temp_dir)
+            elif self.options.get("subtitleFile"):
                 code = self.save_subtitles(temp_dir)
             else:
                 code = 0
@@ -440,9 +518,9 @@ class Job:
                     self.clip_seconds -= skipped
                     if code == 0 and self.clip_seconds < 0.1:
                         code, self.error = 1, "Everything in this cut is marked to be skipped."
-            if code == 0 and not self.options.get("subtitleFile"):
+            if code == 0 and not self.options.get("subtitleFile") and not self.options.get("media"):
                 code = self.run_program(build_command(self.options, self.config, temp_dir))
-            if code == 0 and self.file and self.options.get("gif"):
+            if code == 0 and self.file and self.options.get("gif") and not self.options.get("media"):
                 clip, self.file = self.file, None
                 name = os.path.splitext(os.path.basename(clip))[0] + ".gif"
                 target = os.path.join(os.path.expanduser(self.config["download_dir"]), name)
@@ -477,12 +555,32 @@ class Job:
                     self.state = "error"
                     self.error = self.error or f"yt-dlp stopped with code {code}."
         except FileNotFoundError:
-            self.state, self.error = "error", "yt-dlp isn't installed, or isn't on the helper's PATH."
+            tool = "ffmpeg" if self.options.get("media") else "yt-dlp"
+            self.state, self.error = "error", f"{tool} isn't installed, or isn't on the helper's PATH."
         except Exception as error:  # the job must always end in a state the page can show
             self.state, self.error = "error", str(error)
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
             self.finished_at = time.time()
+
+    def save_media(self, temp_dir):
+        options = self.options
+        start, end = options.get("start"), options.get("end")
+        label = f"GIF {options['gif']}px" if options.get("gif") else options.get("audio") or f"{options['height']}p"
+        if start is not None or end is not None:
+            label += f", {clock(start or 0)}-{clock(end) if end is not None else 'end'}"
+        extension = "gif" if options.get("gif") else options.get("audio") or "mp4"
+        made = os.path.join(temp_dir, "out." + extension)
+        self.step = "Connecting to Instagram's servers"
+        code = self.run_program(build_media_command(options, made))
+        if code == 0:
+            target = os.path.join(os.path.expanduser(self.config["download_dir"]), f"{options['media']['name']} ({label}).{extension}")
+            shutil.move(made, target)
+            self.file = target
+        elif code is not None:
+            self.error = ("This video has no sound." if self.no_stream else
+                          "ffmpeg couldn't read the video. Instagram's links expire, so reload the page and try again.")
+        return code
 
     def save_subtitles(self, temp_dir):
         code = self.run_program(build_subtitle_command(self.options, self.config, temp_dir))
@@ -586,11 +684,14 @@ class Job:
             done = number(line.split("=", 1)[1])
             if done is not None and self.state != "cancelled":
                 self.clip_done = max(0, done / 1e6)
-                self.state = "converting" if self.converting else "cutting"
+                if self.options.get("media"):
+                    self.state = "converting" if self.options.get("gif") else "cutting" if self.clip_wanted else "downloading"
+                else:
+                    self.state = "converting" if self.converting else "cutting"
                 percent = min(self.clip_done / self.clip_seconds, 1) * 100
                 if self.half:
                     percent = percent / 2
-                elif self.options.get("gif"):
+                elif self.options.get("gif") and not self.options.get("media"):
                     percent = percent / 2 + (50 if self.converting else 0)
                 self.percent = max(self.percent, round(percent, 1))
         elif line.startswith("speed=") and self.clip_seconds:
@@ -618,6 +719,8 @@ class Job:
                 self.streams = 1
         elif line.startswith("MOURA_FILE "):
             self.file = line.split(" ", 1)[1]
+        elif "matches no streams" in line:
+            self.no_stream = True
         elif line.startswith("ERROR:"):
             self.error = re.sub(r"^ERROR:\s*(\[\w+\]\s*)?([\w-]{11}:\s*)?", "", line)[:400]
         elif line.startswith(("[Merger]", "[ExtractAudio]", "[EmbedSubtitle]", "[Metadata]", "[ModifyChapters]")):
@@ -747,7 +850,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", 0))
-            if not 0 < length <= 4096:
+            if not 0 < length <= 16384:
                 raise ValueError("Bad request size.")
             options = validate(json.loads(self.rfile.read(length)))
         except ValueError as error:
@@ -788,7 +891,7 @@ def main():
         return
     name_process()
     helper = Helper(config)
-    print(f"YouTube Downloader helper {VERSION} on http://127.0.0.1:{config['port']}", flush=True)
+    print(f"Download helper {VERSION} on http://127.0.0.1:{config['port']}", flush=True)
 
     def stop(*_):
         for job in list(helper.jobs.values()):

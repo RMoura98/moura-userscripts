@@ -4,10 +4,11 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24
+// @version      2026-12-25
 // @description  Adds a "Fill screen" button to the YouTube player that zooms the video to fill the player (cropping the edges), so there are no black bars in full screen. Only in full screen; also toggles with the Z key.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js
@@ -17,13 +18,14 @@
 (function () {
   'use strict';
 
+  const { el, svgIcon } = MouraDom;
+
   const ON_CLASS = 'moura-fill'; // on #movie_player while filling
   const BTN_CLASS = 'moura-fill-button';
   const TIP_CLASS = 'moura-fill-tooltip';
   const TIP_GAP = 22; // px between the player's own labels and their buttons
   const STYLE_ID = 'moura-fill-style';
   const KEY = 'z';
-  const SVG_NS = 'http://www.w3.org/2000/svg';
 
   // 24px icons drawn to match the player's own: corners with the picture inside, small when fitting, full when filling.
   const CORNERS = 'M17 4h3a2 2 0 0 1 2 2v2h-2V6h-3V4ZM4 8V6h3V4H4a2 2 0 0 0-2 2v2h2Zm16 8v2h-3v2h3a2 2 0 0 0 2-2v-2h-2ZM7 18H4v-2H2v2a2 2 0 0 0 2 2h3v-2Z';
@@ -91,17 +93,11 @@
     const btn = p?.querySelector(`.${BTN_CLASS}`);
     if (!btn?.getClientRects().length) return;
 
-    const el = (tag, className, ...children) => {
-      const node = document.createElement(tag);
-      node.className = className;
-      node.append(...children);
-      return node;
-    };
-    const shortcut = el('div', 'ytp-tooltip-keyboard-shortcut', KEY.toUpperCase());
-    tip = el('div', `ytp-tooltip ytp-bottom ${TIP_CLASS}`,
-      el('div', 'ytp-tooltip-text-wrapper',
-        el('div', 'ytp-tooltip-bottom-text',
-          el('span', 'ytp-tooltip-text', labelText()), shortcut)));
+    const shortcut = el('div', { className: 'ytp-tooltip-keyboard-shortcut' }, KEY.toUpperCase());
+    tip = el('div', { className: `ytp-tooltip ytp-bottom ${TIP_CLASS}` },
+      el('div', { className: 'ytp-tooltip-text-wrapper' },
+        el('div', { className: 'ytp-tooltip-bottom-text' },
+          el('span', { className: 'ytp-tooltip-text' }, labelText()), shortcut)));
     tip.setAttribute('aria-hidden', 'true');
     // The player's stylesheet keeps its labels at opacity 0 until its own code shows them.
     tip.style.cssText = 'max-width:300px;pointer-events:none;opacity:1';
@@ -117,20 +113,11 @@
     tipWatcher = setInterval(() => { if (!btn.getClientRects().length) hideTooltip(); }, 300);
   }
 
-  // Built node by node: YouTube's Trusted Types policy blocks innerHTML.
   function buildButton() {
     const btn = document.createElement('button');
     btn.className = `ytp-button ${BTN_CLASS}`;
     btn.setAttribute('aria-keyshortcuts', KEY);
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '24');
-    svg.setAttribute('height', '24');
-    svg.setAttribute('fill', 'none');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('fill', 'white');
-    svg.appendChild(path);
-    btn.appendChild(svg);
+    btn.append(svgIcon(ICONS.fit, { width: '24', height: '24', fill: 'white' }));
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       toggle();

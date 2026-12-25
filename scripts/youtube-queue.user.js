@@ -613,6 +613,12 @@
       el('div', { class: 'moura-queue-chips' }, submit, chip('Cancel', () => { pasting = false; render(); })));
   }
 
+  function progressBar(percent) {
+    const bar = el('span', { class: 'moura-queue-progress' });
+    bar.style.width = `${percent}%`;
+    return bar;
+  }
+
   function row(item) {
     const { playlistId } = load();
     const title = item.title || 'Loading…';
@@ -628,7 +634,7 @@
       el('span', { class: 'moura-queue-thumb' },
         el('img', { src: `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg`, alt: '', loading: 'lazy' }),
         item.seconds ? el('span', { class: 'moura-queue-time' }, clock(item.seconds)) : null,
-        item.percent ? el('span', { class: 'moura-queue-progress', style: `width:${item.percent}%` }) : null),
+        item.percent ? progressBar(item.percent) : null),
       el('span', { class: 'moura-queue-text' },
         el('span', { class: 'moura-queue-title' }, title),
         el('span', { class: 'moura-queue-sub' }, item.channel))),

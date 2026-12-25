@@ -6,6 +6,7 @@
 | ✅ | [![TikTok](https://www.google.com/s2/favicons?sz=12&domain=tiktok.com) TikTok Downloader](#tiktok-downloader) | Adds a Save button for videos without a watermark and photo posts, plus best quality, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js) | 2026-12-25 |
 | ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Downloader](#instagram-downloader) | Adds a Download button to posts and reels: photos, videos and carousels, plus 1080p, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js) | 2026-12-25 |
 | ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Seek Bar](#instagram-seek-bar) | Adds a progress bar to reels and videos that you can click or drag to jump around | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-seek-bar.user.js) | 2026-12-25 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Queue](#youtube-queue) | Middle-click videos into a queue that syncs between your devices, instead of piling up tabs | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-queue.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Shorts Remix](#youtube-hide-shorts-remix) | Hides the Remix button on Shorts | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-shorts-remix.user.js) | 2026-12-24 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-25 |
 | ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-25 |
@@ -417,6 +418,33 @@ Hides the **Remix** button from the action bar next to YouTube Shorts. The other
 | Before | After |
 |--------|-------|
 | ![Before](previews/youtube-hide-shorts-remix-before.png) | ![After](previews/youtube-hide-shorts-remix-after.png) |
+
+## YouTube Queue
+
+For when "I'll watch it later" turns into forty open tabs. Middle-click a video anywhere on YouTube and it joins your queue instead of opening a tab. The queue is a private playlist on your own account, so it's the same on every computer, and in the YouTube app on your phone and TV.
+
+- **Queue button** in the top bar, next to the bell: shows what's queued, how much time is left, and plays it in YouTube's own playlist panel.
+- **Gather tabs:** adds your other open video tabs to the queue and closes them. A tab only closes once YouTube confirms its video was saved, and tabs that are playing are left alone.
+- **Paste links:** paste any text with YouTube links in it to add them all at once.
+- **Finished videos leave on their own**, including ones you finish on another device, with an **Undo** that puts them back in the same place. Videos you had already watched when you queued them stay.
+- **Shift + middle-click** still opens a tab. Cards for whole playlists and mixes open as usual too.
+
+**Settings** (gear in the queue panel, or the Tampermonkey menu): middle-click and Ctrl/Cmd + click, adding to the start or end, removing finished videos and what counts as finished, closing tabs after gathering, gathering tabs that are playing, and the count on the button. They are saved per browser.
+
+**Good to know**
+
+- The first time, tabs that were already open need a reload before Gather can see them, and so do tabs Chrome has put to sleep. Select them all (click the first, Shift + click the last) and press Ctrl/Cmd + R.
+- Tampermonkey doesn't let a script close the last tab of a window.
+- Other computers find the queue by the text in the playlist's description, so leave that text in. A playlist of yours that happens to be called "Queue" is never touched.
+- YouTube's own "Add to queue" is a different, temporary queue and works as before.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-queue.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/youtube-queue-before.png) | ![After](previews/youtube-queue-after.png) |
+
+![Queue settings](previews/youtube-queue-settings.png)
 
 ## Instagram Seek Bar
 

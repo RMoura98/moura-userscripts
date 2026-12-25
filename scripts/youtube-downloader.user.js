@@ -4,12 +4,13 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25
+// @version      2026-12-25.1
 // @description  Makes YouTube's Download button open a dialog for video, audio, clips, GIFs and subtitles, with SponsorBlock skipping. Downloads with yt-dlp through a small free helper you install on your computer, or with an online service that shows ads.
 // @antifeature  ads The optional online service (savenow.to) opens ad tabs when you use its free button. Downloads on your computer have no ads.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/f0d3e4c4ad2149802edfbe3e25930b584d756693/lib/moura-lib.js#sha256=+e2u4dy+7bL7mkFvB8ZCk3x+LIgVbmRi6anROASU/5o=
 // @grant        unsafeWindow
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -24,6 +25,8 @@
 
 (function () {
   'use strict';
+
+  const { sleep, el, svgIcon, formatSize, formatTime, request } = MouraLib;
 
   const IS_WINDOWS = /^win/i.test(navigator.userAgentData?.platform || navigator.platform);
   const TERMINAL = IS_WINDOWS ? 'PowerShell' : 'Terminal';
@@ -67,7 +70,6 @@
   const NATIVE_DOWNLOAD = 'ytd-menu-service-item-download-renderer, ytd-download-button-renderer';
   const ROW_BUTTON_ID = 'moura-download-btn';
   const SHORTS_BUTTON_CLASS = 'moura-shorts-download';
-  const SVG_NS = 'http://www.w3.org/2000/svg';
   const SPONSOR_URL = 'https://github.com/sponsors/RMoura98';
   const ICONS = {
     back: 'M20 11H7.4l4.3-4.3a1 1 0 1 0-1.4-1.4l-6 6a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4-1.4L7.4 13H20a1 1 0 1 0 0-2Z',
@@ -99,7 +101,6 @@
     tabs: 'both', engine: 'local', rowButton: true, shortsButton: true, startWith: null, type: 'video', height: 1080, audio: 'mp3', gifWidth: 480, subtitleFile: 'srt',
     withSubtitles: false, subtitleLanguage: 'en', audioLanguage: '', exactClip: true, skipSponsors: false, skipSegments: ['sponsor'],
   };
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   // ---------------------------------------------------------------------------
   // Video details
@@ -229,23 +230,6 @@
   // ---------------------------------------------------------------------------
   // Requests
   // ---------------------------------------------------------------------------
-
-  function request(method, url, { headers = {}, body, timeout = 20000 } = {}) {
-    return new Promise((resolve, reject) => {
-      GM_xmlhttpRequest({
-        method, url, timeout, anonymous: true,
-        headers: { Accept: 'application/json', ...headers },
-        data: body,
-        onload: (res) => {
-          let data = {};
-          try { data = JSON.parse(res.responseText) || {}; } catch { /* not JSON */ }
-          resolve({ status: res.status, data });
-        },
-        onerror: () => reject(new Error('unreachable')),
-        ontimeout: () => reject(new Error('unreachable')),
-      });
-    });
-  }
 
   // Versions look like "2026-12-24" or "2026-12-24.2".
   function isOlder(version, than) {
@@ -382,32 +366,7 @@
   // UI helpers. Built node by node: YouTube's Trusted Types policy blocks innerHTML.
   // ---------------------------------------------------------------------------
 
-  function el(tag, props = {}, ...children) {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(props)) {
-      if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-      else if (key in node && key !== 'role') node[key] = value;
-      else node.setAttribute(key, value);
-    }
-    node.append(...children.flat().filter((child) => child != null && child !== false));
-    return node;
-  }
-
-  function icon(name) {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', ICONS[name]);
-    svg.append(path);
-    return svg;
-  }
-
-  function formatSize(bytes) {
-    if (!bytes) return '';
-    if (bytes < 1e6) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
-    return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-  }
+  const icon = (name) => svgIcon(ICONS[name]);
 
   /** Seconds from "83", "1:23", "1:23.5" or "1:02:03"; null when empty, NaN when it isn't a time. */
   function parseTime(text) {
@@ -423,12 +382,6 @@
   function formatMoment(seconds) {
     const tenths = Math.round(seconds * 10);
     return formatTime(Math.floor(tenths / 10)) + (tenths % 10 ? `.${tenths % 10}` : '');
-  }
-
-  function formatTime(total) {
-    const s = Math.round(total);
-    const parts = s >= 3600 ? [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60] : [Math.floor(s / 60), s % 60];
-    return parts.map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
   }
 
   // YouTube's own colours, so the dialog follows its light and dark themes.

@@ -4,7 +4,7 @@
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Shorts Remix](#youtube-hide-shorts-remix) | Hides the Remix button on Shorts | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-shorts-remix.user.js) | 2026-12-24 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-24 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-25 |
 | ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-20 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) | 2026-12-19 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-24 |
@@ -344,7 +344,7 @@ Shows when each message in a Gemini chat was sent: the date and time sit under y
 
 ## YouTube Downloader
 
-Makes YouTube's own **Download** button (in the **...** menu under a video) open a download dialog instead of the Premium offer, in YouTube's style, light or dark. Save the video, just the audio, a clip, a GIF or the subtitles, and see the approximate size first.
+Makes YouTube's own **Download** button (moved out of the **...** menu, to the row under a video) open a download dialog instead of the Premium offer, in YouTube's style, light or dark. Save the video, just the audio, a clip, a GIF or the subtitles, and see the approximate size first.
 
 There are two ways to download. The dialog remembers the one you used last, or you can pick one under **Download with** in its settings to hide the other:
 
@@ -362,7 +362,7 @@ There are two ways to download. The dialog remembers the one you used last, or y
 
 The dialog starts with what you used last. To always start with the same type, quality and options, pick **My defaults** under **Start with** in its settings.
 
-To have the button in the row under the video instead of inside the **...** menu, turn on **Show Download under the video** in the dialog's settings.
+The button sits in the row under the video. To leave it inside the **...** menu, turn off **Show Download under the video** in the dialog's settings.
 
 ![Download button in the row under the video](previews/youtube-downloader-row-button.png)
 

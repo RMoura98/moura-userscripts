@@ -4,13 +4,14 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25
+// @version      2026-12-25.1
 // @description  Adds a button under YouTube videos that downloads the English subtitles as an .srt file, auto-translating them when the video has no English track.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
 // @grant        none
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js
 // @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js
@@ -21,7 +22,7 @@
 
   const { svgIcon } = MouraDom;
   const { saveBlob } = MouraNet;
-  const { addTooltip } = MouraYouTubeTooltip;
+  const { findRow, buildRowButton } = MouraYouTubeRow;
 
   const BTN_ID = 'moura-english-srt-btn';
   const LABEL = 'Download English subtitles';
@@ -223,45 +224,19 @@
     btn.style.opacity = '';
   }
 
-  function buildButton(reference) {
-    const btn = document.createElement('button');
-    // Same classes as the native button next to it, in its icon-only form.
-    btn.className = reference.className.replace('ytSpecButtonShapeNextIconLeading', 'ytSpecButtonShapeNextIconButton');
-    btn.setAttribute('aria-label', LABEL);
-
-    const icon = document.createElement('div');
-    icon.className = 'ytSpecButtonShapeNextIcon';
-    icon.setAttribute('aria-hidden', 'true');
-    const iconSize = document.createElement('span');
-    iconSize.className = 'ytIconWrapperHost';
-    iconSize.style.cssText = 'display:block;width:24px;height:24px';
-    iconSize.append(svgIcon(ICON, {
-      width: '24', height: '24', focusable: 'false', style: 'pointer-events:none;display:block;width:100%;height:100%',
-      fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
-    }));
-    icon.append(iconSize);
-    btn.append(icon);
-    btn.addEventListener('click', () => onClick(btn));
-    addTooltip(btn);
-
-    const wrapper = document.createElement('div');
-    wrapper.id = BTN_ID;
-    wrapper.style.cssText = 'flex:none;margin-left:8px';
-    wrapper.append(btn);
-    return wrapper;
-  }
-
   function ensureButton() {
     const videoId = getVideoId();
     if (!videoId) return;
 
     let wrapper = document.getElementById(BTN_ID);
     if (!wrapper) {
-      // Placed after YouTube's own button list, not inside it, so its re-renders leave it alone.
-      const list = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer > #flexible-item-buttons');
-      const reference = list?.parentElement.querySelector('yt-button-view-model button.ytSpecButtonShapeNextTonal');
+      const { list, reference } = findRow();
       if (!reference) return;
-      wrapper = buildButton(reference);
+      const icon = svgIcon(ICON, {
+        width: '24', height: '24', focusable: 'false',
+        fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+      });
+      wrapper = buildRowButton({ id: BTN_ID, label: LABEL, icon, reference, onclick: (e) => onClick(e.currentTarget) });
       list.after(wrapper);
     }
 

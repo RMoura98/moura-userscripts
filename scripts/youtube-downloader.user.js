@@ -4,18 +4,19 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.2
+// @version      2026-12-25.3
 // @description  Makes YouTube's Download button open a dialog for video, audio, clips, GIFs and subtitles, with SponsorBlock skipping. Downloads with yt-dlp through a small free helper you install on your computer, or with an online service that shows ads.
 // @antifeature  ads The optional online service (savenow.to) opens ad tabs when you use its free button. Downloads on your computer have no ads.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/format.js#sha256=UcCV7V8fqHdyIhv3Wzswx/zBJct6m49SAQvS3Mg+VE0=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/format.js#sha256=Ht26tqliKHi92eJmb8K+dtbBpc02xvbrkO6kI0ijsSk=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/download-helper.js#sha256=6QdCGd0uRnqY25VyYLqlkmC7PsKkaMVtr3xPMR27Q8k=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/download-dialog.js#sha256=Usq5RLp50kKfdKp9/yQkCFa+IywhzHBdScXBOO0TC/w=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-helper.js#sha256=6YjgI7zOlgXuI3OylU+xxLJbJoxPm0TufAkGmd2L6ZM=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-dialog.js#sha256=1No/GzRiHtCQgrYu7p6ofsiws+0bIaHjkGTlMLVW4Wo=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/cut-editor.js#sha256=199uaaXxNErTocxDvvpiWes8C3GVFj2EKjc7QHcZSKk=
 // @grant        unsafeWindow
 // @grant        GM_getValue
@@ -33,11 +34,12 @@
   'use strict';
 
   const { el, svgIcon } = MouraDom;
-  const { formatSize, formatTime, formatMoment } = MouraFormat;
+  const { formatTime, formatMoment } = MouraFormat;
   const { request } = MouraNet;
   const { addTooltip } = MouraYouTubeTooltip;
+  const { findRow, buildRowButton } = MouraYouTubeRow;
   const { TERMINAL, DEFAULT_PORT, createHelper } = MouraHelper;
-  const { RUNNING, createUi, chip, tokenField, drawProgress } = MouraDialog;
+  const { RUNNING, createUi, chip, tokenField, drawProgress, sponsorLink } = MouraDialog;
   const { GIF_MAX_SECONDS, readCut, cutEditor } = MouraCut;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -78,10 +80,12 @@
   const NATIVE_DOWNLOAD = 'ytd-menu-service-item-download-renderer, ytd-download-button-renderer';
   const ROW_BUTTON_ID = 'moura-download-btn';
   const SHORTS_BUTTON_CLASS = 'moura-shorts-download';
-  const SPONSOR_URL = 'https://github.com/sponsors/RMoura98';
   const ICONS = {
     ...MouraDialog.ICONS,
-    heart: 'M12 20.7l-1.4-1.3C5.4 14.7 2 11.6 2 7.9 2 4.9 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.4 5.4 5.4 0 3.7-3.4 6.8-8.6 11.5L12 20.7Z',
+    back: 'M20 11H7.4l4.3-4.3a1 1 0 1 0-1.4-1.4l-6 6a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4-1.4L7.4 13H20a1 1 0 1 0 0-2Z',
+    connected: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.7 7.7-5.5 5.5a1 1 0 0 1-1.4 0l-2.5-2.5a1 1 0 1 1 1.4-1.4l1.8 1.8 4.8-4.8a1 1 0 0 1 1.4 1.4Z',
+    subtitles: 'M4.5 4A2.5 2.5 0 0 0 2 6.5v11A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 19.5 4h-15ZM6 11h4v1.6H6V11Zm5.5 0H18v1.6h-6.5V11ZM6 14.5h6.5v1.6H6v-1.6Zm8 0h4v1.6h-4v-1.6Z',
+    settings: 'M4 6h9.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-1.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1 0-2Zm12 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM4 16h1.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-9.2a3 3 0 0 1-5.6 0H4a1 1 0 1 1 0-2Zm4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
     download: 'M12 2a1 1 0 00-1 1v11.586l-4.293-4.293a1 1 0 10-1.414 1.414L12 18.414l6.707-6.707a1 1 0 10-1.414-1.414L13 14.586V3a1 1 0 00-1-1Zm7 18H5a1 1 0 000 2h14a1 1 0 000-2Z',
   };
 
@@ -102,7 +106,7 @@
     withSubtitles: false, subtitleLanguage: 'en', audioLanguage: '', exactClip: true, skipSponsors: false, skipSegments: ['sponsor'],
   };
 
-  const localHelper = createHelper(setting, HELPER_VERSION);
+  const localHelper = createHelper('YouTube Downloader', setting, HELPER_VERSION);
 
   // ---------------------------------------------------------------------------
   // Video details
@@ -329,6 +333,12 @@
   // Look of the dialog
   // ---------------------------------------------------------------------------
 
+  function formatSize(bytes) {
+    if (!bytes) return '';
+    if (bytes < 1e6) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
+    return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+  }
+
   const icon = (name) => svgIcon(ICONS[name]);
 
   // YouTube's own colours, so the dialog follows its light and dark themes.
@@ -378,7 +388,7 @@
       this.body = el('div');
       this.footer = el('footer');
       this.element = el('dialog', { 'aria-label': 'Download', tabIndex: -1, onclose: () => this.destroy() }, this.body, this.footer,
-        this.sponsor = el('a', { className: 'sponsor', href: SPONSOR_URL, target: '_blank', rel: 'noopener' }, icon('heart'), 'Sponsor this project'));
+        this.sponsor = sponsorLink());
       // A press that starts and ends on the backdrop closes it, like YouTube's own dialogs.
       let pressedOutside = false;
       this.element.addEventListener('pointerdown', (e) => { pressedOutside = e.target === this.element; });
@@ -413,6 +423,7 @@
     }
 
     destroy() {
+      this.stopWatching?.();
       this.host.remove();
       if (dialog === this) dialog = null;
     }
@@ -425,6 +436,8 @@
       this.updateHelperStatus();
       const result = await localHelper.check();
       if (this.lastCheck !== check) return; // a newer check is on its way
+      this.stopWatching?.();
+      if (!result.ok || result.outdated) this.stopWatching = localHelper.whenChanged(result, () => this.checkHelper());
       this.helper = result;
       if (this.showSettings) this.updateHelperStatus();
       else if (this.engine === 'local') this.render();
@@ -565,10 +578,10 @@
       };
       const nodes = [
         el('div', { className: 'chips' },
-          chip('Video', this.kind === 'video', pick('type', 'video'), '', 'video'),
-          chip('Audio', this.kind === 'audio', pick('type', 'audio'), '', 'audio'),
-          this.can('gif') && chip('GIF', this.kind === 'gif', pick('type', 'gif'), '', 'gif'),
-          this.canSaveSubtitles && chip('Subtitles', this.kind === 'subtitles', pick('type', 'subtitles'), '', 'subtitles')),
+          chip('Video', this.kind === 'video', pick('type', 'video'), '', ICONS.video),
+          chip('Audio', this.kind === 'audio', pick('type', 'audio'), '', ICONS.audio),
+          this.can('gif') && chip('GIF', this.kind === 'gif', pick('type', 'gif'), '', ICONS.gif),
+          this.canSaveSubtitles && chip('Subtitles', this.kind === 'subtitles', pick('type', 'subtitles'), '', ICONS.subtitles)),
       ];
       if (this.kind === 'gif') {
         nodes.push(el('div', { className: 'label' }, 'Size'), el('div', { className: 'chips' }, Object.entries(GIF_WIDTHS).map(([name, width]) =>
@@ -726,14 +739,15 @@
     }
 
     problemView() {
-      return problemView(this.helper, 'Downloads run on your computer with yt-dlp.');
+      return problemView(this.helper, {
+        first: 'Downloads run on your computer with yt-dlp, through a small free helper.',
+        connect: localHelper.connect, done: () => this.checkHelper(), setting,
+      });
     }
 
     setupView() {
-      const { problem } = this.helper;
       return [
         ...this.problemView(),
-        problem === 'missing' ? null : this.tokenField(),
         el('p', { className: 'muted' }, `Or, if you have yt-dlp, download just this video from ${TERMINAL}:`), command(this.manualCommand()),
       ].filter(Boolean);
     }
@@ -849,7 +863,7 @@
         return;
       }
       if (helper.problem) {
-        box.replaceChildren(...this.problemView(), ...(helper.problem === 'missing' ? [] : [this.tokenField()]));
+        box.replaceChildren(...this.problemView());
         return;
       }
       const change = el('button', { className: 'text', type: 'button', onclick: () => {
@@ -990,9 +1004,9 @@
     ytd-menu-service-item-download-renderer basic-content-view-model,
     html.moura-download-in-row ytd-watch-metadata ytd-download-button-renderer,
     html.moura-download-in-row.moura-video-menu ytd-menu-service-item-download-renderer { display: none !important; }
-    #${ROW_BUTTON_ID} { flex: none; margin-left: 8px; }
     .${SHORTS_BUTTON_CLASS} { flex: none; }
-    #${ROW_BUTTON_ID} svg, .${SHORTS_BUTTON_CLASS} svg { display: block; width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
+    #${ROW_BUTTON_ID} svg { fill: currentColor; }
+    .${SHORTS_BUTTON_CLASS} svg { display: block; width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
   ` }));
 
   // YouTube reuses one popup for every "..." menu, so remember which one was opened last.
@@ -1005,27 +1019,18 @@
   // Optional Download button in the row under the video
   // ---------------------------------------------------------------------------
 
-  function buildRowButton(reference) {
-    const button = el('button', {
-      // Same classes as the native button next to it, in its icon-only form.
-      className: reference.className.replace('ytSpecButtonShapeNextIconLeading', 'ytSpecButtonShapeNextIconButton'),
-      type: 'button', 'aria-label': 'Download',
-      // Opened with the mouse, focus shouldn't come back to the button as a blue ring.
-      onclick: (e) => { if (e.detail) button.blur(); openDialog(getPageVideoId()); },
-    }, el('div', { className: 'ytSpecButtonShapeNextIcon', 'aria-hidden': 'true' }, icon('download')));
-    addTooltip(button);
-    return el('div', { id: ROW_BUTTON_ID }, button);
-  }
-
   function updateRowButton() {
     let wrapper = document.getElementById(ROW_BUTTON_ID);
-    const list = document.querySelector('ytd-watch-metadata #actions ytd-menu-renderer > #flexible-item-buttons');
-    const reference = list?.parentElement.querySelector('yt-button-view-model button.ytSpecButtonShapeNextTonal');
+    const { list, reference } = findRow();
     const show = setting.rowButton && location.pathname === '/watch' && Boolean(wrapper || reference);
     // YouTube's own entry only goes away once ours is really there.
     document.documentElement.classList.toggle('moura-download-in-row', show);
     if (!show) return void wrapper?.remove();
-    wrapper ||= buildRowButton(reference);
+    wrapper ||= buildRowButton({
+      id: ROW_BUTTON_ID, label: 'Download', icon: icon('download'), reference,
+      // Opened with the mouse, focus shouldn't come back to the button as a blue ring.
+      onclick: (e) => { if (e.detail) e.currentTarget.blur(); openDialog(getPageVideoId()); },
+    });
     // After YouTube's button list, not inside it, so its re-renders leave it alone. The Watch
     // Later button userscript wants that same spot, so go after it when it's there.
     const previous = document.getElementById('moura-watch-later-btn') || list;

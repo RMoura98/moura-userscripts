@@ -41,7 +41,7 @@
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const ICONS = {
-    queue: 'M21 16h-7v-1h7v1zm0-5H9v1h12v-1zm0-4H3v1h18V7zm-11 8-7-4v8l7-4z',
+    queue: 'M3 5h18v1.5H3V5Zm0 6h18v1.5H3V11Zm0 6h8v1.5H3V17Zm11-2.7v7.4l6.5-3.7-6.5-3.7Z',
     play: 'M6 4v16l14-8L6 4z',
     close: 'm12.7 12 6.65 6.65-.7.7L12 12.7l-6.65 6.65-.7-.7L11.3 12 4.65 5.35l.7-.7L12 11.3l6.65-6.65.7.7L12.7 12z',
   };
@@ -196,9 +196,9 @@
 
     // Finished somewhere else (phone, TV, another computer) since the last look. Videos that were
     // already watched when they entered the queue stay: you queued them to watch again.
-    const known = new Map(before.items.map((item) => [item.setVideoId, item]));
-    const done = items.filter((item) => item.percent >= WATCHED_PERCENT && known.has(item.setVideoId) &&
-      known.get(item.setVideoId).percent < WATCHED_PERCENT && item.videoId !== playerVideoId());
+    const known = new Map(before.items.filter((item) => item.percent !== null).map((item) => [item.setVideoId, item.percent]));
+    const done = items.filter((item) => item.percent >= WATCHED_PERCENT && known.get(item.setVideoId) < WATCHED_PERCENT &&
+      item.videoId !== playerVideoId());
     if (done.length) await removeItems(done, { finished: true });
   }
 
@@ -233,7 +233,7 @@
         .map((id) => ({ action: 'ACTION_ADD_VIDEO', addedVideoId: id })));
       // Only videos YouTube reports back were really added; private or deleted ones are left out.
       const results = findAll(data.playlistEditResults, 'playlistEditVideoAddedResultData')
-        .map(({ videoId, setVideoId }) => ({ videoId, setVideoId, title: '', channel: '', seconds: 0, percent: 0 }));
+        .map(({ videoId, setVideoId }) => ({ videoId, setVideoId, title: '', channel: '', seconds: 0, percent: null })); // read on the next sync
       added.push(...results);
       const finished = { ...load().finished };
       for (const { videoId } of results) delete finished[videoId];
@@ -707,7 +707,7 @@
     .moura-queue-button:hover, .moura-queue-button[aria-expanded] { background: var(--mq-chip); }
     .moura-queue-button svg, .moura-queue-panel svg { display: block; fill: currentColor; pointer-events: none; }
     .moura-queue-badge {
-      position: absolute; top: 3px; left: 22px; min-width: 8px; padding: 0 4px; border: 2px solid var(--mq-page); border-radius: 10px;
+      position: absolute; top: 1px; left: 21px; min-width: 8px; padding: 0 4px; border: 2px solid var(--mq-page); border-radius: 10px;
       background: var(--mq-text); color: var(--mq-page); font: 500 11px/15px Roboto, Arial, sans-serif; text-align: center;
     }
     .moura-queue-badge:empty { display: none; }

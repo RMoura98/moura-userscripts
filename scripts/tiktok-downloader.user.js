@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.3
+// @version      2026-12-25.4
 // @description  Adds a Save button to TikTok's share buttons that saves the video without a watermark, or a post's photos. With a small free helper on your computer it also saves the best quality, clips, GIFs and audio.
 // @match        https://www.tiktok.com/*
 // @run-at       document-idle
@@ -32,7 +32,7 @@
 (function () {
   'use strict';
 
-  const { svgIcon } = MouraDom;
+  const { el, svgIcon } = MouraDom;
   const { request } = MouraNet;
   const { watchPage } = MouraPage;
   const { BUSY_CSS, createDownloader } = MouraMedia;
@@ -55,6 +55,23 @@
     .${BUTTON_CLASS}.moura-busy svg { display: none !important; }
     .${BUTTON_CLASS}-round svg { display: block; border-radius: 50%; background: rgba(22, 24, 35, .75); }
     html[data-theme="dark"] .${BUTTON_CLASS}-round svg { background: rgba(255, 255, 255, .2); }
+    /* TikTok darkens its buttons on hover from its own code, which a copy doesn't get. */
+    .${BUTTON_CLASS}-circle:hover::after {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+      background: var(--tux-v2-color-ui-shape-neutral-4, rgba(0, 0, 0, .05));
+    }
+    /* The label TikTok shows above the viewer's icons. */
+    .${BUTTON_CLASS}-round { position: relative; }
+    .${BUTTON_CLASS}-label {
+      position: absolute; z-index: 1; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); display: none; padding: 8px;
+      border-radius: 8px; background: rgba(84, 84, 84, .92); color: #fff; font: 600 16px/21px TikTokFont, Arial, Tahoma, sans-serif;
+      white-space: nowrap; pointer-events: none;
+    }
+    .${BUTTON_CLASS}-label::after {
+      content: ""; position: absolute; top: 100%; left: 50%; width: 16px; height: 8px; transform: translateX(-50%);
+      background: inherit; clip-path: polygon(0 0, 100% 0, 50% 100%);
+    }
+    .${BUTTON_CLASS}-round:hover .${BUTTON_CLASS}-label, .${BUTTON_CLASS}-round:focus-visible .${BUTTON_CLASS}-label { display: block; }
     .${BUTTON_CLASS} .moura-spinner, .${BUTTON_CLASS}.moura-spinner { color: rgb(var(--mtd-text)); }
   `);
 
@@ -177,6 +194,8 @@
     const native = button.querySelector('svg');
     const icon = svgIcon(ICON, { viewBox: '0 0 48 48', width: '24', height: '24', fill: 'currentColor', style: native.getAttribute('style') || '' });
     native.parentElement.classList.add('moura-spinner');
+    button.querySelector('[class*="__overlay"]')?.remove(); // there when the Share button was copied mid-hover
+    native.closest('button')?.parentElement.classList.add(`${BUTTON_CLASS}-circle`);
     native.replaceWith(icon);
     const label = button.querySelector('strong');
     if (label) label.textContent = 'Save';
@@ -192,9 +211,9 @@
     // Set here as well, since TikTok's classes are written for a link.
     const { width, height, margin } = getComputedStyle(native);
     Object.assign(button.style, { width, height, margin, padding: '0', border: '0', background: 'none', flex: 'none' });
-    button.title = 'Download';
     button.setAttribute('aria-label', 'Download');
-    button.append(svgIcon(ICON, { viewBox: '-14 -14 76 76', width: '24', height: '24', fill: '#fff' }));
+    button.append(svgIcon(ICON, { viewBox: '-14 -14 76 76', width: '24', height: '24', fill: '#fff' }),
+      el('span', { className: `${BUTTON_CLASS}-label` }, 'Download'));
     return whenPressed(button);
   }
 

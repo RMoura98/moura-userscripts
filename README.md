@@ -493,7 +493,7 @@ If the helper is already on your computer for another script, **More options…*
 
 Adds a **Save** button under **Share** on TikTok, copied from TikTok's own buttons so it looks the same in light and dark. It saves the video without a watermark.
 
-- Works in the feeds and on a post's own page.
+- Works in the feeds, on a post's own page and in the full-screen viewer, where it's one more round icon next to the share ones.
 - On photo posts it asks whether you want the photo on screen or all of them.
 - Files come straight from TikTok, through the page you're on. No other site is involved.
 
@@ -506,6 +506,10 @@ Adds a **Save** button under **Share** on TikTok, copied from TikTok's own butto
 | Before | After |
 |--------|-------|
 | ![Before](previews/tiktok-downloader-before.png) | ![After](previews/tiktok-downloader-after.png) |
+
+In the full-screen viewer:
+
+![Download icon in the viewer](previews/tiktok-downloader-viewer.png)
 
 ## Shared code
 

@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Downloader](#instagram-downloader) | Adds a Download button to posts and reels, for single photos and videos or a whole carousel | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js) | 2026-12-25 |
 | ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Seek Bar](#instagram-seek-bar) | Adds a progress bar to reels and videos that you can click or drag to jump around | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-seek-bar.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Shorts Remix](#youtube-hide-shorts-remix) | Hides the Remix button on Shorts | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-shorts-remix.user.js) | 2026-12-24 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-25 |
@@ -427,3 +428,19 @@ Instagram on the web has no way to skip around in a video. This adds a thin whit
 | Before | After |
 |--------|-------|
 | ![Before](previews/instagram-seek-bar-before.png) | ![After](previews/instagram-seek-bar-after.png) |
+
+## Instagram Downloader
+
+Adds a **Download** button next to **Save** on Instagram posts and reels, drawn like Instagram's own icons. One click saves the photo or video to your downloads.
+
+- Works in the feed, on a post's own page and pop-up, and in Reels.
+- On a carousel it asks whether you want the one on screen or all of them.
+- Saves the largest version Instagram's website offers (usually up to 1080 px wide for photos and 720p for videos), named `<username>_<post>_<number>`.
+- Files come straight from Instagram with your own login. No other site or helper app is involved, and it only makes a request when you click.
+- The first time you save a whole carousel, Chrome may ask to allow multiple downloads.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/instagram-downloader-before.png) | ![After](previews/instagram-downloader-after.png) |

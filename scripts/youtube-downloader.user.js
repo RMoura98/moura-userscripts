@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-26
+// @version      2026-12-26.2
 // @description  Makes YouTube's Download button open a dialog for video, audio, clips, GIFs and subtitles, with SponsorBlock skipping. Downloads with yt-dlp through a small free helper you install on your computer, or with an online service that shows ads.
 // @antifeature  ads The optional online service (savenow.to) opens ad tabs when you use its free button. Downloads on your computer have no ads.
 // @match        https://www.youtube.com/*
@@ -15,8 +15,8 @@
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/557b000302da620adfb6732d55489858930f1649/lib/download-helper.js#sha256=/48o2VKY2ongS3qHFXjC5RWJkjgNYUPgjTPKk+mQJQk=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-dialog.js#sha256=1No/GzRiHtCQgrYu7p6ofsiws+0bIaHjkGTlMLVW4Wo=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2d2e8e1e4943055bdfdb523fb35d164ca6afcee2/lib/download-helper.js#sha256=2bAzj8Jp+dyHxbFEqnfQE+As0nbOU726hcA5j+2C+Io=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2d2e8e1e4943055bdfdb523fb35d164ca6afcee2/lib/download-dialog.js#sha256=SGmZYGm26KpKrYo6ImCMGXdgJ/yd1+W1q/HZovc/FVw=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/cut-editor.js#sha256=199uaaXxNErTocxDvvpiWes8C3GVFj2EKjc7QHcZSKk=
 // @grant        unsafeWindow
 // @grant        GM_getValue
@@ -39,7 +39,7 @@
   const { addTooltip } = MouraYouTubeTooltip;
   const { findRow, buildRowButton } = MouraYouTubeRow;
   const { TERMINAL, DEFAULT_PORT, createHelper } = MouraHelper;
-  const { RUNNING, createUi, chip, tokenField, drawProgress, sponsorLink } = MouraDialog;
+  const { RUNNING, createUi, chip, tokenField, drawProgress, setSkeleton, sponsorLink } = MouraDialog;
   const { GIF_MAX_SECONDS, readCut, cutEditor } = MouraCut;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -373,7 +373,9 @@
     constructor(video) {
       this.video = video;
       this.showSettings = false;
-      this.helper = null; // null while checking, then { ok } or { problem }
+      const { state, known } = localHelper.expect();
+      this.helper = state; // { ok } or { problem }: the expected one until the helper answers
+      this.loading = !known; // shows a skeleton of that view
       if (!cuts.has(video.id)) cuts.set(video.id, { on: false, from: '', until: '', gif: { from: '', until: '' } });
       this.readPreferences();
 
@@ -426,19 +428,28 @@
       if (setting.tabs === 'online' || (this.engine !== 'local' && !this.showSettings)) return;
       const check = {};
       this.lastCheck = check;
-      this.helper = null;
-      this.updateHelperStatus();
       const result = await localHelper.check();
       if (this.lastCheck !== check) return; // a newer check is on its way
       this.stopWatching?.();
       if (!result.ok || result.outdated) this.stopWatching = localHelper.whenChanged(result, () => this.checkHelper());
+      const same = !this.loading && JSON.stringify(result) === JSON.stringify(this.helper);
       this.helper = result;
+      this.loading = false;
+      if (same) return; // drawing it again would take the focus from a field
       if (this.showSettings) this.updateHelperStatus();
       else if (this.engine === 'local') this.render();
     }
 
+    // After a change the user made, so it shows that something is happening.
+    recheckHelper() {
+      this.loading = true;
+      if (this.showSettings) this.updateHelperStatus();
+      else this.render();
+      this.checkHelper();
+    }
+
     can(feature) {
-      return this.engine === 'local' && Boolean(this.helper?.features?.includes(feature));
+      return this.engine === 'local' && Boolean(this.helper.features?.includes(feature));
     }
 
     get canSaveSubtitles() {
@@ -497,6 +508,8 @@
       const tab = (engine, label) => el('button', {
         type: 'button', role: 'tab', 'aria-selected': String(this.engine === engine), onclick: () => this.setEngine(engine),
       }, label);
+      const main = !this.showSettings && el('div', { className: 'body' }, this.mainView());
+      if (main) setSkeleton(main, this.waiting);
       this.body.replaceChildren(
         el('header', {},
           ...(this.showSettings ? [
@@ -514,7 +527,7 @@
               video.seconds > 0 && el('span', {}, formatTime(video.seconds))),
             el('div', {}, el('div', { className: 'title' }, video.title || 'YouTube video'), el('div', { className: 'muted' }, video.channel))),
           setting.tabs === 'both' && el('div', { className: 'tabs', role: 'tablist' }, tab('local', 'On this computer'), tab('online', 'Online service')),
-          el('div', { className: 'body' }, this.mainView()),
+          main,
         ].filter(Boolean)));
       this.sponsor.hidden = this.showSettings;
       this.renderFooter();
@@ -526,12 +539,13 @@
       this.checkHelper();
     }
 
+    get waiting() {
+      return this.loading && this.engine === 'local' && !this.showSettings && !this.video.live;
+    }
+
     mainView() {
       if (this.video.live) return el('p', {}, "This video is live. You can download it once the stream has ended.");
-      if (this.engine === 'local') {
-        if (!this.helper) return el('p', { className: 'muted' }, 'Connecting to the helper…');
-        if (this.helper.problem) return this.setupView();
-      }
+      if (this.engine === 'local' && this.helper.problem) return this.setupView();
       return this.optionsView();
     }
 
@@ -726,16 +740,13 @@
     }
 
     tokenField() {
-      return tokenField(setting, () => {
-        this.helper = null;
-        this.checkHelper();
-      });
+      return tokenField(setting, () => this.recheckHelper());
     }
 
     problemView() {
       return problemView(this.helper, {
         first: 'Downloads run on your computer with yt-dlp, through a small free helper.',
-        connect: localHelper.connect, done: () => this.checkHelper(), setting,
+        connect: localHelper.connect, done: () => this.recheckHelper(), setting,
       });
     }
 
@@ -785,7 +796,7 @@
             el('label', { className: 'field' }, el('div', { className: 'label' }, 'Helper port'),
               el('input', { type: 'number', value: String(setting.port), autocomplete: 'off', onchange: (e) => {
                 GM_setValue('helperPort', e.target.value.trim());
-                this.checkHelper();
+                this.recheckHelper();
               } }),
               el('span', { className: 'muted' }, `Only change it if you changed it in the helper's config. Default: ${DEFAULT_PORT}.`)))));
       }
@@ -852,7 +863,7 @@
       const box = this.statusBox;
       if (!box || !this.showSettings) return;
       const { helper } = this;
-      if (!helper) {
+      if (this.loading) {
         box.replaceChildren(el('p', { className: 'muted' }, 'Connecting to the helper…'));
         return;
       }
@@ -914,12 +925,13 @@
       const button = (label, onclick, primary) => el('button', { className: primary ? 'pill primary' : 'pill', type: 'button', onclick }, label);
       const wide = (...buttons) => el('div', { className: 'wide' }, buttons);
       const actions = (text, ...buttons) => el('div', { className: 'actions' }, el('div', { className: 'muted' }, text), buttons);
+      const job = jobs.get(this.video.id);
+      setSkeleton(this.footer, this.waiting && !job);
       if (this.showSettings) {
         this.footer.replaceChildren();
         return;
       }
 
-      const job = jobs.get(this.video.id);
       const again = () => { jobs.delete(this.video.id); this.renderFooter(); };
       if (job && RUNNING.includes(job.state)) {
         this.progress = drawProgress(this.footer, this.progress, job, button('Cancel', () => cancelJob(job)));
@@ -938,7 +950,7 @@
             : button('Save again', () => saveInBrowser(job.url), true)));
         return;
       }
-      if (this.video.live || (this.engine === 'local' && !this.helper?.ok)) {
+      if (this.video.live || (this.engine === 'local' && !this.helper.ok)) {
         this.footer.replaceChildren();
         return;
       }

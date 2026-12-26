@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-26
+// @version      2026-12-26.2
 // @description  Adds a Save button to TikTok's share buttons that saves the video without a watermark, or a post's photos. With a small free helper on your computer it also saves the best quality, clips, GIFs and audio.
 // @match        https://www.tiktok.com/*
 // @run-at       document-idle
@@ -13,10 +13,10 @@
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/e0824ee824cf68bad5e71205556472c418c4b627/lib/format.js#sha256=L9x7+0V60x6xAwVHWRW131H82zmJwAe1ZuyQDVpP6Y0=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/557b000302da620adfb6732d55489858930f1649/lib/download-helper.js#sha256=/48o2VKY2ongS3qHFXjC5RWJkjgNYUPgjTPKk+mQJQk=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-dialog.js#sha256=1No/GzRiHtCQgrYu7p6ofsiws+0bIaHjkGTlMLVW4Wo=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2d2e8e1e4943055bdfdb523fb35d164ca6afcee2/lib/download-helper.js#sha256=2bAzj8Jp+dyHxbFEqnfQE+As0nbOU726hcA5j+2C+Io=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2d2e8e1e4943055bdfdb523fb35d164ca6afcee2/lib/download-dialog.js#sha256=SGmZYGm26KpKrYo6ImCMGXdgJ/yd1+W1q/HZovc/FVw=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/cut-editor.js#sha256=199uaaXxNErTocxDvvpiWes8C3GVFj2EKjc7QHcZSKk=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/e0824ee824cf68bad5e71205556472c418c4b627/lib/media-downloader.js#sha256=/WOAnaYpRzMoAAGP+iipvPz6GTJGXrDJlnKjCK8/ZLg=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2d2e8e1e4943055bdfdb523fb35d164ca6afcee2/lib/media-downloader.js#sha256=tKHkeH+89I9dQLFr7EaSK+rpK4El9VC6oFSs+hum+YQ=
 // @grant        unsafeWindow
 // @grant        GM_addStyle
 // @grant        GM_getValue

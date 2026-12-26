@@ -4,19 +4,19 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.4
+// @version      2026-12-26
 // @description  Adds a Download button next to Save on Instagram posts and reels that saves the photo or video, or a whole carousel. With a small free helper on your computer it also saves 1080p, clips, GIFs and audio.
 // @match        https://www.instagram.com/*
 // @run-at       document-idle
 // @noframes
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/format.js#sha256=Ht26tqliKHi92eJmb8K+dtbBpc02xvbrkO6kI0ijsSk=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/e0824ee824cf68bad5e71205556472c418c4b627/lib/format.js#sha256=L9x7+0V60x6xAwVHWRW131H82zmJwAe1ZuyQDVpP6Y0=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/557b000302da620adfb6732d55489858930f1649/lib/download-helper.js#sha256=/48o2VKY2ongS3qHFXjC5RWJkjgNYUPgjTPKk+mQJQk=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/download-dialog.js#sha256=1No/GzRiHtCQgrYu7p6ofsiws+0bIaHjkGTlMLVW4Wo=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/cut-editor.js#sha256=199uaaXxNErTocxDvvpiWes8C3GVFj2EKjc7QHcZSKk=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2f94fad72994d00289a3f23f6d8d9034fd39d983/lib/media-downloader.js#sha256=I5NzkCdZhsqAJ4s4wJK4mrS0g2hqVY83f+3ajCVCGRA=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/e0824ee824cf68bad5e71205556472c418c4b627/lib/media-downloader.js#sha256=/WOAnaYpRzMoAAGP+iipvPz6GTJGXrDJlnKjCK8/ZLg=
 // @grant        GM_addStyle
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -144,19 +144,22 @@
    */
   function readVersions(item, direct) {
     const quality = (width, height) => Math.min(width, height);
+    const sizeAt = (bandwidth) => ((Number(bandwidth) || 0) * (item.video_duration || 0)) / 8;
     const manifest = new DOMParser().parseFromString(item.video_dash_manifest || '', 'text/xml');
     const parts = [...manifest.querySelectorAll('Representation')].map((node) => ({
       url: node.querySelector('BaseURL')?.textContent.trim(),
       height: quality(Number(node.getAttribute('width')), Number(node.getAttribute('height'))),
       rate: Number(node.getAttribute('bandwidth')) || 0,
+      bytes: Number(node.getAttribute('FBContentLength')) || sizeAt(node.getAttribute('bandwidth')),
     })).filter((part) => part.url).sort((a, b) => b.rate - a.rate);
-    const audio = parts.find((part) => !part.height)?.url || null;
+    const sound = parts.find((part) => !part.height);
+    const audio = sound?.url || null;
     const own = quality(direct.width, direct.height);
-    const versions = new Map([[own, { height: own, video: direct.url, audio: null, h264: true }]]);
-    for (const { url, height } of parts) {
-      if (height >= 360 && !versions.has(height)) versions.set(height, { height, video: url, audio, h264: false });
+    const versions = new Map([[own, { height: own, video: direct.url, audio: null, h264: true, bytes: sizeAt(direct.bandwidth) }]]);
+    for (const { url, height, bytes } of parts) {
+      if (height >= 360 && !versions.has(height)) versions.set(height, { height, video: url, audio, h264: false, bytes });
     }
-    return { directHeight: own, audio, versions: [...versions.values()].sort((a, b) => b.height - a.height) };
+    return { directHeight: own, audio, audioBytes: sound?.bytes || 0, versions: [...versions.values()].sort((a, b) => b.height - a.height) };
   }
 
   // ---------------------------------------------------------------------------

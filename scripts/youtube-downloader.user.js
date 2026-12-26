@@ -4,14 +4,14 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.4
+// @version      2026-12-26
 // @description  Makes YouTube's Download button open a dialog for video, audio, clips, GIFs and subtitles, with SponsorBlock skipping. Downloads with yt-dlp through a small free helper you install on your computer, or with an online service that shows ads.
 // @antifeature  ads The optional online service (savenow.to) opens ad tabs when you use its free button. Downloads on your computer have no ads.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/format.js#sha256=Ht26tqliKHi92eJmb8K+dtbBpc02xvbrkO6kI0ijsSk=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/e0824ee824cf68bad5e71205556472c418c4b627/lib/format.js#sha256=L9x7+0V60x6xAwVHWRW131H82zmJwAe1ZuyQDVpP6Y0=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
@@ -34,7 +34,7 @@
   'use strict';
 
   const { el, svgIcon } = MouraDom;
-  const { formatTime, formatMoment } = MouraFormat;
+  const { formatTime, formatMoment, formatSize } = MouraFormat;
   const { request } = MouraNet;
   const { addTooltip } = MouraYouTubeTooltip;
   const { findRow, buildRowButton } = MouraYouTubeRow;
@@ -332,12 +332,6 @@
   // ---------------------------------------------------------------------------
   // Look of the dialog
   // ---------------------------------------------------------------------------
-
-  function formatSize(bytes) {
-    if (!bytes) return '';
-    if (bytes < 1e6) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
-    return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-  }
 
   const icon = (name) => svgIcon(ICONS[name]);
 

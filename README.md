@@ -580,6 +580,7 @@ Queue fixer:
 | `menu-toggles.js` | On/off settings in the userscript menu |
 | `github-button.js` | Buttons in a repository's header |
 | `youtube-tooltip.js`, `youtube-row-button.js` | YouTube's button labels, and icon buttons next to Save |
+| `youtube-queue-button.js` | The Add to queue button, on hover previews and elsewhere |
 | `download-dialog.js`, `cut-editor.js`, `media-downloader.js` | The download dialog, its cut timeline, and the menu and saving for Instagram and TikTok |
 | `download-helper.js` | The connection to [yt-dlp Helper](#yt-dlp-helper) |
 

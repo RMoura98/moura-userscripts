@@ -1,11 +1,11 @@
 // ==UserScript==
-// @name         Sonarr & Radarr Toolkit – faster searches, a queue fixer and missing reasons
+// @name         Sonarr & Radarr Toolkit – faster searches, quick search, a queue fixer and more
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=sonarr.tv
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
 // @version      2026-12-26
-// @description  Shows interactive search results as each indexer answers, remembers recent searches, fixes stuck downloads in one go, and says why each episode or movie is missing.
+// @description  Shows interactive search results as each indexer answers, compares releases with what you have, copies magnets, finds anything with Ctrl+K, fixes stuck downloads, and says why something is missing.
 // @include      /^https?:\/\/[^/]*(sonarr|radarr)[^/]*\/.*$/
 // @include      /^https?:\/\/[^/]+:(8989|7878)\/.*$/
 // @include      /^https?:\/\/[^/]+\/(sonarr|radarr)(\/.*)?$/
@@ -20,6 +20,7 @@
 // @grant        GM_unregisterMenuCommand
 // @grant        GM_xmlhttpRequest
 // @grant        GM_addStyle
+// @grant        GM_setClipboard
 // @grant        unsafeWindow
 // @connect      *
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-radarr-toolkit.user.js
@@ -42,6 +43,9 @@
   const JUST_AIRED_MS = 24 * 60 * 60 * 1000;
 
   const WRENCH = 'M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z';
+  const COPY = 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z';
+  const CHECK = 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z';
+  const MAGNIFIER = 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z';
   const HEART = 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z';
 
   // ---------------- Settings ----------------
@@ -49,6 +53,9 @@
   const enabled = MouraMenu.menuToggles([
     { key: 'liveResults', label: 'Search results as they arrive', on: true },
     { key: 'cache', label: 'Remember recent searches', on: true },
+    { key: 'compare', label: 'Compare releases with what I have', on: true },
+    { key: 'copyLink', label: 'Copy button on releases', on: true },
+    { key: 'palette', label: 'Quick search (Ctrl+K)', on: true },
     { key: 'missingReasons', label: 'Why is it missing?', on: true },
     { key: 'queueFixer', label: 'Queue fixer', on: true },
   ], () => refresh());
@@ -140,6 +147,13 @@
     const [n, unit] = minutes < 60 ? [minutes, 'minute']
       : minutes < 2880 ? [Math.round(minutes / 60), 'hour'] : [Math.round(minutes / 1440), 'day'];
     return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+  }
+
+  /** 2254857830 -> "2.1 GiB", in the units both apps use */
+  function sizeText(bytes) {
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    const power = bytes > 0 ? Math.min(units.length - 1, Math.floor(Math.log2(bytes) / 10)) : 0;
+    return `${Number((bytes / 1024 ** power).toFixed(1))} ${units[power]}`;
   }
 
   // ---------------- Interactive search ----------------
@@ -296,6 +310,21 @@
       } };
     },
 
+    /** Finds the files a release would replace, and how many episodes it would add. */
+    async owned({ media: series, episode, seasonNumber }) {
+      const [episodes, files] = await Promise.all([
+        api(`episode?seriesId=${series.id}&seasonNumber=${episode ? episode.seasonNumber : seasonNumber}`),
+        api(`episodefile?seriesId=${series.id}`),
+      ]);
+      const fileById = new Map(files.map((file) => [file.id, file]));
+      const fileOf = new Map(episodes.map(({ id, episodeFileId }) => [id, fileById.get(episodeFileId)]));
+      return (release) => {
+        if (release.mappedSeriesId !== series.id) return null;
+        const mapped = (release.mappedEpisodeInfo || []).map(({ id }) => fileOf.get(id));
+        return { files: [...new Set(mapped.filter(Boolean))], added: mapped.filter((file) => !file).length };
+      };
+    },
+
     history: async (id) => (await api(`history?episodeId=${id}&pageSize=10&sortKey=date&sortDirection=descending`)).records,
     missingRow: (props) => props.airDateUtc && props.series && props,
     missingTitle: (row) => byClass('EpisodeTitleLink-link', row),
@@ -332,6 +361,8 @@
       } };
     },
 
+    owned: async ({ media: movie }) => (release) => (release.mappedMovieId === movie.id && movie.movieFile ? { files: [movie.movieFile], added: 0 } : null),
+
     history: async (id) => (await api(`history/movie?movieId=${id}`)).sort((a, b) => new Date(b.date) - new Date(a.date)),
     missingRow: (props) => props.titleSlug && props.columns && props.onSelectedChange && props,
     missingTitle: (row) => row.querySelector('a[href*="/movie/"]'),
@@ -348,10 +379,19 @@
 
   const APP = page.Radarr ? RADARR : SONARR;
 
+  /** What a search is for, with its quality profile. */
+  async function loadTarget(params) {
+    const target = await APP.target(params);
+    target.profile = await api(`qualityprofile/${target.media.qualityProfileId}`);
+    return target;
+  }
+
+  /** Where a quality stands in a profile; higher is better, -1 when it isn't there. */
+  const rankOf = ({ items }, quality) => items.findIndex((item) => (item.quality ? [item] : item.items).some((each) => each.quality.id === quality.quality.id));
+
   async function searchProwlarr(entry, onsent) {
-    const [indexers, target] = await Promise.all([api('indexer'), APP.target(entry.params)]);
+    const [indexers, target] = await Promise.all([api('indexer'), loadTarget(entry.params)]);
     const { media } = target;
-    target.profile = await api(`qualityprofile/${media.qualityProfileId}`);
 
     const jobs = indexers
       .filter((indexer) => indexer.enableInteractiveSearch && (!indexer.tags.length || indexer.tags.some((tag) => media.tags.includes(tag))))
@@ -397,6 +437,8 @@
       return {
         guid: text('guid'),
         title: text('title'),
+        downloadUrl: text('link'),
+        infoHash: attrs.infohash,
         infoUrl: text('comments').replace(/#comments$/, ''),
         publishDate: new Date(text('pubDate')),
         size: Number(text('size')) || 0,
@@ -413,7 +455,7 @@
     if (!row) return null;
     const { quality } = row.info;
     const { items } = target.profile;
-    const position = items.findIndex((item) => (item.quality ? [item] : item.items).some((each) => each.quality.id === quality.quality.id));
+    const position = rankOf(target.profile, quality);
     const rejections = [...row.problems];
     if (!items[position]?.allowed) rejections.push(`${quality.quality.name} is not wanted in profile`);
 
@@ -542,6 +584,374 @@
     bar.dataset.signature = signature;
     bar.replaceChildren(...[text && el('span', {}, text), action && el('button', { type: 'button', className: 'moura-link', onclick: action[1] }, action[0])].filter(Boolean));
   }
+
+  // ---------------- Each release: compared with what you have, and a copy button ----------------
+
+  const ownedBy = new WeakMap(); // results on screen -> what's owned, read again each time the search opens
+
+  function ownedFor(container, payload) {
+    let known = ownedBy.get(container);
+    if (!known) {
+      known = { find: null };
+      ownedBy.set(container, known);
+      loadTarget(new URLSearchParams(payload)).then(async (target) => {
+        known.profile = target.profile;
+        known.find = await APP.owned(target);
+        refresh();
+      }).catch(() => null); // without it there's just nothing to compare
+    }
+    return known.find && known;
+  }
+
+  /** "+2.1 GiB, 720p → 1080p", or null when there's no file to compare with. */
+  function compare(release, { find, profile }) {
+    const { files = [], added = 0 } = find(release) || {};
+    if (!files.length) return null;
+    const total = files.reduce((sum, file) => sum + file.size, 0);
+    const change = release.size - total;
+    const parts = [`${change < 0 ? '−' : '+'}${sizeText(Math.abs(change))}`];
+
+    const names = [...new Set(files.map((file) => file.quality.quality.name))];
+    const heights = new Set(files.map((file) => file.quality.quality.resolution));
+    const { name, resolution } = release.quality.quality;
+    if (names.length === 1 && names[0] === name) parts.push('same quality');
+    else if (heights.size > 1) parts.push(`mixed → ${resolution}p`);
+    else if (resolution && !heights.has(resolution) && !heights.has(0)) parts.push(`${[...heights][0]}p → ${resolution}p`);
+    else parts.push(`${names.length > 1 ? 'mixed' : names[0]} → ${name}`);
+
+    const score = files.length === 1 ? (release.customFormatScore || 0) - (files[0].customFormatScore || 0) : 0;
+    if (score) parts.push(`score ${score > 0 ? '+' : '−'}${Math.abs(score)}`);
+    if (added) parts.push(`adds ${added} episode${added === 1 ? '' : 's'}`);
+
+    const ranks = files.map((file) => rankOf(profile, file.quality));
+    const rank = rankOf(profile, release.quality);
+    const kind = rank > Math.max(...ranks) ? 'better' : rank < Math.min(...ranks) ? 'worse' : 'same';
+    return { text: parts.join(', '), kind, title: `You have: ${names.join(', ')}, ${sizeText(total)}` };
+  }
+
+  /**
+   * What to copy for a release. Links that go through Prowlarr or a private indexer carry the user's
+   * API key, so those are never copied; the release's page is copied instead.
+   */
+  function linkOf({ magnetUrl, infoHash, downloadUrl, infoUrl, title }) {
+    if (/^magnet:/i.test(magnetUrl || '')) return ['magnet', magnetUrl];
+    if (/^magnet:/i.test(downloadUrl || '')) return ['magnet', downloadUrl];
+    if (/^([0-9a-f]{40}|[a-z2-7]{32})$/i.test(infoHash || '')) return ['magnet', `magnet:?xt=urn:btih:${infoHash}&dn=${encodeURIComponent(title)}`];
+    if (/^https?:/.test(infoUrl || '')) return ['link to the release page', infoUrl];
+    return null;
+  }
+
+  function copyButton(release, className) {
+    const link = linkOf(release);
+    if (!link) return null;
+    const label = `Copy ${link[0]}`;
+    const button = el('button', { type: 'button', className: `${className} moura-copy`, title: label, 'aria-label': label, onclick(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      GM_setClipboard(link[1]);
+      button.title = 'Copied';
+      button.replaceChildren(svgIcon(CHECK, { class: 'moura-icon' }));
+      setTimeout(() => {
+        button.title = label;
+        button.replaceChildren(svgIcon(COPY, { class: 'moura-icon' }));
+      }, 1500);
+    } }, svgIcon(COPY, { class: 'moura-icon' }));
+    return button;
+  }
+
+  function drawReleases() {
+    const container = byClass('InteractiveSearch-filterMenuContainer');
+    if (!container) return;
+    const payload = fromReact(container, (props) => props.searchPayload);
+    const owned = enabled('compare') && payload && ownedFor(container, payload);
+    for (const row of container.parentElement.querySelectorAll('tbody tr')) {
+      const release = fromReact(row, (props) => props.guid && props.quality && props, 6);
+      if (!release) continue;
+
+      const difference = owned && compare(release, owned);
+      let note = row.querySelector('.moura-compare');
+      if (!difference) note?.remove();
+      else if (note?.textContent !== difference.text) {
+        note?.remove();
+        note = el('div', { className: 'moura-compare', title: difference.title }, difference.text);
+        note.dataset.kind = difference.kind;
+        byClass('InteractiveSearchRow-titleContent', row)?.after(note);
+      }
+
+      const cell = byClass('InteractiveSearchRow-download', row);
+      const old = cell?.querySelector('.moura-copy');
+      const target = enabled('copyLink') && linkOf(release)?.[1];
+      if (!target) old?.remove();
+      else if (cell && old?.dataset.link !== target) { // the final results can know a magnet the early ones didn't
+        old?.remove();
+        const button = copyButton(release, cell.querySelector('button')?.className || '');
+        button.dataset.link = target;
+        cell.classList.add('moura-actions');
+        cell.prepend(button);
+      }
+    }
+  }
+
+  // ---------------- Quick search (Ctrl+K) ----------------
+  // Each app is remembered when it's opened, so the other one can search it without any setup.
+
+  const home = page.location.origin + (page[APP.name].urlBase || '');
+  const LIBRARIES = {
+    Sonarr: {
+      list: 'series', title: 'Shows', path: (show) => `/series/${show.titleSlug}`, add: 'Add a show',
+      command: (id) => ({ name: 'SeriesSearch', seriesId: id }), search: 'Find and grab monitored episodes',
+      about: ({ year, monitored, statistics = {} }) => [year, `${statistics.episodeFileCount || 0} of ${statistics.episodeCount || 0} episodes`, !monitored && 'not monitored'],
+    },
+    Radarr: {
+      list: 'movie', title: 'Movies', path: (movie) => `/movie/${movie.titleSlug}`, add: 'Add a movie',
+      command: (id) => ({ name: 'MoviesSearch', movieIds: [id] }), search: 'Find and grab this movie',
+      about: ({ year, monitored, hasFile, isAvailable }) => [year, hasFile ? 'downloaded' : isAvailable ? 'missing' : 'not out yet', !monitored && 'not monitored'],
+    },
+  };
+  const PAGES = [['Calendar', '/calendar'], ['Queue', '/activity/queue'], ['History', '/activity/history'], ['Blocklist', '/activity/blocklist'],
+    ['Missing', '/wanted/missing'], ['Cutoff Unmet', '/wanted/cutoffunmet'], ['Indexers', '/settings/indexers'], ['Profiles', '/settings/profiles'],
+    ['Settings', '/settings'], ['Status', '/system/status'], ['Logs', '/system/events']];
+
+  const knownApps = () => GM_getValue('apps', {});
+  const known = knownApps()[APP.name];
+  if (known?.url !== home || known?.key !== apiKey) GM_setValue('apps', { ...knownApps(), [APP.name]: { url: home, key: apiKey } });
+
+  /** An API call to either app: the open one directly, the other one across origins. */
+  async function appApi(name, path, body) {
+    if (name === APP.name) return api(path, body && { method: 'POST', body });
+    const { url, key } = knownApps()[name];
+    const { status, data } = await MouraNet.request(body ? 'POST' : 'GET', `${url}/api/v3/${path}`, {
+      headers: { 'X-Api-Key': key, ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body),
+    }).catch(() => { throw new Error(`Couldn’t reach ${name}`); });
+    if (status >= 300) throw new Error(`${name} answered ${status}`);
+    return data;
+  }
+
+  const libraries = {}; // name -> { at, items, error }
+  async function loadLibrary(name) {
+    if (Date.now() - libraries[name]?.at < 5 * 60 * 1000 && !libraries[name].error) return;
+    try {
+      const items = await appApi(name, LIBRARIES[name].list);
+      if (!Array.isArray(items)) throw new Error(`${name} asked for a sign-in`);
+      libraries[name] = { at: Date.now(), items };
+    } catch (error) {
+      libraries[name] = { at: Date.now(), items: [], error: error.message };
+    }
+  }
+
+  const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+  /** 0 when it doesn't match; exact titles first, then ones that start with it, then the rest. */
+  function matchScore(title, words) {
+    const text = plain(title);
+    const all = words.join(' ');
+    if (!words.every((word) => text.includes(word))) return 0;
+    if (text === all) return 4;
+    if (text.startsWith(all)) return 3;
+    return words.every((word) => ` ${text}`.includes(` ${word}`)) ? 2 : 1;
+  }
+
+  /** Opens a page of the open app without reloading it. */
+  function visit(path) {
+    store()?.dispatch({ type: '@@router/CALL_HISTORY_METHOD', payload: { method: 'push', args: [(page[APP.name].urlBase || '') + path] } });
+  }
+
+  let closePalette = null;
+  function openPalette() {
+    const before = document.activeElement;
+    const names = [APP.name, ...Object.keys(LIBRARIES).filter((name) => name !== APP.name)].filter((name) => name === APP.name || knownApps()[name]);
+    const missing = Object.keys(LIBRARIES).filter((name) => !names.includes(name));
+    let rows = [];
+    let selected = 0;
+    let indexerSearch = null; // { query, answered, total, releases, error }
+
+    const input = el('input', { type: 'text', className: 'moura-query', placeholder: `Search ${[...names, hasProwlarr() && 'Prowlarr'].filter(Boolean).join(', ')}`, autocomplete: 'off', spellcheck: false,
+      role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'moura-results', 'aria-label': 'Quick search' });
+    const results = el('div', { className: 'moura-results', id: 'moura-results', role: 'listbox' });
+    const hint = (key, text) => el('span', {}, el('kbd', {}, key), text);
+    const dialog = el('div', { className: 'moura-dialog moura-palette', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Quick search' },
+      input, results,
+      el('div', { className: 'moura-footer' },
+        el('a', { className: 'moura-sponsor', href: 'https://github.com/sponsors/RMoura98', target: '_blank', rel: 'noopener' }, svgIcon(HEART), 'Sponsor this project'),
+        hint('Enter', 'open'), hint('Ctrl Enter', 'new tab'), hint('Shift Enter', 'find and grab')));
+    // Sonarr's dialogs pull the focus back to themselves unless this attribute is there.
+    const backdrop = el('div', { className: 'moura-backdrop top', 'data-no-focus-lock': 'true', onmousedown: (event) => event.target === backdrop && close() }, dialog);
+    function close() {
+      backdrop.remove();
+      document.removeEventListener('keydown', onKey, true);
+      indexerSearch = null;
+      closePalette = null;
+      before?.focus?.();
+    }
+    closePalette = close;
+
+    function select(index) {
+      if (!rows.length) return;
+      selected = (index + rows.length) % rows.length;
+      rows.forEach(({ node }, i) => {
+        node.classList.toggle('selected', i === selected);
+        node.setAttribute('aria-selected', i === selected);
+      });
+      input.setAttribute('aria-activedescendant', rows[selected].node.id);
+      rows[selected].node.scrollIntoView({ block: 'nearest' });
+    }
+
+    /** One line: a link when it leads somewhere, a button when it does something. */
+    function addRow({ title, about = [], app, path, href, run, search, extra }) {
+      const url = href || (path && (app === APP.name ? home : knownApps()[app].url) + path);
+      const note = el('span', { className: 'moura-about' }, about.filter(Boolean).join(' · '));
+      const startSearch = search && (async () => {
+        note.textContent = 'Starting…';
+        note.textContent = await appApi(app, 'command', search.body).then(() => 'Search started', (error) => error.message);
+      });
+      const open = (event) => {
+        if (run) {
+          event.preventDefault();
+          run();
+        } else if (app === APP.name && path && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.button === 0) {
+          event.preventDefault();
+          close();
+          visit(path);
+        }
+      };
+      const node = el(url ? 'a' : 'div', { className: 'moura-result', role: 'option', id: `moura-result-${rows.length}`, onclick: open },
+        el('span', { className: 'moura-name' }, title), note,
+        startSearch && el('button', { type: 'button', className: 'moura-result-button', tabIndex: -1, title: search.label, 'aria-label': search.label, onclick(event) {
+          event.preventDefault();
+          event.stopPropagation();
+          startSearch();
+        } }, svgIcon(MAGNIFIER, { class: 'moura-icon' })), extra);
+      if (url) {
+        node.href = url;
+        if (app !== APP.name) Object.assign(node, { target: '_blank', rel: 'noopener' });
+      }
+      const index = rows.length;
+      node.addEventListener('mousemove', () => index !== selected && select(index));
+      rows.push({ node, url, run, startSearch });
+      results.append(node);
+    }
+    const addHeading = (text) => results.append(el('div', { className: 'moura-heading' }, text));
+
+    function draw() {
+      const query = input.value.trim();
+      const words = plain(query).split(' ').filter(Boolean);
+      const keep = selected;
+      const scroll = results.scrollTop;
+      rows = [];
+      results.replaceChildren();
+
+      if (indexerSearch) {
+        const { answered, total, failed, releases, error } = indexerSearch;
+        addHeading(error || (total === null ? 'Asking Prowlarr…' : answered < total ? `Prowlarr · ${answered} of ${total} indexers answered` : `Prowlarr · ${releases.length} releases${failed ? ` · ${failed} indexers failed` : ''}`));
+        for (const release of [...releases].sort((a, b) => (b.seeders || 0) - (a.seeders || 0)).slice(0, 100)) {
+          addRow({ title: release.title, about: [release.indexer, sizeText(release.size), release.seeders !== undefined && `${release.seeders} seeders`],
+            href: /^https?:/.test(release.infoUrl) ? release.infoUrl : undefined, extra: copyButton(release, 'moura-result-button') });
+        }
+        select(Math.min(keep, rows.length - 1));
+        results.scrollTop = scroll;
+        return;
+      }
+
+      if (words.length) {
+        for (const name of names) {
+          const { title, path, about, command, search } = LIBRARIES[name];
+          const library = libraries[name];
+          const matches = (library?.items || [])
+            .map((item) => ({ item, score: Math.max(matchScore(item.title, words), ...(item.alternateTitles || []).map((other) => Math.min(1, matchScore(other.title, words)))) }))
+            .filter(({ score }) => score)
+            .sort((a, b) => b.score - a.score || a.item.sortTitle.localeCompare(b.item.sortTitle)).slice(0, 8);
+          if (matches.length || library?.error || !library) addHeading(`${title}${library?.error ? ` · ${library.error}` : library ? '' : ' · Loading…'}`);
+          for (const { item } of matches) addRow({ title: item.title, about: about(item), app: name, path: path(item), search: { body: command(item.id), label: search } });
+        }
+      }
+      const pages = names.flatMap((name) => PAGES.map(([title, path]) => ({ title, path, app: name })))
+        .filter(({ title, app }) => (words.length ? matchScore(`${app} ${title}`, words) > 1 : ['Queue', 'Missing', 'Calendar'].includes(title)));
+      if (pages.length) addHeading('Pages');
+      for (const each of pages.slice(0, 8)) addRow({ ...each, about: [each.app] });
+
+      if (query) {
+        addHeading('More');
+        if (hasProwlarr()) addRow({ title: `Search all indexers for “${query}”`, about: ['Prowlarr'], run: () => askIndexers(query) });
+        for (const name of names) addRow({ title: `${LIBRARIES[name].add} called “${query}”`, about: [name], app: name, path: `/add/new?term=${encodeURIComponent(query)}` });
+      }
+      for (const name of missing) results.append(el('div', { className: 'moura-tip' }, `Open ${name} once with this script on, and its library shows up here too.`));
+      select(Math.min(keep, rows.length - 1));
+    }
+
+    async function askIndexers(query) {
+      const mine = { query, answered: 0, failed: 0, total: null, releases: [], error: null };
+      indexerSearch = mine;
+      selected = 0;
+      draw();
+      const update = () => indexerSearch === mine && draw();
+      try {
+        const { url, key } = prowlarr();
+        const { status, data } = await MouraNet.request('GET', `${url}/api/v1/indexer`, { headers: { 'X-Api-Key': key } }).catch(() => { throw new Error('Couldn’t reach Prowlarr'); });
+        if (!Array.isArray(data)) throw new Error(status === 401 ? 'Prowlarr refused the API key' : `Prowlarr answered ${status}`);
+        const indexers = data.filter((indexer) => indexer.enable);
+        mine.total = indexers.length;
+        update();
+        await Promise.all(indexers.map(async ({ id, name }) => {
+          try {
+            const seen = new Set(mine.releases.map((release) => release.guid));
+            mine.releases.push(...(await askIndexer(id, { t: 'search', q: query })).filter((release) => !seen.has(release.guid)).map((release) => ({ ...release, indexer: name })));
+          } catch { mine.failed += 1; }
+          mine.answered += 1;
+          update();
+        }));
+      } catch (error) {
+        mine.error = error.message;
+        update();
+      }
+    }
+
+    function onKey(event) {
+      const row = rows[selected];
+      const act = {
+        ArrowDown: () => select(selected + 1),
+        ArrowUp: () => select(selected - 1),
+        Escape: () => {
+          if (!indexerSearch) return close();
+          indexerSearch = null; // back to the libraries first
+          selected = 0;
+          return draw();
+        },
+        Enter: () => {
+          if (!row) return;
+          if (event.shiftKey) row.startSearch?.();
+          else if ((event.ctrlKey || event.metaKey) && row.url) window.open(row.url, '_blank', 'noopener');
+          else row.node.click();
+        },
+      }[event.key];
+      if (!act || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      act();
+    }
+    input.addEventListener('input', () => {
+      indexerSearch = null;
+      selected = 0;
+      draw();
+    });
+
+    document.body.append(backdrop);
+    document.addEventListener('keydown', onKey, true);
+    draw();
+    input.focus();
+    for (const name of names) loadLibrary(name).then(() => backdrop.isConnected && !indexerSearch && draw());
+  }
+
+  function togglePalette() {
+    if (closePalette) closePalette();
+    else openPalette();
+  }
+  document.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'k' || !enabled('palette')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!document.querySelector('.moura-backdrop:not(.top)')) togglePalette();
+  }, true);
+  GM_registerMenuCommand('Quick search… (Ctrl+K)', () => closePalette || openPalette());
 
   // ---------------- Why is it missing? ----------------
 
@@ -783,6 +1193,24 @@
     .moura-search { flex: 1; align-self: center; display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--helpTextColor); }
     .moura-link { padding: 0; border: 0; background: none; color: var(--linkColor); font: inherit; cursor: pointer; }
     .moura-link:hover { color: var(--linkHoverColor); text-decoration: underline; }
+    .moura-compare { margin-top: 2px; color: var(--helpTextColor); font-size: 12px; }
+    .moura-compare[data-kind="better"] { color: var(--successColor); }
+    .moura-compare[data-kind="worse"] { color: var(--warningColor); }
+    .moura-backdrop.top { align-items: flex-start; padding-top: 12vh; }
+    .moura-palette { max-height: 70vh; overflow: hidden; }
+    .moura-query { flex: none; padding: 16px 20px; border: 0; border-bottom: 1px solid var(--borderColor); outline: 0; background: none; color: inherit; font: inherit; font-size: 18px; }
+    .moura-query::placeholder { color: var(--helpTextColor); }
+    .moura-results { flex: 1; min-height: 0; padding: 6px 0; overflow-y: auto; }
+    .moura-heading { padding: 8px 20px 4px; color: var(--helpTextColor); font-size: 12px; }
+    .moura-tip { padding: 8px 20px; color: var(--helpTextColor); font-size: 12px; }
+    .moura-result, .moura-result:hover { display: flex; align-items: center; gap: 10px; padding: 7px 20px; color: inherit; text-decoration: none; cursor: pointer; }
+    .moura-result.selected { background: color-mix(in srgb, var(--primaryColor) 15%, transparent); }
+    .moura-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .moura-about { flex: none; margin-left: auto; color: var(--helpTextColor); font-size: 12px; }
+    .moura-result-button { flex: none; width: 22px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+    .moura-result-button:hover { color: var(--iconButtonHoverColor); }
+    .moura-palette .moura-footer { padding: 8px 20px; color: var(--helpTextColor); font-size: 12px; }
+    .moura-palette kbd { margin-right: 5px; padding: 1px 5px; border: 1px solid var(--borderColor); border-radius: 3px; background: none; box-shadow: none; color: inherit; font: inherit; font-size: 11px; }
     .moura-reason { display: inline-block; margin: 2px 2px 2px 8px; padding: 1px 3px; border: 1px solid; border-radius: 2px; color: var(--white);
       font-size: 11px; line-height: 1; white-space: nowrap; vertical-align: middle; cursor: default; }
     .moura-reason[hidden] { display: none; }
@@ -823,6 +1251,7 @@
 
   function draw() {
     drawSearchBar();
+    drawReleases();
     drawReasons();
     drawQueueFixer();
   }

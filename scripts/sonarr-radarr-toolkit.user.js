@@ -1,14 +1,14 @@
 // ==UserScript==
-// @name         Sonarr Toolkit – faster searches, a queue fixer and missing reasons
+// @name         Sonarr & Radarr Toolkit – faster searches, a queue fixer and missing reasons
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=sonarr.tv
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
 // @version      2026-12-26
-// @description  Shows interactive search results as each indexer answers, remembers recent searches, fixes stuck downloads in one go, and says why each episode is missing.
-// @include      /^https?:\/\/[^/]*sonarr[^/]*\/.*$/
-// @include      /^https?:\/\/[^/]+:8989\/.*$/
-// @include      /^https?:\/\/[^/]+\/sonarr(\/.*)?$/
+// @description  Shows interactive search results as each indexer answers, remembers recent searches, fixes stuck downloads in one go, and says why each episode or movie is missing.
+// @include      /^https?:\/\/[^/]*(sonarr|radarr)[^/]*\/.*$/
+// @include      /^https?:\/\/[^/]+:(8989|7878)\/.*$/
+// @include      /^https?:\/\/[^/]+\/(sonarr|radarr)(\/.*)?$/
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/net.js#sha256=o0xEUh3ciHBwCvaUD7vCBkWX4z65Cbqw4/ct2+VKU/g=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
@@ -22,8 +22,8 @@
 // @grant        GM_addStyle
 // @grant        unsafeWindow
 // @connect      *
-// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-toolkit.user.js
-// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-toolkit.user.js
+// @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-radarr-toolkit.user.js
+// @downloadURL  https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-radarr-toolkit.user.js
 // ==/UserScript==
 
 /* global MouraDom, MouraNet, MouraPage, MouraMenu */
@@ -31,12 +31,12 @@
   'use strict';
 
   const page = unsafeWindow;
-  const { apiRoot, apiKey } = page.Sonarr || {};
-  if (!apiRoot || !apiKey) return; // not Sonarr, or its sign-in page
+  const { apiRoot, apiKey } = page.Sonarr || page.Radarr || {};
+  if (!apiRoot || !apiKey) return; // neither of them, or their sign-in page
 
   const { el, svgIcon } = MouraDom;
 
-  // Sonarr forgets a search 30 minutes after it ends, and its results can't be grabbed after that.
+  // Both apps forget a search 30 minutes after it ends, and its results can't be grabbed after that.
   const CACHE_MS = 25 * 60 * 1000;
   const INDEXER_TIMEOUT_MS = 120 * 1000;
   const JUST_AIRED_MS = 24 * 60 * 60 * 1000;
@@ -81,17 +81,18 @@
   }
   GM_registerMenuCommand('Set up Prowlarr…', setUpProwlarr);
 
-  // ---------------- Sonarr: API, store and React ----------------
+  // ---------------- The app: API, store and React ----------------
+  // Radarr began as a copy of Sonarr, so most of this works in both. APP holds what differs.
 
-  const sonarrFetch = (path, { method = 'GET', body } = {}) => page.fetch(`${apiRoot}/${path}`, {
+  const appFetch = (path, { method = 'GET', body } = {}) => page.fetch(`${apiRoot}/${path}`, {
     method,
     headers: { 'X-Api-Key': apiKey, ...(body && { 'Content-Type': 'application/json' }) },
     body: body && JSON.stringify(body),
   });
 
   async function api(path, options) {
-    const res = await sonarrFetch(path, options);
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `Sonarr answered ${res.status}`);
+    const res = await appFetch(path, options);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `${APP.name} answered ${res.status}`);
     return res.json().catch(() => null);
   }
 
@@ -130,7 +131,7 @@
   }
   const setReleases = (state) => store()?.dispatch({ type: 'base/set', payload: { section: 'releases', ...state } });
 
-  // Sonarr's class names end in a hash that changes between versions, so they're looked up by their start.
+  // The class names end in a hash that changes between versions, so they're looked up by their start.
   const byClass = (name, root = document) => root.querySelector(`[class*="${name}-"]`);
 
   function ago(date) {
@@ -142,7 +143,7 @@
   }
 
   // ---------------- Interactive search ----------------
-  // Sonarr's own release requests are answered from here. Each search is one entry that outlives the
+  // The app's own release requests are answered from here. Each search is one entry that outlives the
   // dialog, so it can be reopened, joined while it's still running, or answered from the cache.
 
   const searches = new Map(); // "episodeId=1" -> entry
@@ -175,7 +176,7 @@
       }).finally(resolve);
       setTimeout(resolve, 2000);
     });
-    entry.finished = early.then(() => sonarrFetch(`release?${key}`))
+    entry.finished = early.then(() => appFetch(`release?${key}`))
       .then(async (res) => ({ status: res.status, text: await res.text() }), () => ({ status: 0, text: '' }))
       .then((answer) => finishSearch(entry, answer));
     return entry;
@@ -218,7 +219,7 @@
       .sort((a, b) => a.rejections.length - b.rejections.length || b.qualityWeight - a.qualityWeight
         || b.customFormatScore - a.customFormatScore || (b.seeders || 0) - (a.seeders || 0))
       .map((item, index) => ({ ...item, releaseWeight: index, isGrabbing: grabbing.has(item.guid) }));
-    // Still "fetching", so Sonarr keeps its loading dots above the rows.
+    // Still "fetching", so the app keeps its loading animation above the rows.
     setReleases({ isFetching: true, isPopulated: true, error: null, items });
   }
 
@@ -227,47 +228,135 @@
   const fieldOf = (indexer, name) => indexer.fields.find((field) => field.name === name)?.value;
   const pad = (n) => String(n).padStart(2, '0');
 
-  /** The same clean-up Sonarr gives a title before searching for it. */
+  /** The same clean-up the app gives a title before searching for it. */
   const cleanTitle = (title) => title.replace(/^the\s/i, '').replace(/&/g, 'and').replace(/[`'.´‘’]/g, '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}_]+/gu, ' ').trim();
 
-  /** What to ask one indexer, or null when Sonarr wouldn't ask it (or would need too many requests). */
-  function indexerQuery(indexer, { series, episode, seasonNumber }) {
-    const title = cleanTitle(series.title);
-    const categories = fieldOf(indexer, 'categories') || [];
-    const animeCategories = fieldOf(indexer, 'animeCategories') || [];
-    const standardAnime = fieldOf(indexer, 'animeStandardFormatSearch');
-    const query = (cat, params) => (cat.length ? { ...params, cat: cat.join(',') } : null);
+  const withCategories = (categories, params) => (categories.length ? { ...params, cat: categories.join(',') } : null);
 
-    if (series.seriesType === 'anime') {
-      if (!episode) return standardAnime ? query(animeCategories, { t: 'tvsearch', q: title, season: seasonNumber }) : null;
-      const number = episode.sceneAbsoluteEpisodeNumber ?? episode.absoluteEpisodeNumber;
-      return number ? query(animeCategories, { t: 'search', q: `${title} ${pad(number)}` }) : null;
-    }
-    if (!episode) return query(categories, { t: 'tvsearch', q: title, season: seasonNumber || '00' });
-    if (episode.seasonNumber === 0) return query([...categories, ...animeCategories], { t: 'search', q: `${title} ${cleanTitle(episode.title)}` });
-    if (series.seriesType === 'daily' && episode.airDate) {
-      const [year, month, day] = episode.airDate.split('-');
-      return query(categories, { t: 'tvsearch', q: title, season: year, ep: `${month}/${day}` });
-    }
-    return query(categories, {
-      t: 'tvsearch', q: title,
-      season: episode.sceneSeasonNumber ?? episode.seasonNumber,
-      ep: episode.sceneEpisodeNumber ?? episode.episodeNumber,
-    });
-  }
+  const SONARR = {
+    name: 'Sonarr',
+    itemId: 'episodeId',
+    unknownItems: 'includeUnknownSeriesItems',
+    searchCommand: (ids) => ({ name: 'EpisodeSearch', episodeIds: ids }),
+    isSearch: (query) => /(^|&)(episodeId|seasonNumber)=/.test(query),
+
+    async target(params) {
+      const episodeId = params.get('episodeId');
+      const episode = episodeId ? await api(`episode/${episodeId}`) : null;
+      const media = await api(`series/${episode ? episode.seriesId : params.get('seriesId')}`);
+      return { media, episode, seasonNumber: Number(params.get('seasonNumber')) };
+    },
+
+    /** What to ask one indexer, or null when Sonarr wouldn't ask it (or would need too many requests). */
+    query(indexer, { media: series, episode, seasonNumber }) {
+      const title = cleanTitle(series.title);
+      const categories = fieldOf(indexer, 'categories') || [];
+      const animeCategories = fieldOf(indexer, 'animeCategories') || [];
+
+      if (series.seriesType === 'anime') {
+        if (!episode) return fieldOf(indexer, 'animeStandardFormatSearch') ? withCategories(animeCategories, { t: 'tvsearch', q: title, season: seasonNumber }) : null;
+        const number = episode.sceneAbsoluteEpisodeNumber ?? episode.absoluteEpisodeNumber;
+        return number ? withCategories(animeCategories, { t: 'search', q: `${title} ${pad(number)}` }) : null;
+      }
+      if (!episode) return withCategories(categories, { t: 'tvsearch', q: title, season: seasonNumber || '00' });
+      if (episode.seasonNumber === 0) return withCategories([...categories, ...animeCategories], { t: 'search', q: `${title} ${cleanTitle(episode.title)}` });
+      if (series.seriesType === 'daily' && episode.airDate) {
+        const [year, month, day] = episode.airDate.split('-');
+        return withCategories(categories, { t: 'tvsearch', q: title, season: year, ep: `${month}/${day}` });
+      }
+      return withCategories(categories, {
+        t: 'tvsearch', q: title,
+        season: episode.sceneSeasonNumber ?? episode.seasonNumber,
+        ep: episode.sceneEpisodeNumber ?? episode.episodeNumber,
+      });
+    },
+
+    /** The part of a table row that only Sonarr has, and why it isn't what was searched for. */
+    row(parsed, { media: series, episode, seasonNumber }) {
+      const info = parsed.parsedEpisodeInfo;
+      if (!info) return null;
+      const episodes = parsed.episodes || [];
+      const wanted = episode ? episodes.some(({ id }) => id === episode.id) : info.seasonNumber === seasonNumber;
+      const problems = [];
+      if (!parsed.series) problems.push('Unknown Series');
+      else if (parsed.series.id !== series.id) problems.push('Wrong series');
+      else if (!wanted) problems.push(episode ? 'Wrong episode' : 'Wrong season');
+      if (episode && info.fullSeason) problems.push('Full season pack');
+      const numbers = (key) => episodes.map((each) => each[key]).filter((n) => n != null);
+      return { info, problems, fields: {
+        indexerFlags: 0,
+        seriesTitle: info.seriesTitle, seasonNumber: info.seasonNumber,
+        episodeNumbers: info.episodeNumbers || [], absoluteEpisodeNumbers: info.absoluteEpisodeNumbers || [],
+        mappedSeriesId: parsed.series?.id, mappedSeasonNumber: episodes[0]?.seasonNumber,
+        mappedEpisodeNumbers: numbers('episodeNumber'), mappedAbsoluteEpisodeNumbers: numbers('absoluteEpisodeNumber'),
+        mappedEpisodeInfo: episodes.map((each) => ({ id: each.id, seasonNumber: each.seasonNumber, episodeNumber: each.episodeNumber, absoluteEpisodeNumber: each.absoluteEpisodeNumber, title: each.title })),
+        fullSeason: info.fullSeason, isDaily: info.isDaily, special: info.special,
+        episodeRequested: wanted, downloadAllowed: Boolean(parsed.series && episodes.length),
+      } };
+    },
+
+    history: async (id) => (await api(`history?episodeId=${id}&pageSize=10&sortKey=date&sortDirection=descending`)).records,
+    missingRow: (props) => props.airDateUtc && props.series && props,
+    missingTitle: (row) => byClass('EpisodeTitleLink-link', row),
+    unmonitored(episode, { series }) {
+      if (!episode.monitored) return ['Not monitored', 'default', 'This episode isn’t monitored, so Sonarr won’t look for it'];
+      return series.monitored ? null : ['Series not monitored', 'default', 'The series isn’t monitored, so Sonarr won’t look for it'];
+    },
+    notOut: ({ airDateUtc }) => (Date.now() - new Date(airDateUtc) < JUST_AIRED_MS ? ['Just aired', `Aired ${ago(airDateUtc)}`] : null),
+  };
+
+  const RADARR = {
+    name: 'Radarr',
+    itemId: 'movieId',
+    unknownItems: 'includeUnknownMovieItems',
+    searchCommand: (ids) => ({ name: 'MoviesSearch', movieIds: ids }),
+    isSearch: (query) => /(^|&)movieId=/.test(query),
+
+    target: async (params) => ({ media: await api(`movie/${params.get('movieId')}`) }),
+
+    query(indexer, { media: movie }) {
+      const year = movie.year && !fieldOf(indexer, 'removeYear') ? ` ${movie.year}` : '';
+      return withCategories(fieldOf(indexer, 'categories') || [], { t: 'search', q: cleanTitle(movie.title) + year });
+    },
+
+    row(parsed, { media: movie }) {
+      const info = parsed.parsedMovieInfo;
+      if (!info) return null;
+      const problems = [];
+      if (!parsed.movie?.id) problems.push('Unknown Movie. Unable to match to correct movie using release title.');
+      else if (parsed.movie.id !== movie.id) problems.push('Wrong movie');
+      return { info, problems, fields: {
+        indexerFlags: [], movieTitles: info.movieTitles || [], edition: info.edition,
+        mappedMovieId: parsed.movie?.id, movieRequested: !problems.length, downloadAllowed: Boolean(parsed.movie?.id),
+      } };
+    },
+
+    history: async (id) => (await api(`history/movie?movieId=${id}`)).sort((a, b) => new Date(b.date) - new Date(a.date)),
+    missingRow: (props) => props.titleSlug && props.columns && props.onSelectedChange && props,
+    missingTitle: (row) => row.querySelector('a[href*="/movie/"]'),
+    unmonitored: (movie) => (movie.monitored ? null : ['Not monitored', 'default', 'This movie isn’t monitored, so Radarr won’t look for it']),
+    notOut({ isAvailable, inCinemas, digitalRelease, physicalRelease }) {
+      const day = (date) => new Date(date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      const dates = [['In cinemas', inCinemas], ['Digital', digitalRelease], ['Physical', physicalRelease]]
+        .filter(([, date]) => date).map(([name, date]) => `${name}: ${day(date)}`).join('\n') || 'No release dates yet';
+      if (!isAvailable) return ['Not out yet', dates];
+      const homeRelease = [digitalRelease, physicalRelease].filter(Boolean);
+      return homeRelease.length && homeRelease.every((date) => new Date(date) > Date.now()) ? ['Only in cinemas', dates] : null;
+    },
+  };
+
+  const APP = page.Radarr ? RADARR : SONARR;
 
   async function searchProwlarr(entry, onsent) {
-    const episodeId = Number(entry.params.get('episodeId'));
-    const [indexers, episode] = await Promise.all([api('indexer'), episodeId ? api(`episode/${episodeId}`) : null]);
-    const series = await api(`series/${episode ? episode.seriesId : entry.params.get('seriesId')}`);
-    const profile = await api(`qualityprofile/${series.qualityProfileId}`);
-    const target = { series, episode, profile, seasonNumber: Number(entry.params.get('seasonNumber')) };
+    const [indexers, target] = await Promise.all([api('indexer'), APP.target(entry.params)]);
+    const { media } = target;
+    target.profile = await api(`qualityprofile/${media.qualityProfileId}`);
 
     const jobs = indexers
-      .filter((indexer) => indexer.enableInteractiveSearch && (!indexer.tags.length || indexer.tags.some((tag) => series.tags.includes(tag))))
-      // Prowlarr adds its indexers to Sonarr with addresses that end in its own id: http://prowlarr:9696/12/
-      .map((indexer) => ({ indexer, id: String(fieldOf(indexer, 'baseUrl') || '').match(/\/(\d+)\/?$/)?.[1], query: indexerQuery(indexer, target) }))
+      .filter((indexer) => indexer.enableInteractiveSearch && (!indexer.tags.length || indexer.tags.some((tag) => media.tags.includes(tag))))
+      // Prowlarr adds its indexers with addresses that end in its own id: http://prowlarr:9696/12/
+      .map((indexer) => ({ indexer, id: String(fieldOf(indexer, 'baseUrl') || '').match(/\/(\d+)\/?$/)?.[1], query: APP.query(indexer, target) }))
       .filter((job) => job.id && job.query);
     if (!jobs.length) return;
 
@@ -317,45 +406,32 @@
     }).filter((release) => release.guid && release.title);
   }
 
-  /** A release the way Sonarr's table expects it. Sonarr itself reads the title, so quality and formats are real. */
-  async function earlyItem(release, indexer, { series, episode, profile, seasonNumber }) {
+  /** A release the way the app's table expects it. The app itself reads the title, so quality and formats are real. */
+  async function earlyItem(release, indexer, target) {
     const parsed = await api(`parse?${new URLSearchParams({ title: release.title })}`).catch(() => null);
-    const info = parsed?.parsedEpisodeInfo;
-    if (!info) return null;
-    const { quality } = info;
-    const episodes = parsed.episodes || [];
-    const wanted = episode ? episodes.some(({ id }) => id === episode.id) : info.seasonNumber === seasonNumber;
-
-    const position = profile.items.findIndex((item) => (item.quality ? [item] : item.items).some((each) => each.quality.id === quality.quality.id));
-    const rejections = [];
-    if (!parsed.series) rejections.push('Unknown Series');
-    else if (parsed.series.id !== series.id) rejections.push('Wrong series');
-    else if (!wanted) rejections.push(episode ? 'Wrong episode' : 'Wrong season');
-    if (episode && info.fullSeason) rejections.push('Full season pack');
-    if (!profile.items[position]?.allowed) rejections.push(`${quality.quality.name} is not wanted in profile`);
+    const row = parsed && APP.row(parsed, target);
+    if (!row) return null;
+    const { quality } = row.info;
+    const { items } = target.profile;
+    const position = items.findIndex((item) => (item.quality ? [item] : item.items).some((each) => each.quality.id === quality.quality.id));
+    const rejections = [...row.problems];
+    if (!items[position]?.allowed) rejections.push(`${quality.quality.name} is not wanted in profile`);
 
     const minutes = Math.max(0, (Date.now() - release.publishDate) / 60000) || 0;
-    const numbers = (key) => episodes.map((each) => each[key]).filter((n) => n != null);
     return {
       ...release,
       publishDate: Number.isNaN(+release.publishDate) ? new Date().toISOString() : release.publishDate.toISOString(),
       age: Math.floor(minutes / 1440), ageHours: minutes / 60, ageMinutes: minutes,
-      indexerId: indexer.id, indexer: indexer.name, protocol: indexer.protocol, indexerFlags: 0,
+      indexerId: indexer.id, indexer: indexer.name, protocol: indexer.protocol,
       quality, qualityWeight: position * 100 + quality.revision.real * 10 + quality.revision.version,
-      languages: parsed.languages || info.languages || [], languageWeight: 0,
+      languages: parsed.languages || row.info.languages || [], languageWeight: 0,
       customFormats: parsed.customFormats || [], customFormatScore: parsed.customFormatScore || 0,
-      seriesTitle: info.seriesTitle, seasonNumber: info.seasonNumber,
-      episodeNumbers: info.episodeNumbers || [], absoluteEpisodeNumbers: info.absoluteEpisodeNumbers || [],
-      mappedSeriesId: parsed.series?.id, mappedSeasonNumber: episodes[0]?.seasonNumber,
-      mappedEpisodeNumbers: numbers('episodeNumber'), mappedAbsoluteEpisodeNumbers: numbers('absoluteEpisodeNumber'),
-      mappedEpisodeInfo: episodes.map((each) => ({ id: each.id, seasonNumber: each.seasonNumber, episodeNumber: each.episodeNumber, absoluteEpisodeNumber: each.absoluteEpisodeNumber, title: each.title })),
-      fullSeason: info.fullSeason, isDaily: info.isDaily, special: info.special,
-      episodeRequested: wanted, downloadAllowed: Boolean(parsed.series && episodes.length),
       rejections, rejected: rejections.length > 0, approved: !rejections.length,
+      ...row.fields,
     };
   }
 
-  // ---------------- Sonarr's release requests ----------------
+  // ---------------- The app's release requests ----------------
 
   const calls = new WeakMap(); // request -> { method, url }
   const { open, send } = page.XMLHttpRequest.prototype;
@@ -382,7 +458,7 @@
     setTimeout(() => showEarly(entry));
   }
 
-  /** Sonarr can only grab what its own search found, so grabbing an early result waits for that search. */
+  /** The app can only grab what its own search found, so grabbing an early result waits for that search. */
   async function answerGrab(xhr, body) {
     let release = {};
     try { release = JSON.parse(body); } catch { /* sent on as it is */ }
@@ -394,7 +470,7 @@
       refresh();
       await early.finished;
       waitingGrabs -= 1;
-      // The same release can come from two indexers, and Sonarr keeps only one of them.
+      // The same release can come from two indexers, and the app keeps only one of them.
       const final = early.items?.find((item) => item.guid === release.guid);
       if (final) release.indexerId = final.indexerId;
       store()?.dispatch({ type: 'releases/updateRelease', payload: { guid: release.guid, isGrabbing: true } });
@@ -404,7 +480,7 @@
       for (const entry of searches.values()) {
         const item = entry.items?.find((each) => releaseKey(each) === releaseKey(release));
         if (!item) continue;
-        if (xhr.status === 404) searches.delete(entry.key); // Sonarr forgot this search, so a new one is needed
+        if (xhr.status === 404) searches.delete(entry.key); // the app forgot this search, so a new one is needed
         else if (xhr.status < 300) {
           Object.assign(item, { isGrabbed: true });
           entry.answer = { ...entry.answer, text: JSON.stringify(entry.items) };
@@ -422,7 +498,7 @@
     const { method, url } = calls.get(this) || {};
     const [path, query = ''] = (url || '').split('?');
     if (path === `${apiRoot}/release` && (enabled('liveResults') || enabled('cache'))) {
-      if (method === 'GET' && /(^|&)(episodeId|seasonNumber)=/.test(query)) return answerSearch(this, query);
+      if (method === 'GET' && APP.isSearch(query)) return answerSearch(this, query);
       if (method === 'POST') return void answerGrab(this, body);
     }
     return send.call(this, body);
@@ -450,7 +526,7 @@
     if (entry && running(entry)) {
       const { answered, failed, total } = entry.progress || {};
       if (total) {
-        text = answered < total ? `${answered} of ${total} indexers answered` : 'All indexers answered, Sonarr is checking the releases';
+        text = answered < total ? `${answered} of ${total} indexers answered` : `All indexers answered, ${APP.name} is checking the releases`;
         if (failed) text += ` · ${failed} failed`;
       }
       if (entry.problem) text = `${entry.problem}, so results come at the end`;
@@ -471,10 +547,11 @@
 
   const historySlot = limiter(4);
   const reasons = new Map(); // "id|last search" -> { at, reason: Promise }
-  const KNOWN_EVENTS = new Set(['grabbed', 'downloadFailed', 'downloadIgnored', 'episodeFileDeleted', 'downloadFolderImported', 'seriesFolderImported']);
+  const KNOWN_EVENTS = new Set(['grabbed', 'downloadFailed', 'downloadIgnored', 'episodeFileDeleted', 'movieFileDeleted', 'downloadFolderImported', 'seriesFolderImported', 'movieFolderImported']);
 
-  async function findReason({ id, airDateUtc, lastSearchTime }) {
-    const { records } = await historySlot(() => api(`history?episodeId=${id}&pageSize=10&sortKey=date&sortDirection=descending`));
+  async function findReason(item) {
+    const { id, lastSearchTime } = item;
+    const records = await historySlot(() => APP.history(id));
     const last = records.find((record) => KNOWN_EVENTS.has(record.eventType));
     const searched = lastSearchTime ? `Last searched ${ago(lastSearchTime)}` : 'Never searched';
     const details = (...lines) => [...lines, searched].filter(Boolean).join('\n');
@@ -486,22 +563,21 @@
         case 'grabbed': return ['Grabbed, not imported', 'warning', details(last.sourceTitle, `Grabbed ${when}, but it's no longer in the queue`)];
         case 'downloadIgnored': return ['Download ignored', 'warning', details(last.sourceTitle, `Ignored ${when}`)];
         default: return last.data.reason === 'Manual'
-          ? ['File deleted', 'warning', details(`Deleted in Sonarr ${when}`)]
+          ? ['File deleted', 'warning', details(`Deleted in ${APP.name} ${when}`)]
           : ['File gone', 'danger', details(`It was imported, but the file is no longer on disk`, `Noticed ${when}`)];
       }
     }
-    if (Date.now() - new Date(airDateUtc) < JUST_AIRED_MS) return ['Just aired', 'info', details(`Aired ${ago(airDateUtc)}`)];
+    const notOut = APP.notOut(item);
+    if (notOut) return [notOut[0], 'info', details(notOut[1])];
     if (lastSearchTime) return ['Nothing grabbed', 'default', details('Searched, but no release was good enough or none was found')];
-    return ['Never searched', 'primary', 'Sonarr has only been waiting for new releases to show up'];
+    return ['Never searched', 'primary', `${APP.name} has only been waiting for new releases to show up`];
   }
 
-  function reasonFor(episode) {
-    if (!episode.monitored) return ['Not monitored', 'default', 'This episode isn’t monitored, so Sonarr won’t look for it'];
-    if (!episode.series.monitored) return ['Series not monitored', 'default', 'The series isn’t monitored, so Sonarr won’t look for it'];
-    const key = `${episode.id}|${episode.lastSearchTime}`;
+  function reasonFor(item) {
+    const key = `${item.id}|${item.lastSearchTime}`;
     const known = reasons.get(key);
     if (known && Date.now() - known.at < 5 * 60 * 1000) return known.reason;
-    const reason = findReason(episode).catch(() => null);
+    const reason = findReason(item).catch(() => null);
     reasons.set(key, { at: Date.now(), reason });
     return reason;
   }
@@ -513,15 +589,16 @@
       return;
     }
     const state = store()?.getState();
-    const queued = new Set((state?.queue.details.items || []).map((item) => item.episodeId));
-    const episodes = new Map((state?.wanted.missing.items || []).map((episode) => [episode.id, episode]));
+    const queued = new Set((state?.queue.details.items || []).map((item) => item[APP.itemId]));
+    const items = new Map((state?.wanted.missing.items || []).map((item) => [item.id, item]));
     for (const row of document.querySelectorAll('tbody tr')) {
-      const props = fromReact(row, (each) => each.airDateUtc && each.series && each, 6);
-      const id = props?.id;
-      const episode = episodes.has(id) && { ...episodes.get(id), series: props.series };
-      const title = byClass('EpisodeTitleLink-link', row) || [...row.querySelectorAll('button')].find((button) => button.textContent === episode.title);
-      if (!episode || !title) continue;
-      const signature = `${id}|${episode.lastSearchTime}|${episode.monitored}|${episode.series.monitored}|${queued.has(id)}`;
+      const props = fromReact(row, APP.missingRow, 6);
+      const item = items.get(props?.id);
+      const title = item && APP.missingTitle(row);
+      if (!title) continue;
+      const { id } = item;
+      const unmonitored = APP.unmonitored(item, props);
+      const signature = `${id}|${item.lastSearchTime}|${unmonitored?.[0]}|${queued.has(id)}`;
       let badge = row.querySelector('.moura-reason');
       if (badge?.dataset.signature === signature) continue;
       if (!badge) {
@@ -529,11 +606,11 @@
         title.after(badge);
       }
       badge.dataset.signature = signature;
-      if (queued.has(id)) { // Sonarr already shows its progress
+      if (queued.has(id)) { // the app already shows its progress
         badge.hidden = true;
         continue;
       }
-      Promise.resolve(reasonFor(episode)).then((reason) => {
+      Promise.resolve(unmonitored || reasonFor(item)).then((reason) => {
         if (badge.dataset.signature !== signature) return;
         badge.hidden = !reason;
         if (reason) [badge.textContent, badge.dataset.kind, badge.title] = reason;
@@ -543,35 +620,35 @@
 
   // ---------------- Queue fixer ----------------
 
-  // Releases that Sonarr is holding back (delay profiles) aren't downloads yet, so they can't be stuck.
+  // Releases that the app is holding back (delay profiles) aren't downloads yet, so they can't be stuck.
   const isStuck = (item) => Boolean(item.downloadId) && (item.status === 'failed' || item.status === 'warning'
     || ['warning', 'error'].includes(item.trackedDownloadStatus) || ['failed', 'failedPending', 'importBlocked'].includes(item.trackedDownloadState));
   const isDownloaded = (item) => item.status === 'completed' || /^import/.test(item.trackedDownloadState || '');
 
-  /** Why Sonarr or the download client says it's stuck. */
+  /** Why the app or the download client says it's stuck. */
   function problemOf(item) {
     const messages = (item.statusMessages || []).flatMap(({ title, messages: lines }) => (lines?.length ? lines : [title]));
-    return [...new Set([item.errorMessage, ...messages].filter(Boolean))].join(' · ') || 'Sonarr marked it as stuck';
+    return [...new Set([item.errorMessage, ...messages].filter(Boolean))].join(' · ') || `${APP.name} marked it as stuck`;
   }
 
   /** The stuck downloads in the whole queue. A season pack is one download with a queue item per episode. */
   async function stuckDownloads(downloadId) {
-    const { records } = await api('queue?pageSize=1000&includeUnknownSeriesItems=true');
+    const { records } = await api(`queue?pageSize=1000&${APP.unknownItems}=true`);
     const downloads = new Map();
     for (const item of records) {
       if (!item.downloadId || (downloadId && item.downloadId !== downloadId)) continue;
-      const download = downloads.get(item.downloadId) || { id: item.id, title: item.title, episodeIds: [], stuck: null };
-      if (item.episodeId) download.episodeIds.push(item.episodeId);
+      const download = downloads.get(item.downloadId) || { id: item.id, title: item.title, itemIds: [], stuck: null };
+      if (item[APP.itemId]) download.itemIds.push(item[APP.itemId]);
       if (isStuck(item)) download.stuck ||= item;
       downloads.set(item.downloadId, download);
     }
     return [...downloads.values()].filter((download) => download.stuck);
   }
 
-  async function fixDownload({ id, episodeIds }) {
-    // Sonarr's own retry depends on a setting, so it's skipped here and the search is asked for directly.
+  async function fixDownload({ id, itemIds }) {
+    // The app's own retry depends on a setting, so it's skipped here and the search is asked for directly.
     await api(`queue/${id}?removeFromClient=true&blocklist=true&skipRedownload=true`, { method: 'DELETE' });
-    if (episodeIds.length) await api('command', { method: 'POST', body: { name: 'EpisodeSearch', episodeIds } });
+    if (itemIds.length) await api('command', { method: 'POST', body: APP.searchCommand(itemIds) });
   }
 
   async function openFixer(downloadId) {
@@ -609,7 +686,7 @@
       rows = (await stuckDownloads(downloadId)).map((download) => {
         const downloaded = isDownloaded(download.stuck);
         const box = el('input', { type: 'checkbox', checked: Boolean(downloadId) || !downloaded, onchange: update });
-        const note = !download.episodeIds.length ? 'Not matched to an episode, so it won’t be searched again.'
+        const note = !download.itemIds.length ? `Not matched to anything in ${APP.name}, so it won’t be searched again.`
           : downloaded && 'Already downloaded. A manual import may be all it needs.';
         return { download, box, node: el('label', { className: 'moura-row' }, box,
           el('div', {}, el('div', { className: 'moura-title' }, download.title), el('div', { className: 'moura-problem' }, problemOf(download.stuck)), note && el('div', { className: 'moura-note' }, note))) };
@@ -659,7 +736,7 @@
     const state = store()?.getState().queue;
     const items = new Map((state?.paged.items || []).map((item) => [item.id, item]));
 
-    // Both buttons are copies of Sonarr's own next to them, so they look and react the same.
+    // Both buttons are copies of the app's own next to them, so they look and react the same.
     const toolbar = byClass('PageToolbarSection-left');
     const buttons = toolbar && [...toolbar.querySelectorAll('[class*="PageToolbarButton-toolbarButton-"]:not(.moura-fix-all)')];
     if (buttons?.length) {

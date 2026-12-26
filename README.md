@@ -3,7 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
-| ✅ | [![Sonarr](https://www.google.com/s2/favicons?sz=12&domain=sonarr.tv) Sonarr Toolkit](#sonarr-toolkit) | Interactive search results as each indexer answers, remembered searches, a fixer for stuck downloads, and why each episode is missing | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-toolkit.user.js) | 2026-12-26 |
+| ✅ | [![Sonarr](https://www.google.com/s2/favicons?sz=12&domain=sonarr.tv) Sonarr & Radarr Toolkit](#sonarr--radarr-toolkit) | Interactive search results as each indexer answers, remembered searches, a fixer for stuck downloads, and why each episode or movie is missing | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-radarr-toolkit.user.js) | 2026-12-26 |
 | ✅ | [![TikTok](https://www.google.com/s2/favicons?sz=12&domain=tiktok.com) TikTok Downloader](#tiktok-downloader) | Adds a Save button for videos without a watermark and photo posts, plus best quality, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js) | 2026-12-26 |
 | ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Downloader](#instagram-downloader) | Adds a Download button to posts and reels: photos, videos and carousels, plus 1080p, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js) | 2026-12-26 |
 | ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Seek Bar](#instagram-seek-bar) | Adds a progress bar to reels and videos that you can click or drag to jump around | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-seek-bar.user.js) | 2026-12-25 |
@@ -513,38 +513,44 @@ In the full-screen viewer:
 
 ![Download icon in the viewer](previews/tiktok-downloader-viewer.png)
 
-## Sonarr Toolkit
+## Sonarr & Radarr Toolkit
 
-Four additions to Sonarr's own pages, in its own style:
+Four additions to Sonarr's and Radarr's own pages, in their own style:
 
-- **Search results as they arrive:** Sonarr waits for its slowest indexer before showing anything. This fills the interactive search table as each indexer answers, with Sonarr's own quality, languages and custom format scores. When Sonarr finishes, its full list takes over. Needs Prowlarr (see below).
+- **Search results as they arrive:** both apps wait for their slowest indexer before showing anything. This fills the interactive search table as each indexer answers, with the app's own quality, languages and custom format scores. When the app finishes, its full list takes over. Needs Prowlarr (see below).
 - **Remembered searches:** reopening a search shows its results at once for 25 minutes, with a **Search again** link. Closing the dialog doesn't stop a running search; opening it again joins it.
-- **Why is it missing?** Each episode in Wanted → Missing gets a label: never searched, nothing grabbed, just aired, download failed, grabbed but not imported, or file gone. Hover it for the details.
+- **Why is it missing?** Each episode or movie in Wanted → Missing gets a label: never searched, nothing grabbed, download failed, grabbed but not imported, or file gone. Episodes can also be just aired, and movies not out yet or only in cinemas. Hover it for the details.
 - **Queue fixer:** a wrench on stuck downloads, and **Fix Stuck** in the toolbar for all of them. It deletes the download and its files, blocklists the release and searches again. It lists what it will do first, and leaves downloads that may only need a manual import unticked.
 
 Good to know:
 
-- Sonarr can only grab what its own search found, so grabbing an early result waits for the search to end. Keep the tab open until then.
+- The apps can only grab what their own search found, so grabbing an early result waits for the search to end. Keep the tab open until then.
 - Early results ask each indexer a second time, which counts towards its limits.
-- Early results use the series' main title. Releases under other titles show up when Sonarr finishes.
+- Early results use the main title. Releases under other titles show up when the app finishes.
 
-**Set up Prowlarr:** open an interactive search and click **Set up Prowlarr**, or use the userscript menu. Enter its address as you open it in the browser, and the API key from Prowlarr → Settings → General. Both stay in your userscript manager. Each feature can be switched off in the same menu.
+**Set up Prowlarr:** open an interactive search and click **Set up Prowlarr**, or use the userscript menu. Enter its address as you open it in the browser, and the API key from Prowlarr → Settings → General. Both stay in your userscript manager. Sonarr and Radarr share them, so you only do this once. Each feature can be switched off in the same menu.
 
-It runs on addresses with `sonarr` in the domain, on port 8989, and under `/sonarr`. For any other address, add it to the script's user includes in Tampermonkey. Tested with Sonarr 4.0.20.
+It runs on addresses with `sonarr` or `radarr` in the domain, on ports 8989 and 7878, and under `/sonarr` and `/radarr`. For any other address, add it to the script's user includes in Tampermonkey. Tested with Sonarr 4.0.20 and Radarr 7.1.2.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-toolkit.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-radarr-toolkit.user.js)
 
 | Before | After |
 |--------|-------|
-| ![Before](previews/sonarr-toolkit-before.png) | ![After](previews/sonarr-toolkit-after.png) |
+| ![Before](previews/sonarr-radarr-toolkit-before.png) | ![After](previews/sonarr-radarr-toolkit-after.png) |
+
+In Radarr:
+
+![Radarr search](previews/sonarr-radarr-toolkit-radarr-search.png)
 
 Why is it missing?
 
-![Labels in Wanted → Missing](previews/sonarr-toolkit-missing.png)
+![Labels in Sonarr](previews/sonarr-radarr-toolkit-missing.png)
+
+![Labels in Radarr](previews/sonarr-radarr-toolkit-radarr-missing.png)
 
 Queue fixer:
 
-![Fix Stuck Downloads](previews/sonarr-toolkit-queue.png)
+![Fix Stuck Downloads](previews/sonarr-radarr-toolkit-queue.png)
 
 ## Shared code
 

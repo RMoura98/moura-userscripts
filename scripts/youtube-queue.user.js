@@ -4,10 +4,14 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25
+// @version      2026-12-26
 // @description  Turns middle-clicks on YouTube videos into a queue saved as a private playlist (so it follows you to other computers, phone and TV), gathers open video tabs into it, and removes videos once you finish them.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/d8c0f3d589f9fa283dd631f9b7a59ef2662fb612/lib/youtube-queue-button.js#sha256=RnepJbINO/FHkf1LzDdxTAMlWumaSqeH4l9irmTq6JY=
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -35,7 +39,12 @@
   const ADD_CHUNK = 50; // videos per request when adding many
   const GATHER_WAIT_MS = 1200; // how long other tabs have to answer
   const TOAST_MS = 7000;
+  const SHORT_MAX_SECONDS = 185; // Shorts last up to 3 minutes
   const ANY_VIDEO = 'jNQXAC9IVRw'; // listing your playlists needs some video id; this is YouTube's first video
+
+  const { watchPage } = MouraPage;
+  const { addTooltip } = MouraYouTubeTooltip;
+  const { decoratePreviews } = MouraYouTubeQueueButton;
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const ICONS = {
@@ -43,6 +52,8 @@
     play: 'M6 4v16l14-8L6 4z',
     gear: 'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1l.4 2.6h4l.4-2.6c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z',
     back: 'M20 11.25H6.9l5.7-5.7-1.1-1.1L4 12l7.5 7.55 1.1-1.1-5.7-5.7H20v-1.5Z',
+    // A Short (upright screen) with an arrow to the top.
+    shortsUp: 'M4 3h16v1.5H4V3Zm1.5 5h6A1.5 1.5 0 0 1 13 9.5v10a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 4 19.5v-10A1.5 1.5 0 0 1 5.5 8Zm0 1.5v10h6v-10h-6Zm1.7 2.7 3.3 2.3-3.3 2.3v-4.6ZM17.25 21V10.4l-1.7 1.7-1.05-1.05L18 7.5l3.5 3.55-1.05 1.05-1.7-1.7V21h-1.5Z',
     close: 'm12.7 12 6.65 6.65-.7.7L12 12.7l-6.65 6.65-.7-.7L11.3 12 4.65 5.35l.7-.7L12 11.3l6.65-6.65.7.7L12.7 12z',
   };
 
@@ -50,6 +61,8 @@
   const SETTINGS = [
     { key: 'middleClick', initial: true, label: 'Middle-click adds to queue', hint: 'Shift + middle-click still opens a tab' },
     { key: 'ctrlClick', initial: false, label: 'Ctrl/Cmd + click adds too', hint: 'Instead of opening a new tab' },
+    { key: 'nativeAdd', initial: true, label: 'YouTube\'s “Add to queue” adds here', hint: 'Instead of YouTube\'s own temporary queue' },
+    { key: 'previewButton', initial: true, label: 'Queue button on hover previews' },
     { key: 'addTo', initial: 'end', label: 'Add new videos to', choices: [['end', 'End of queue'], ['start', 'Start of queue']] },
     { key: 'autoRemove', initial: true, label: 'Remove finished videos', hint: 'Also the ones you finish on your phone or TV' },
     { key: 'watchedPercent', initial: 95, label: 'Count as finished at', choices: [[80, '80%'], [90, '90%'], [95, '95%'], [99, '99%']] },
@@ -65,19 +78,20 @@
   // Local copy of the queue, shared by every YouTube tab of the same account
   // ---------------------------------------------------------------------------
 
-  // { playlistId, items: [{ videoId, setVideoId, title, channel, seconds, percent }], syncedAt, finished: { videoId: time } }
+  // { playlistId, items: [{ videoId, setVideoId, title, channel, seconds, percent }], syncedAt, finished: { videoId: time }, shorts: { videoId: isShort } }
   const loggedIn = () => !!W.ytcfg?.get('LOGGED_IN');
   const storeKey = () => `moura-queue:${W.ytcfg?.get('DATASYNC_ID') || 'default'}`;
 
   function load() {
     let state = null;
     try { state = JSON.parse(localStorage.getItem(storeKey())); } catch { /* start fresh */ }
-    return { playlistId: null, items: [], syncedAt: 0, finished: {}, ...state };
+    return { playlistId: null, items: [], syncedAt: 0, finished: {}, shorts: {}, ...state };
   }
 
   function save(changes) {
     localStorage.setItem(storeKey(), JSON.stringify({ ...load(), ...changes }));
     render();
+    if (changes.items) updateNativeSoon();
   }
 
   // Edits run one at a time, across tabs too, so two tabs can't both create the playlist.
@@ -106,12 +120,12 @@
     return data;
   }
 
-  /** Every value stored under `key`, anywhere in a YouTube response. */
-  function findAll(node, key, found = []) {
+  /** Every value stored under `key`, anywhere in a YouTube response, except inside keys that match `skip`. */
+  function findAll(node, key, found = [], skip = null) {
     if (!node || typeof node !== 'object') return found;
     for (const [name, value] of Object.entries(node)) {
       if (name === key) found.push(value);
-      else findAll(value, key, found);
+      else if (!skip?.test(name)) findAll(value, key, found, skip);
     }
     return found;
   }
@@ -297,6 +311,59 @@
   });
 
   // ---------------------------------------------------------------------------
+  // Shorts first
+  // ---------------------------------------------------------------------------
+
+  /** Whether each video is a Short. A playlist doesn't say, but /shorts/ID only opens for real Shorts. */
+  async function findShorts(items) {
+    const known = load().shorts;
+    const shorts = Object.fromEntries(items.filter(({ videoId }) => videoId in known).map(({ videoId }) => [videoId, known[videoId]]));
+    const waiting = items.filter(({ videoId, seconds }) => !(videoId in shorts) && seconds <= SHORT_MAX_SECONDS);
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (waiting.length) {
+        const { videoId } = waiting.pop();
+        const answer = await fetch(`/shorts/${videoId}`, { method: 'HEAD', redirect: 'manual' }).catch(() => null);
+        if (answer?.type === 'opaqueredirect') shorts[videoId] = false;
+        else if (answer?.ok) shorts[videoId] = true;
+      }
+    }));
+    save({ shorts });
+    return shorts;
+  }
+
+  const shortsFirst = () => locked(async () => {
+    await sync();
+    const { playlistId, items: before } = load();
+    const shorts = await findShorts(before);
+    const isShort = (item) => shorts[item.videoId] === true;
+    if (!before.some(isShort)) return toast('No Shorts in the queue');
+    const top = before.findIndex((item) => !isShort(item));
+    const moving = top < 0 ? [] : before.slice(top).filter(isShort);
+    if (!moving.length) return toast('Shorts are already at the top');
+    await edit(playlistId, moving.map(({ setVideoId }) => (
+      { action: 'ACTION_MOVE_VIDEO_BEFORE', setVideoId, movedSetVideoIdSuccessor: before[top].setVideoId })));
+    save({ items: [...before.filter(isShort), ...before.filter((item) => !isShort(item))] });
+    toast(`${count(moving.length, 'Short')} moved to the top`, 'Undo', () => moveBack(moving, before));
+  });
+
+  const moveBack = (moved, before) => locked(async () => {
+    const { playlistId, items } = load();
+    const here = new Set(items.map((item) => item.setVideoId));
+    const last = before.filter((item) => here.has(item.setVideoId) && !moved.includes(item)).pop();
+    const moves = [];
+    // From the last one up, so each video's old neighbour is already back in place.
+    for (const { setVideoId } of [...moved].reverse()) {
+      if (!here.has(setVideoId)) continue;
+      const next = before.slice(before.findIndex((item) => item.setVideoId === setVideoId) + 1).find((item) => here.has(item.setVideoId));
+      if (next) moves.push({ action: 'ACTION_MOVE_VIDEO_BEFORE', setVideoId, movedSetVideoIdSuccessor: next.setVideoId });
+      else if (last) moves.push({ action: 'ACTION_MOVE_VIDEO_AFTER', setVideoId, movedSetVideoIdPredecessor: last.setVideoId });
+    }
+    if (moves.length) await edit(playlistId, moves);
+    await sync();
+    toast('Queue order restored');
+  });
+
+  // ---------------------------------------------------------------------------
   // Links
   // ---------------------------------------------------------------------------
 
@@ -335,16 +402,22 @@
     return video.videoId;
   }
 
-  async function queueFromLink(videoId, href) {
+  /** Adds one video and says how it went. False when it couldn't be added. */
+  async function queueFromLink(videoId, href = `/watch?v=${videoId}`) {
     try {
       const { added, present } = await add([videoId]);
       if (added.length) {
         toast('Added to queue', 'Undo', () => locked(() => removeItems(added, { quiet: true })).then(() => toast('Removed from queue')));
       } else if (present.has(videoId)) toast('Already in queue');
-      else toast("This video can't be queued", 'Open tab', () => window.open(href, '_blank'));
+      else {
+        toast("This video can't be queued", 'Open tab', () => window.open(href, '_blank'));
+        return false;
+      }
+      return true;
     } catch (err) {
       warn('add failed', err);
       toast("Couldn't add to queue", 'Open tab', () => window.open(href, '_blank'));
+      return false;
     }
   }
 
@@ -363,6 +436,44 @@
   }
   window.addEventListener('auxclick', onClick, true);
   window.addEventListener('click', onClick, true);
+
+  // ---------------------------------------------------------------------------
+  // YouTube's own "Add to queue": menu items and the button on some thumbnails
+  // ---------------------------------------------------------------------------
+
+  const NATIVE_ADD = 'yt-list-item-view-model, ytd-menu-service-item-renderer, ytd-thumbnail-overlay-toggle-button-renderer, ' +
+    'toggle-button-view-model, button-view-model';
+
+  /** The video that YouTube's "Add to queue" under this click would add, if that is what was clicked. */
+  function nativeAddVideo(path) {
+    const end = path.findIndex((node) => node.matches?.(NATIVE_ADD));
+    if (end < 0) return null;
+    for (const node of path.slice(0, end + 1)) {
+      if (!node.data || typeof node.data !== 'object') continue;
+      // A three-dot button holds its whole menu, "Add to queue" included; opening it must not add anything.
+      const command = findAll(node.data, 'addToPlaylistCommand', [], /menu|sheet|popup|dialog/i).find((found) => found.listType === 'PLAYLIST_EDIT_LIST_TYPE_QUEUE');
+      if (ID.test(command?.videoId ?? '')) return command.videoId;
+    }
+    return null;
+  }
+
+  window.addEventListener('click', (e) => {
+    if (e.button !== 0 || !setting('nativeAdd') || !loggedIn()) return;
+    const path = e.composedPath();
+    const videoId = nativeAddVideo(path);
+    if (!videoId) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    path.find((node) => node.tagName === 'TP-YT-IRON-DROPDOWN')?.close?.();
+    queueFromLink(videoId);
+  }, true);
+
+  // Sent by the YouTube Notification Queue userscript, so its buttons fill this queue too.
+  document.addEventListener('moura-queue-add', (e) => {
+    if (!ID.test(e.detail ?? '') || !setting('nativeAdd') || !loggedIn()) return;
+    e.preventDefault();
+    queueFromLink(e.detail);
+  });
 
   // ---------------------------------------------------------------------------
   // Gathering other tabs
@@ -609,7 +720,7 @@
       await work();
     } catch (err) {
       warn(err);
-      toast('Something went wrong, nothing was closed');
+      toast('Something went wrong');
     }
     working = false;
     render();
@@ -721,6 +832,7 @@
       chip(working ? 'Working…' : answers.size ? `Gather ${count(answers.size, 'tab')}` : 'Gather tabs', () => busyWith(gather),
         { title: 'Add your other open video tabs to the queue and close them', disabled: working }),
       chip('Paste links', () => { show('paste'); }),
+      items.length > 1 ? chip('Shorts first', () => busyWith(shortsFirst), { title: 'Move all Shorts to the top of the queue', disabled: working }) : null,
       watched.length ? chip(`Remove ${watched.length} watched`, () => remove(watched)) : null,
       playlistId ? el('a', { class: 'moura-queue-chip', href: `/playlist?list=${playlistId}` }, 'Open playlist') : null);
 
@@ -730,6 +842,107 @@
     }
     panel.replaceChildren(head, ...(view === 'paste' ? [pasteForm()] : [actions, list]));
     list.scrollTop = scroll;
+  }
+
+  // ---------------------------------------------------------------------------
+  // YouTube's own playlist panel, next to the video, while it plays the queue
+  // ---------------------------------------------------------------------------
+
+  /** The panel, only when it shows the queue. */
+  function nativePanel() {
+    const { playlistId } = load();
+    const found = W.document.querySelector('ytd-watch-flexy ytd-playlist-panel-renderer#playlist');
+    return playlistId && location.pathname === '/watch' && found?.data?.playlistId === playlistId ? found : null;
+  }
+
+  function decorateNative() {
+    const found = nativePanel();
+    if (!found) {
+      document.querySelectorAll('[moura-queue-native]').forEach((node) => node.removeAttribute('moura-queue-native'));
+      return;
+    }
+    found.setAttribute('moura-queue-native', '');
+
+    // "Queue 2 / 5" in place of YouTube's line with the privacy, your name and the count.
+    const { data } = found;
+    const heading = found.querySelector('#header-description h3');
+    let counter = heading?.querySelector('.moura-queue-count');
+    if (heading && !counter) heading.append(counter = el('span', { class: 'moura-queue-count' }));
+    const place = `${(data.localCurrentIndex ?? data.currentIndex ?? 0) + 1} / ${data.contents?.length ?? 0}`;
+    if (counter && counter.textContent !== place) counter.textContent = place;
+
+    const buttons = found.querySelector('#playlist-action-menu #top-level-buttons-computed');
+    if (buttons && !found.querySelector('.moura-queue-shorts')) {
+      const shorts = el('button', { class: 'moura-queue-round moura-queue-shorts', type: 'button', 'aria-label': 'Move Shorts to the top',
+        onclick: () => busyWith(shortsFirst) }, icon('shortsUp'));
+      addTooltip(shorts);
+      buttons.after(shorts);
+    }
+
+    for (const line of found.querySelectorAll('ytd-playlist-panel-video-renderer')) {
+      const menu = line.querySelector('#menu');
+      if (!menu || menu.querySelector('.moura-queue-cross')) continue;
+      const cross = el('button', { class: 'moura-queue-round moura-queue-cross', type: 'button', 'aria-label': 'Remove from queue' }, icon('close'));
+      // Presses must not start a drag or open the video. YouTube reuses rows, so look the video up on click.
+      const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
+      for (const type of ['pointerdown', 'mousedown', 'touchstart']) cross.addEventListener(type, swallow);
+      cross.addEventListener('click', (e) => {
+        swallow(e);
+        const { playlistSetVideoId: setVideoId, videoId } = line.data ?? {};
+        if (!setVideoId) return;
+        line.setAttribute('moura-queue-leaving', '');
+        remove([load().items.find((item) => item.setVideoId === setVideoId) ?? { videoId, setVideoId }])
+          .then(() => line.removeAttribute('moura-queue-leaving'));
+      });
+      addTooltip(cross);
+      menu.prepend(cross);
+    }
+  }
+
+  // YouTube only reads the playlist when a video opens. After a change, get the same data again and
+  // hand it to YouTube's playlist manager, which also decides what plays next.
+  async function updateNative() {
+    const found = nativePanel();
+    const manager = W.document.querySelector('yt-playlist-manager');
+    const videoId = playerVideoId();
+    if (!found || !videoId || typeof manager?.setPlaylistData !== 'function') return;
+    const rowOf = (entry) => entry.playlistPanelVideoRenderer;
+    const old = found.data;
+    const { playlistId, items } = load();
+    const shown = old.contents.map((entry) => rowOf(entry)?.playlistSetVideoId).filter(Boolean);
+    if (shown.join() === items.map((item) => item.setVideoId).join()) return;
+    const result = (await request('/youtubei/v1/next', { watchEndpoint: { videoId, playlistId } })).contents?.twoColumnWatchNextResults;
+    const fresh = result?.playlist?.playlist;
+    if (!fresh?.contents || nativePanel()?.data !== old || playerVideoId() !== videoId) return;
+    if (fresh.contents.some((entry) => rowOf(entry)?.videoId === videoId)) {
+      if (result.autoplay?.autoplay) manager.setAutoplayRenderer?.(result.autoplay.autoplay);
+    } else {
+      // The video being watched has left the queue: keep its row until you move on.
+      const oldIndex = old.contents.findIndex((entry) => rowOf(entry)?.videoId === videoId);
+      if (oldIndex < 0) return;
+      for (const entry of fresh.contents) if (rowOf(entry)) rowOf(entry).selected = false;
+      const index = Math.min(oldIndex, fresh.contents.length);
+      fresh.contents.splice(index, 0, old.contents[oldIndex]);
+      fresh.currentIndex = index;
+      fresh.localCurrentIndex = index;
+    }
+    manager.setPlaylistData(fresh);
+  }
+
+  let nativeTimer = 0;
+  function updateNativeSoon() {
+    clearTimeout(nativeTimer);
+    nativeTimer = setTimeout(() => updateNative().catch((err) => warn('could not update the playlist panel', err)), 400);
+  }
+
+  function decoratePage() {
+    decorateNative();
+    const previews = setting('previewButton') && loggedIn();
+    document.documentElement.toggleAttribute('moura-queue-previews', previews);
+    if (previews) {
+      decoratePreviews('moura-queue-preview', (videoId) => queueFromLink(videoId),
+        (videoId) => load().items.some((item) => item.videoId === videoId));
+    } else document.querySelectorAll('.moura-queue-preview').forEach((node) => node.remove());
   }
 
   document.addEventListener('pointerdown', (e) => {
@@ -780,6 +993,7 @@
     .moura-queue-round {
       width: 40px; height: 40px; padding: 8px; border: 0; border-radius: 50%; background: none; color: var(--mq-text); cursor: pointer;
     }
+    .moura-queue-round svg { display: block; fill: currentColor; pointer-events: none; }
     .moura-queue-round:hover { background: var(--mq-chip); }
     .moura-queue-round:first-child { margin-left: -8px; }
     .moura-queue-setting {
@@ -852,6 +1066,18 @@
       color: var(--mq-toast-action); font: 500 14px/32px Roboto, Arial, sans-serif; white-space: nowrap;
     }
     .moura-queue-toast button:hover { text-decoration: underline; }
+    /* YouTube's playlist panel while it plays the queue */
+    .moura-queue-count, .moura-queue-shorts, .moura-queue-cross { display: none; }
+    [moura-queue-native] #publisher-container { display: none !important; }
+    [moura-queue-native] #header-description h3 { display: flex; align-items: baseline; gap: 8px; }
+    [moura-queue-native] .moura-queue-count { display: inline; color: var(--mq-sub); font: 400 14px/28px Roboto, Arial, sans-serif; white-space: nowrap; }
+    [moura-queue-native] .moura-queue-shorts, [moura-queue-native] .moura-queue-cross { display: block; flex: none; }
+    [moura-queue-native] ytd-playlist-panel-video-renderer #menu { flex-direction: row; align-items: center; }
+    [moura-queue-native] .moura-queue-cross { margin: 0 -8px 0 0; opacity: 0; }
+    [moura-queue-native] ytd-playlist-panel-video-renderer:hover .moura-queue-cross, .moura-queue-cross:focus-visible { opacity: 1; }
+    [moura-queue-leaving] { opacity: .4; pointer-events: none; }
+    /* Only one queue button on previews when YouTube Notification Queue is installed too. */
+    html[moura-queue-previews] .moura-nq-preview { display: none !important; }
     @keyframes moura-queue-in { from { transform: translateY(16px); opacity: 0; } }
   `;
   document.head.append(style);
@@ -865,7 +1091,11 @@
     if (!panel) openPanel();
     show('settings');
   });
-  window.addEventListener('storage', (e) => { if (e.key === storeKey()) render(); });
+  window.addEventListener('storage', (e) => {
+    if (e.key !== storeKey()) return;
+    render();
+    updateNativeSoon();
+  });
   document.addEventListener('visibilitychange', refreshIfStale);
   // YouTube rebuilds its top bar now and then; a light poll covers that without watching its busy DOM.
   setInterval(() => {
@@ -873,5 +1103,6 @@
     flushFinished();
   }, 1000);
   ensureButton();
+  watchPage(decoratePage);
   setTimeout(refreshIfStale, 3000);
 })();

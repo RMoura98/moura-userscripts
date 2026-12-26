@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.1
+// @version      2026-12-26
 // @description  Adds YouTube's "Add to queue" button to the videos in the notifications (bell) menu and to the hover previews in feeds (under the mute and captions buttons), so you can queue videos without opening them.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -12,6 +12,7 @@
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/menu-toggles.js#sha256=wJ12kupgjDPXVrt4vFv+iRAB/pjuI6xjtNZMX+fRnX4=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/youtube-tooltip.js#sha256=YZjI6MwDxzPu0bn+gZbQsfC8Pq3gWj8ATiZp+6oRDxQ=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/d8c0f3d589f9fa283dd631f9b7a59ef2662fb612/lib/youtube-queue-button.js#sha256=RnepJbINO/FHkf1LzDdxTAMlWumaSqeH4l9irmTq6JY=
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
@@ -24,8 +25,7 @@
 (function () {
   'use strict';
 
-  const { svgIcon } = MouraDom;
-  const { addTooltip } = MouraYouTubeTooltip;
+  const { videoIdFromHref, wire, decoratePreviews } = MouraYouTubeQueueButton;
   const { menuToggles } = MouraMenu;
   const { watchPage } = MouraPage;
 
@@ -36,12 +36,6 @@
   const BTN_CLASS = 'moura-nq-btn';
   const PREVIEW_CLASS = 'moura-nq-preview';
   const STYLE_ID = 'moura-nq-style';
-
-  // YouTube's own "Add to queue" and checkmark icons (24px).
-  const ICONS = {
-    queue: 'M21 16h-7v-1h7v1zm0-5H9v1h12v-1zm0-4H3v1h18V7zm-11 8-7-4v8l7-4z',
-    done: 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z',
-  };
 
   // Each place has its own toggle in the Tampermonkey menu; both on by default.
   const enabled = menuToggles([
@@ -79,6 +73,8 @@
 
   // Hands the command to YouTube's app, which adds the video, opens the miniplayer queue and shows its toast.
   function addToQueue(videoId) {
+    // The YouTube Queue userscript, if installed, takes the video into its synced queue instead.
+    if (!document.dispatchEvent(new CustomEvent('moura-queue-add', { detail: videoId, cancelable: true }))) return;
     const app = W.document.querySelector('ytd-app');
     if (typeof app?.handleCommandWithCommandHandler !== 'function') {
       throw new Error('YouTube command handler not found.');
@@ -86,49 +82,6 @@
     // Built in the page's world so YouTube's code can read it.
     const command = W.JSON.parse(JSON.stringify(queueCommand(videoId)));
     app.handleCommandWithCommandHandler(command, app);
-  }
-
-  /** Video id from a /watch?v=ID or /shorts/ID link; null for posts and other kinds. */
-  function videoIdFromHref(href) {
-    if (!href) return null;
-    const url = new URL(href, location.origin);
-    if (url.pathname === '/watch') return url.searchParams.get('v');
-    const shorts = url.pathname.match(/^\/shorts\/([\w-]{11})/);
-    return shorts ? shorts[1] : null;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Shared button behaviour
-  // ---------------------------------------------------------------------------
-
-  const queueIcon = (size) => svgIcon(ICONS.queue, { width: String(size), height: String(size), focusable: 'false' });
-
-  function setDone(btn, done) {
-    btn.querySelector('path').setAttribute('d', done ? ICONS.done : ICONS.queue);
-    const label = done ? 'Added to queue' : 'Add to queue';
-    btn.setAttribute('aria-label', label);
-    btn.toggleAttribute('data-done', done);
-  }
-
-  // Notifications and previews are links: keep presses on the button from opening the video.
-  function wire(btn, getVideoId) {
-    btn.type = 'button';
-    setDone(btn, false);
-    addTooltip(btn);
-    const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
-    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'tap']) btn.addEventListener(type, swallow, true);
-    btn.addEventListener('click', (e) => {
-      swallow(e);
-      const videoId = getVideoId();
-      if (!videoId) return;
-      try {
-        addToQueue(videoId);
-        btn.dataset.videoId = videoId;
-        setDone(btn, true);
-      } catch (err) {
-        console.warn('[YouTube Notification Queue]', err);
-      }
-    }, true);
   }
 
   // ---------------------------------------------------------------------------
@@ -145,41 +98,8 @@
     if (!videoId || !thumb) return;
     const btn = document.createElement('button');
     btn.className = BTN_CLASS;
-    btn.appendChild(queueIcon(20));
-    wire(btn, () => videoId);
+    wire(btn, 20, () => videoId, addToQueue);
     thumb.appendChild(btn);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Hover previews: a round button under YouTube's mute and captions buttons
-  // ---------------------------------------------------------------------------
-
-  /** The video playing in the shared preview element that holds these controls. */
-  function previewVideoId(controls) {
-    const preview = controls.closest('#video-preview, ytd-video-preview, [class*="VideoPreviewContainer"]') || document;
-    const link = preview.querySelector('a[href*="/watch?v="], a[href^="/shorts/"]');
-    return videoIdFromHref(link?.getAttribute('href'));
-  }
-
-  function decoratePreview(controls) {
-    let wrap = controls.querySelector(`.${PREVIEW_CLASS}`);
-    if (!wrap) {
-      // Same markup as the mute/captions buttons, so YouTube's own styles apply.
-      wrap = document.createElement('div');
-      wrap.className = `ytInlinePlayerControlsTopRightControlsCircleButton ${PREVIEW_CLASS}`;
-      const icon = document.createElement('div');
-      icon.className = 'ytInlinePlayerControlsButtonIcon';
-      const btn = document.createElement('button');
-      btn.className = 'ytmMuteButtonButton';
-      btn.appendChild(queueIcon(24));
-      wire(btn, () => previewVideoId(controls));
-      icon.appendChild(btn);
-      wrap.appendChild(icon);
-      controls.appendChild(wrap);
-    }
-    // The preview element is reused for every card: reset the check when it moves to another video.
-    const btn = wrap.querySelector('button');
-    if (btn.hasAttribute('data-done') && btn.dataset.videoId !== previewVideoId(controls)) setDone(btn, false);
   }
 
   // ---------------------------------------------------------------------------
@@ -202,15 +122,14 @@
       ytd-notification-renderer:hover .${BTN_CLASS},
       .${BTN_CLASS}:focus-visible,
       .${BTN_CLASS}[data-done] { opacity: 1; }
-      .${BTN_CLASS} svg, .${PREVIEW_CLASS} svg { fill: currentColor; pointer-events: none; }
-      .${PREVIEW_CLASS} button { color: #fff; cursor: pointer; }
+      .${BTN_CLASS} svg { fill: currentColor; pointer-events: none; }
     `;
     document.head.appendChild(style);
   }
 
   function run() {
     if (enabled('notifications')) document.querySelectorAll('ytd-notification-renderer').forEach(decorateNotification);
-    if (enabled('previews')) document.querySelectorAll('.ytInlinePlayerControlsTopRightControls').forEach(decoratePreview);
+    if (enabled('previews')) decoratePreviews(PREVIEW_CLASS, addToQueue);
   }
 
   function removeAll() {

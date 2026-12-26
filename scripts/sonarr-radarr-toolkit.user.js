@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-26
+// @version      2026-12-26.1
 // @description  Shows interactive search results as each indexer answers, compares releases with what you have, copies magnets, finds anything with Ctrl+K, fixes stuck downloads, and says why something is missing.
 // @include      /^https?:\/\/[^/]*(sonarr|radarr)[^/]*\/.*$/
 // @include      /^https?:\/\/[^/]+:(8989|7878)\/.*$/
@@ -28,12 +28,19 @@
 // ==/UserScript==
 
 /* global MouraDom, MouraNet, MouraPage, MouraMenu */
-(() => {
+(async () => {
   'use strict';
 
   const page = unsafeWindow;
-  const { apiRoot, apiKey } = page.Sonarr || page.Radarr || {};
-  if (!apiRoot || !apiKey) return; // neither of them, or their sign-in page
+  const settings = () => page.Sonarr || page.Radarr;
+  if (!settings()) return; // neither of them, or their sign-in page
+
+  // The page starts with a stub, and the app downloads the rest of its settings after that.
+  for (let tries = 0; !settings().apiKey; tries += 1) {
+    if (tries === 600) return; // a minute
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+  }
+  const { apiRoot, apiKey } = settings();
 
   const { el, svgIcon } = MouraDom;
 

@@ -120,12 +120,12 @@
     return data;
   }
 
-  /** Every value stored under `key`, anywhere in a YouTube response. */
-  function findAll(node, key, found = []) {
+  /** Every value stored under `key`, anywhere in a YouTube response, except inside keys that match `skip`. */
+  function findAll(node, key, found = [], skip = null) {
     if (!node || typeof node !== 'object') return found;
     for (const [name, value] of Object.entries(node)) {
       if (name === key) found.push(value);
-      else findAll(value, key, found);
+      else if (!skip?.test(name)) findAll(value, key, found, skip);
     }
     return found;
   }
@@ -450,7 +450,8 @@
     if (end < 0) return null;
     for (const node of path.slice(0, end + 1)) {
       if (!node.data || typeof node.data !== 'object') continue;
-      const command = findAll(node.data, 'addToPlaylistCommand').find((found) => found.listType === 'PLAYLIST_EDIT_LIST_TYPE_QUEUE');
+      // A three-dot button holds its whole menu, "Add to queue" included; opening it must not add anything.
+      const command = findAll(node.data, 'addToPlaylistCommand', [], /menu|sheet|popup|dialog/i).find((found) => found.listType === 'PLAYLIST_EDIT_LIST_TYPE_QUEUE');
       if (ID.test(command?.videoId ?? '')) return command.videoId;
     }
     return null;
@@ -1071,7 +1072,8 @@
     [moura-queue-native] #header-description h3 { display: flex; align-items: baseline; gap: 8px; }
     [moura-queue-native] .moura-queue-count { display: inline; color: var(--mq-sub); font: 400 14px/28px Roboto, Arial, sans-serif; white-space: nowrap; }
     [moura-queue-native] .moura-queue-shorts, [moura-queue-native] .moura-queue-cross { display: block; flex: none; }
-    [moura-queue-native] .moura-queue-cross { align-self: center; opacity: 0; }
+    [moura-queue-native] ytd-playlist-panel-video-renderer #menu { flex-direction: row; align-items: center; }
+    [moura-queue-native] .moura-queue-cross { margin: 0 -8px 0 0; opacity: 0; }
     [moura-queue-native] ytd-playlist-panel-video-renderer:hover .moura-queue-cross, .moura-queue-cross:focus-visible { opacity: 1; }
     [moura-queue-leaving] { opacity: .4; pointer-events: none; }
     /* Only one queue button on previews when YouTube Notification Queue is installed too. */

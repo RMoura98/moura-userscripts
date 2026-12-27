@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-24
+// @version      2026-12-27
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -25,7 +25,6 @@
   const HOVER_RADIUS_PX = 4; // how close the mouse must be to a marker to show its comment
   const MAX_PREVIEWS = 3; // comments shown at once when markers overlap
   const OVERLAP_PX = 2; // ticks closer than this look like one
-  const MIN_TICK_OPACITY = 0.3; // a lone comment's tick; the busiest moment's is fully opaque
   const PREVIEW_WIDTH_PX = 280; // hover cards are this wide (narrower only if the bar is)
   const PAGE_DELAY_MS = [600, 1200]; // random pause between comment pages, to go easy on YouTube
   const CACHE_KEY = 'cache3'; // 'cache' held comments without like counts, 'cache2' without like state
@@ -65,13 +64,13 @@
   // Turns pop-ups on and off for what's on screen (video or Short). Plain P isn't one of YouTube's player keys
   // (Shift+P, previous video, is, so the shortcut only fires without Shift).
   const POPUP_KEY = 'p';
-  // Which comments pop up, ranked by likes against the video's other timestamp comments, so it works the same
-  // on a video out for an hour as on one with years of likes.
+  // Comments ranked by likes against the video's other timestamp comments, so it works the same on a video out
+  // for an hour as on one with years of likes. Decides which comments pop up and how opaque each tick is.
   const POPUP_FILTERS = [
-    { id: 'any', label: 'All comments', share: 1 },
-    { id: 'top50', label: 'Top half', share: 0.5 },
-    { id: 'top25', label: 'Top 25%', share: 0.25 },
-    { id: 'top10', label: 'Top 10%', share: 0.1 },
+    { id: 'any', label: 'All comments', share: 1, opacity: 0.25 },
+    { id: 'top50', label: 'Top half', share: 0.5, opacity: 0.5 },
+    { id: 'top25', label: 'Top 25%', share: 0.25, opacity: 0.75 },
+    { id: 'top10', label: 'Top 10%', share: 0.1, opacity: 1 },
   ];
   const POPUP_FILTER_IDS = POPUP_FILTERS.map((f) => f.id);
   const popupFilterLabel = (id) => POPUP_FILTERS.find((f) => f.id === id)?.label || 'All comments';
@@ -130,14 +129,21 @@
   const popupPosition = () => (isShorts() ? settings.shortsPopupPosition : settings.popupPosition);
   const popupFilter = () => (isShorts() ? settings.shortsPopupFilter : settings.popupFilter);
 
-  // The fewest likes a comment needs to pop up on this video: the like count at the cut-off rank, and at least
-  // one like, so a ranked filter never lets through comments nobody liked.
-  function popupMinLikes() {
-    const share = POPUP_FILTERS.find((f) => f.id === popupFilter())?.share ?? 1;
+  // The fewest likes a comment needs to be in the video's top share: the like count at the cut-off rank, and at
+  // least one like, so a ranked tier never includes comments nobody liked.
+  function minLikesFor(share) {
     if (share >= 1) return 0;
     const likes = [...state.withTimestamps.values()].map((c) => c.likes || 0).sort((a, b) => b - a);
     if (!likes.length) return 1;
     return Math.max(1, likes[Math.ceil(likes.length * share) - 1]);
+  }
+
+  const popupMinLikes = () => minLikesFor(POPUP_FILTERS.find((f) => f.id === popupFilter())?.share ?? 1);
+
+  // How opaque a comment's tick is: that of the highest tier its likes reach, whichever tier pop-ups are set to.
+  function tickOpacity() {
+    const tiers = POPUP_FILTERS.map((f) => ({ min: minLikesFor(f.share), opacity: f.opacity }));
+    return (m) => Math.max(...tiers.filter((t) => (m.likes || 0) >= t.min).map((t) => t.opacity));
   }
 
   function clearPopups() {
@@ -430,11 +436,11 @@
       position: absolute !important; inset: 0; background: transparent !important;
       pointer-events: none; z-index: 35; overflow: visible !important;
     }
-    /* --heat runs from 0 (a lone comment) to 1 (the most talked-about moment): busier moments are more opaque. */
+    /* --level is the comment's tier by likes (see POPUP_FILTERS): better-liked comments are more opaque. */
     .${PREFIX}-stamp {
       position: absolute; bottom: 0; height: 100%;
       width: 3px; margin-left: -1.5px; border-radius: 1px;
-      background: rgba(255, 255, 255, calc(${MIN_TICK_OPACITY} + var(--heat, 0) * ${1 - MIN_TICK_OPACITY}));
+      background: rgba(255, 255, 255, var(--level, 1));
     }
     /* Sits right on top of the thumbnail, in place of YouTube's "Pull up" hint. Wider than the thumbnail so the
        comment is readable; centred on it, then nudged (--shift) so it never runs past the progress bar's ends. */
@@ -474,10 +480,10 @@
     .${PREFIX}-more { font-size: 12px; color: #aaa; text-align: center; }
 
     /* Full screen, controls hidden: a white pixel shoots up from the bottom edge as playback passes a comment.
-       Busier moments shoot a brighter one, like their tick on the progress bar. */
+       Better-liked comments shoot a brighter one, like their tick on the progress bar. */
     .${PREFIX}-spark {
       position: absolute; bottom: 0; width: 3px; height: 3px; margin-left: -1.5px;
-      background: rgba(255, 255, 255, calc(${MIN_TICK_OPACITY} + var(--heat, 0) * ${1 - MIN_TICK_OPACITY}));
+      background: rgba(255, 255, 255, var(--level, 1));
       box-shadow: 0 0 3px rgba(0, 0, 0, 0.6); pointer-events: none; z-index: 60;
       animation: ${PREFIX}-spark 1.2s cubic-bezier(0.2, 0.8, 0.4, 1) forwards;
     }
@@ -731,28 +737,6 @@
 
   let state = { videoId: null, markers: [], keys: new Set(), withTimestamps: new Map(), loading: false, popped: new Set() };
 
-  // How much each moment is talked about: the comments within a short window around it,
-  // each counting a bit more when it has lots of likes. Scaled to 0..1 across the video.
-  function heatLevels(markers, duration) {
-    const span = Math.max(3, duration * 0.005);
-    const weight = (m) => 1 + Math.log10(1 + (m.likes || 0));
-    const sorted = [...markers].sort((a, b) => a.time - b.time);
-    const heat = new Map();
-    let lo = 0;
-    let hi = 0;
-    let sum = 0;
-    for (const m of sorted) {
-      while (hi < sorted.length && sorted[hi].time <= m.time + span) sum += weight(sorted[hi++]);
-      while (sorted[lo].time < m.time - span) sum -= weight(sorted[lo++]);
-      heat.set(m, sum);
-    }
-    const values = [...heat.values()];
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    for (const [m, h] of heat) heat.set(m, max > min ? (h - min) / (max - min) : 0);
-    return heat;
-  }
-
   // The chapters of the watch player's bar, each as the share of the video it covers. YouTube grows only the
   // hovered chapter, so the ticks go inside each chapter and grow with it. Each chapter is "calc(P% - Gpx)" wide
   // (G is the gap before the next one); null when there's no chapter to draw into.
@@ -809,9 +793,9 @@
     if (!show) return;
     if (!shorts) watchContainer(container);
     const markers = state.markers.filter((m) => m.time <= duration);
-    const heat = heatLevels(markers, duration);
-    // Hottest last, so it's drawn on top of quieter ticks at the same spot.
-    markers.sort((a, b) => heat.get(a) - heat.get(b));
+    const opacity = tickOpacity();
+    // Most-liked last, so it's drawn on top of fainter ticks at the same spot.
+    markers.sort((a, b) => opacity(a) - opacity(b));
     const frags = hosts.map(() => document.createDocumentFragment());
     for (const m of markers) {
       const f = m.time / duration;
@@ -828,7 +812,7 @@
         s.style.left = `${f * 100}%`;
         frags[0].appendChild(s);
       }
-      s.style.setProperty('--heat', heat.get(m).toFixed(2));
+      s.style.setProperty('--level', opacity(m));
     }
     hosts.forEach((host, i) => {
       let bar = host.querySelector(`:scope > .${PREFIX}-bar`);
@@ -1063,7 +1047,7 @@
       .trim();
   }
 
-  function spark(player, time, duration, heat) {
+  function spark(player, time, duration, opacity) {
     if (!player.classList.contains('ytp-fullscreen') || !player.classList.contains('ytp-autohide')) return;
     const bar = player.querySelector('.ytp-progress-bar');
     if (!bar) return;
@@ -1071,7 +1055,7 @@
     const b = bar.getBoundingClientRect();
     const px = el('div', 'spark');
     px.style.left = `${b.left - p.left + (time / duration) * b.width}px`;
-    px.style.setProperty('--heat', heat.toFixed(2));
+    px.style.setProperty('--level', opacity);
     px.addEventListener('animationend', () => px.remove());
     player.appendChild(px);
   }
@@ -1185,11 +1169,11 @@
     const passed = state.markers.filter((m) => m.time > prev && m.time <= now);
     if (!passed.length) return;
     if (sparks) {
-      // Same opacity as the tick on the progress bar: the busiest marker at that moment.
-      const heat = heatLevels(state.markers.filter((m) => m.time <= duration), duration);
+      // Same opacity as the tick on the progress bar: the most-liked comment at that moment.
+      const opacity = tickOpacity();
       const byTime = new Map();
-      for (const m of passed) byTime.set(m.time, Math.max(byTime.get(m.time) ?? 0, heat.get(m) ?? 0));
-      for (const [time, h] of byTime) spark(player, time, duration, h);
+      for (const m of passed) byTime.set(m.time, Math.max(byTime.get(m.time) ?? 0, opacity(m)));
+      for (const [time, o] of byTime) spark(player, time, duration, o);
     }
     if (popups) {
       const minLikes = popupMinLikes();

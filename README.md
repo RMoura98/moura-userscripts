@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![Claude](https://www.google.com/s2/favicons?sz=12&domain=claude.ai) Claude Browser Tag](#claude-browser-tag) | Highlights the browser you're in when Claude asks which connected Chrome to use | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-browser-tag.user.js) | 2026-12-30 |
 | ✅ | [![Sonarr](https://www.google.com/s2/favicons?sz=12&domain=sonarr.tv) Sonarr & Radarr Toolkit](#sonarr--radarr-toolkit) | Search results as each indexer answers, compared with what you have, plus Ctrl+K quick search, copy magnet, a fixer for stuck downloads, and why something is missing | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-radarr-toolkit.user.js) | 2026-12-26 |
 | ✅ | [![TikTok](https://www.google.com/s2/favicons?sz=12&domain=tiktok.com) TikTok Downloader](#tiktok-downloader) | Adds a Save button for videos without a watermark and photo posts, plus best quality, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js) | 2026-12-26 |
 | ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Downloader](#instagram-downloader) | Adds a Download button to posts and reels: photos, videos and carousels, plus 1080p, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js) | 2026-12-26 |
@@ -575,6 +576,25 @@ Why is it missing?
 Queue fixer:
 
 ![Fix Stuck Downloads](previews/sonarr-radarr-toolkit-queue.png)
+
+## Claude Browser Tag
+
+When more than one Chrome is connected, Claude asks which to use but only lists names like "Browser 1333" and "Browser 400d". This highlights the one you're in, anywhere it appears on claude.ai.
+
+Install it in each browser, then set that browser's code once, either way:
+
+- **Tampermonkey menu:** on claude.ai, choose "Set this browser's code" and enter the four characters after "Browser".
+- **Ask Claude:** have it open `https://example.com/#browser-tag=<code>` in each connected browser. The link only works in a browser with no code yet.
+
+The code is stored in Tampermonkey, separately in each browser.
+
+*(The screenshots are a recreation of Claude's question.)*
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-browser-tag.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/claude-browser-tag-before.png) | ![After](previews/claude-browser-tag-after.png) |
 
 ## Shared code
 

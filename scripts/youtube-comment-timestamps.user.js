@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-27
+// @version      2026-12-30
 // @description  Marks the timestamps people mention in a video's comments on the progress bar (videos and Shorts), with the comment shown when you hover a marker.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -50,9 +50,9 @@
     { id: 'bottom-left', label: 'Bottom left' },
     { id: 'left', label: 'Left' },
   ];
-  const DEFAULT_POSITION = 'top-right';
+  const DEFAULT_POSITION = 'top';
   const isPosition = (v) => POPUP_POSITIONS.some((p) => p.id === v);
-  const popupLabel = (id) => POPUP_POSITIONS.find((p) => p.id === id)?.label || 'Top right';
+  const popupLabel = (id) => POPUP_POSITIONS.find((p) => p.id === id)?.label || 'Top';
   // The picker's 3×3 layout, read left to right, top to bottom; each tile's bar sits where its pop-ups would.
   // The middle cell (null) is the video itself, not a choice.
   const POPUP_GRID = [
@@ -88,7 +88,7 @@
     get fullscreenPeek() { return GM_getValue('fullscreenPeek', false); },
     set fullscreenPeek(v) { GM_setValue('fullscreenPeek', v); },
     // On/off and where are separate settings. Older installs kept both in popupPosition ('off' or a position),
-    // and before that had only an on/off toggle, where "on" meant top right.
+    // and before that had only an on/off toggle, where "on" meant the default position.
     get popupsEnabled() {
       const v = GM_getValue('popupsEnabled', null);
       if (typeof v === 'boolean') return v;

@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.8
+// @version      2027-01-01.9
 // @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -16,7 +16,6 @@
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2d2e8e1e4943055bdfdb523fb35d164ca6afcee2/lib/download-helper.js#sha256=2bAzj8Jp+dyHxbFEqnfQE+As0nbOU726hcA5j+2C+Io=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2d2e8e1e4943055bdfdb523fb35d164ca6afcee2/lib/download-dialog.js#sha256=SGmZYGm26KpKrYo6ImCMGXdgJ/yd1+W1q/HZovc/FVw=
-// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/f00cd9768a860bd228d8487a488ee841b4321234/lib/youtube-player-button.js#sha256=w+n+9NJMN2kNUyhn4bX6xbKlt7SKKtd+n5VBjVB6rv0=
 // @grant        unsafeWindow
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -37,13 +36,11 @@
   const { request } = MouraNet;
   const { addTooltip } = MouraYouTubeTooltip;
   const { findRow, buildRowButton } = MouraYouTubeRow;
-  const { buildPlayerButton } = MouraYouTubePlayerButton;
   const { DEFAULT_PORT, createHelper } = MouraHelper;
   const { createUi, drawProgress, setSkeleton, sponsorLink } = MouraDialog;
 
   const HELPER_VERSION = '2027-01-01'; // the oldest helper with everything this script uses: VERSION in server.py
   const BUTTON_ID = 'moura-stems-btn';
-  const PLAYER_BUTTON = 'moura-stems-player-btn';
   const OVERLAY = 'moura-stems-overlay';
   const PART_BYTES = 1 << 20; // of the saved file, per request
   const MAX_SECONDS = 1200; // STEMS_MAX_SECONDS in server.py
@@ -965,7 +962,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Buttons: in the row under the video, and in the player's controls
+  // Button in the row under the video
   // ---------------------------------------------------------------------------
 
   // On the video, the panel comes and goes with the player's controls, and makes way for ads and their Skip button.
@@ -982,20 +979,6 @@
     update();
   };
 
-  const playerButton = buildPlayerButton({
-    className: PLAYER_BUTTON, icon: svgIcon(ICONS.stems, { width: '24', height: '24', fill: 'white' }), label: () => 'Stems',
-    onclick: (e) => { if (e.detail) playerButton.button.blur(); togglePanel(); },
-  });
-  playerButton.button.setAttribute('aria-label', 'Stems');
-
-  function updatePlayerButton(videoId) {
-    const { button: control } = playerButton;
-    const settings = getPlayer()?.querySelector('.ytp-right-controls .ytp-settings-button');
-    if (!videoId || !settings) return control.remove();
-    control.setAttribute('aria-expanded', String(Boolean(panel)));
-    if (settings.previousElementSibling !== control) settings.before(control);
-  }
-
   let currentId = null;
   function update() {
     const videoId = getVideoId();
@@ -1004,7 +987,6 @@
       closePanel(); // it always starts closed
     }
     panel?.place();
-    updatePlayerButton(videoId);
     let wrapper = document.getElementById(BUTTON_ID);
     const { list, reference } = findRow();
     if (!videoId || !(wrapper || reference)) return void wrapper?.remove();

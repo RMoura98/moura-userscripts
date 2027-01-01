@@ -41,7 +41,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2027-01-01.3"  # raise HELPER_VERSION in a userscript when it needs this version
+VERSION = "2027-01-01.4"  # raise HELPER_VERSION in a userscript when it needs this version
 FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
@@ -75,7 +75,6 @@ MEDIA_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}")
 # Stems, in the order they're kept and shown, and which of Demucs' parts each one is.
 STEMS = {"music": "other", "vocals": "vocals", "bass": "bass", "drums": "drums"}
 STEMS_MAX_SECONDS = 1200  # longer ones need too much memory
-STEM_FILE_FORMATS = "mp3,wav,flac,ogg,mov,aac,aiff"  # for stems made elsewhere: no playlists, which can point to other files
 SPLITTER_DIR = os.path.join(HERE, "splitter")
 SPLITTER_PACKAGES = ["demucs==4.1.0", "numpy", "certifi"]
 SPLITTER_MODEL = "htdemucs"
@@ -657,24 +656,15 @@ def split_command(arguments):
 
 
 def validate_stems(body):
-    """{"split": true}, {"files": {stem: handed-over file}, "title"} or {"save": stem}."""
+    """{"split": true} or {"save": stem}."""
     stems = body["stems"]
     if not isinstance(stems, dict):
         raise ValueError("That isn't a valid request.")
     if stems.get("split") is True:
         return {"split": True}
-    if stems.get("save") is not None:
-        if not isinstance(stems["save"], str) or stems["save"] not in STEMS:
-            raise ValueError("Unknown stem.")
-        return {"save": stems["save"]}
-    files = stems.get("files")
-    if not isinstance(files, dict) or len(files) < 2 or not all(name in STEMS for name in files):
-        raise ValueError("Choose at least two stems.")
-    if not all(isinstance(key, str) and FILE_ID.fullmatch(key) for key in files.values()) or len(set(files.values())) < len(files):
-        raise ValueError("That isn't a valid file.")
-    if not isinstance(stems.get("title"), str) or len(stems["title"]) > 500:
-        raise ValueError("That isn't a valid title.")
-    return {"files": {name: files[name] for name in STEMS if name in files}, "title": stems["title"]}
+    if not isinstance(stems.get("save"), str) or stems["save"] not in STEMS:
+        raise ValueError("Unknown stem.")
+    return {"save": stems["save"]}
 
 
 # One Opus track holds every stem, two channels each, so a browser plays them in step. Mapping
@@ -815,8 +805,6 @@ class Job:
             shutil.rmtree(temp_dir, ignore_errors=True)
             if self.options.get("media", {}).get("path"):
                 remove_file(self.options["media"]["path"])
-            for path in self.options.get("stems", {}).get("paths", {}).values():
-                remove_file(path)
             if self.out_dir:
                 shutil.rmtree(self.out_dir, ignore_errors=True)
             self.finished_at = time.time()
@@ -907,34 +895,29 @@ class Job:
         if wanted.get("save"):
             return self.save_stem(wanted["save"], temp_dir)
         mix = os.path.join(temp_dir, "stems.webm")
-        if wanted.get("split"):
-            self.step = "Waiting for another song to finish"
-            while not self.splitting.acquire(timeout=0.5):
-                if self.state == "cancelled":
-                    return None
-            try:
-                self.step = None
-                code = 0 if splitter_ready() else self.install_splitter()
-                code = self.split_song(mix, temp_dir) if code == 0 else code
-            finally:
-                self.splitting.release()
-            title, names, source = self.name, list(STEMS), "demucs"
-        else:
-            code = self.join_stems(wanted["paths"], mix)
-            title, names, source = safe_name(wanted["title"]), list(wanted["paths"]), "files"
+        self.step = "Waiting for another song to finish"
+        while not self.splitting.acquire(timeout=0.5):
+            if self.state == "cancelled":
+                return None
+        try:
+            self.step = None
+            code = 0 if splitter_ready() else self.install_splitter()
+            code = self.split_song(mix, temp_dir) if code == 0 else code
+        finally:
+            self.splitting.release()
         if code != 0:
             return code
         with self.lock:
             if self.state == "cancelled":
                 return None
             folder = find_stems(self.config, self.options["videoId"])[0]
-            folder = folder or os.path.join(stems_root(self.config), f"{title} [{self.options['videoId']}]")
+            folder = folder or os.path.join(stems_root(self.config), f"{self.name} [{self.options['videoId']}]")
             os.makedirs(folder, exist_ok=True)
             remove_file(os.path.join(folder, "stems.json"))  # it describes the old ones
             self.file = os.path.join(folder, "stems.webm")
             shutil.move(mix, self.file)
             with open(os.path.join(folder, "stems.json"), "w", encoding="utf-8") as file:
-                json.dump({"stems": names, "title": title, "source": source, "made": int(time.time())}, file, ensure_ascii=False)
+                json.dump({"stems": list(STEMS), "title": self.name, "made": int(time.time())}, file, ensure_ascii=False)
         return 0
 
     def install_splitter(self):
@@ -1003,21 +986,6 @@ class Job:
                                      *STEMS_ENCODING, "-b:a", f"{160 * len(STEMS)}k", mix])
         if code:
             self.error = self.error or "ffmpeg couldn't read the song."
-        return code
-
-    def join_stems(self, paths, mix):
-        """Stems made somewhere else, put together like the splitter's own."""
-        self.step = "Saving the stems"
-        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
-        for path in paths.values():
-            command += ["-protocol_whitelist", "file", "-format_whitelist", STEM_FILE_FORMATS, "-i", path]
-        inputs = range(len(paths))
-        filters = "".join(f"[{i}:a:0]aformat=sample_rates=48000:channel_layouts=stereo[a{i}];" for i in inputs)
-        filters += "".join(f"[a{i}]" for i in inputs) + f"amerge=inputs={len(paths)}[mix]"
-        code = self.run_program([*command, "-filter_complex", filters, "-map", "[mix]", "-t", str(STEMS_MAX_SECONDS),
-                                 *STEMS_ENCODING, "-b:a", f"{160 * len(paths)}k", mix])
-        if code:
-            self.error = "Those files couldn't be read. Use the MP3 or WAV files of the stems."
         return code
 
     def save_stem(self, stem, temp_dir):
@@ -1307,11 +1275,6 @@ class Helper(ThreadingHTTPServer):
                 running = self.stems_job(options["videoId"])
                 if running:
                     return running
-            if stems.get("files"):
-                missing = [key for key in stems["files"].values() if key not in self.files]
-                if missing:
-                    raise ValueError("Those files aren't here any more. Try again.")
-                stems["paths"] = {name: self.files.pop(key)[0] for name, key in stems["files"].items()}
             job = Job(options, self.config)
             self.jobs[job.id] = job
         job.start()

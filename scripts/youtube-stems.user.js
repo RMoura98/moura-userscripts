@@ -4,8 +4,8 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.5
-// @description  Adds a mixer under YouTube videos with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, or uses stems you already have, and remembers them per video.
+// @version      2027-01-01.6
+// @description  Adds a mixer under YouTube videos with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
@@ -43,13 +43,12 @@
   const BUTTON_ID = 'moura-stems-btn';
   const PART_BYTES = 1 << 20; // of the saved file, per request
   const MAX_SECONDS = 1200; // STEMS_MAX_SECONDS in server.py
-  const VOCAL_REMOVER = 'https://vocalremover.org/splitter-ai';
-  // In the order they're shown. words: how other tools name their files.
+  // In the order they're shown.
   const STEMS = {
-    music: { name: 'Music', color: '#2ba67a', words: /music|other|instrument|accompan|karaoke|no.?vocals/i },
-    vocals: { name: 'Vocals', color: '#7d6bf2', words: /vocal|voice|acapella/i },
-    bass: { name: 'Bass', color: '#b58100', words: /bass/i },
-    drums: { name: 'Drums', color: '#e0476a', words: /drum/i },
+    music: { name: 'Music', color: '#2ba67a' },
+    vocals: { name: 'Vocals', color: '#7d6bf2' },
+    bass: { name: 'Bass', color: '#b58100' },
+    drums: { name: 'Drums', color: '#e0476a' },
   };
   const ICONS = {
     stems: 'M3 5a1 1 0 0 1 1-1h8.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-2.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Zm0 7a1 1 0 0 1 1-1h2.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-8.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Zm0 7a1 1 0 0 1 1-1h8.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-2.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Z',
@@ -84,9 +83,6 @@
   const getVideoId = () => (location.pathname === '/watch' ? new URLSearchParams(location.search).get('v') : null);
   const getPlayer = () => document.getElementById('movie_player');
   const adShowing = () => Boolean(getPlayer()?.matches('.ad-showing, .ad-interrupting'));
-  const getTitle = () => unsafeWindow.document.getElementById('movie_player')?.getPlayerResponse?.()?.videoDetails?.title
-    || document.title.replace(/^\(\d+\) /, '').replace(/ - YouTube$/, '');
-
   // YouTube's categories besides Music. Only these count, so a name that's new or translated says nothing.
   const OTHER_CATEGORIES = ['Autos & Vehicles', 'Comedy', 'Education', 'Entertainment', 'Film & Animation', 'Gaming', 'Howto & Style',
     'News & Politics', 'Nonprofits & Activism', 'People & Blogs', 'Pets & Animals', 'Science & Technology', 'Sports', 'Travel & Events'];
@@ -411,7 +407,6 @@
     .panel { margin: 12px 0 4px; padding: 4px 16px 0; border-radius: 12px; background: var(--fill); color: var(--text); font: 400 14px/20px var(--font); }
     .panel header { gap: 8px; margin-right: -8px; padding: 0; }
     .panel h2 { font-size: 16px; line-height: 22px; }
-    .panel .tabs { margin-bottom: 16px; padding: 0; }
     .panel .error { margin-bottom: 12px; }
     .panel .sponsor { margin-bottom: 8px; }
     .fact { padding: 4px 10px; border-radius: 8px; background: var(--fill); font-weight: 500; white-space: nowrap; }
@@ -444,13 +439,6 @@
     .over i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
     .over b { position: absolute; top: -2px; padding: 0 6px; border-radius: 4px; background: var(--text); color: var(--text-inverse); font: 500 12px/18px var(--font); transform: translateX(-50%); }
     .over .hover { opacity: .5; }
-    .files { display: grid; grid-template-columns: 1fr 130px; align-items: center; gap: 8px; margin-bottom: 16px; }
-    .files span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .drop { display: block; margin-bottom: 16px; padding: 20px; border: 1px dashed var(--muted); border-radius: 8px; text-align: center; cursor: pointer; }
-    .drop:hover, .drop.over-it { background: var(--fill); }
-    .drop:focus-within { outline: 2px solid var(--link); }
-    .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-    ol { margin: 0 0 12px; padding-left: 20px; }
     @media (max-width: 700px) { .stem { grid-template-columns: 150px 1fr; } .over { left: 150px; } .controls .extra { display: none; } input[type=range] { width: 64px; } }
   `);
 
@@ -465,9 +453,7 @@
   class Panel {
     constructor(videoId) {
       this.videoId = videoId;
-      this.source = GM_getValue('source', 'local'); // where new stems come from: local or files
       this.splitterReady = GM_getValue('splitterReady', false); // from the last time, until the helper answers
-      this.files = []; // [{ file, stem }] chosen so far
       this.cleanups = [];
       const { host, root } = createHost();
       this.host = host;
@@ -572,93 +558,26 @@
     // --- No stems yet ---
 
     showSources(error) {
-      const tab = (id, label) => el('button', {
-        type: 'button', role: 'tab', 'aria-selected': String(this.source === id),
-        onclick: () => { this.source = id; GM_setValue('source', id); this.showSources(); },
-      }, label);
       const seconds = getPlayer()?.querySelector('video')?.duration;
       if (!adShowing() && seconds > MAX_SECONDS) {
         return this.show(el('p', {}, `Only videos of up to ${MAX_SECONDS / 60} minutes can have stems.`));
       }
       this.show(
-        el('div', { className: 'tabs', role: 'tablist' }, tab('local', 'Split on this computer'), tab('files', 'Use files from Vocal Remover')),
         error && el('p', { className: 'error', role: 'alert' }, error),
-        this.source === 'local' ? this.localView() : this.filesView(),
-      );
-    }
-
-    localView() {
-      return [
         seemsNotMusic(this.videoId) && el('p', { className: 'muted', role: 'note' }, 'This doesn’t look like a song. You can still split it.'),
         el('p', {}, 'Splits this song into vocals, drums, bass and music. It’s free, has no limit, and the song stays on your computer.'),
         !this.splitterReady && el('p', { className: 'muted' }, 'The first time, this also installs the splitter: about 1–2 GB, or up to 6 GB with an NVIDIA graphics card.'),
         el('div', { className: 'actions' }, el('div', { className: 'muted' }, 'Usually takes a few minutes. You can keep watching.'),
-          button('Split this song', () => this.start({ split: true }), 'pill primary')),
-      ];
-    }
-
-    filesView() {
-      const add = (list) => {
-        for (const file of list) {
-          // A tag in brackets says more than the title, which can have these words too.
-          const tag = (file.name.match(/[[(]([^\])]+)[\])]/g) || []).join(' ');
-          const taken = new Set(this.files.map((f) => f.stem));
-          const guess = (text) => Object.keys(STEMS).find((stem) => !taken.has(stem) && STEMS[stem].words.test(text));
-          if (this.files.length < 4) this.files.push({ file, stem: guess(tag) || guess(file.name) || Object.keys(STEMS).find((stem) => !taken.has(stem)) });
-        }
-        this.showSources();
-      };
-      const input = el('input', { type: 'file', multiple: true, accept: 'audio/*', onchange: () => add(input.files) });
-      const drop = el('label', {
-        className: 'drop',
-        ondragover: (e) => { e.preventDefault(); drop.classList.add('over-it'); },
-        ondragleave: () => drop.classList.remove('over-it'),
-        ondrop: (e) => { e.preventDefault(); add(e.dataTransfer.files); },
-      }, input, 'Drop the files here, or click to choose them');
-      const rows = this.files.flatMap((entry) => {
-        const select = el('select', { 'aria-label': `What ${entry.file.name} is`, onchange: () => { entry.stem = select.value; this.showSources(); } },
-          Object.entries(STEMS).map(([id, { name }]) => el('option', { value: id, selected: id === entry.stem }, name)));
-        return [el('span', { title: entry.file.name }, entry.file.name), select];
-      });
-      const repeated = new Set(this.files.map((f) => f.stem)).size < this.files.length;
-      const save = button('Save stems', () => this.saveFiles(), 'pill primary');
-      save.disabled = this.files.length < 2 || repeated;
-      return [
-        el('ol', {},
-          el('li', {}, 'Split the song on ', el('a', { href: VOCAL_REMOVER, target: '_blank', rel: 'noopener noreferrer' }, 'vocalremover.org'), '. It’s free for 10 minutes of music a day.'),
-          el('li', {}, 'Save the stems there as MP3 or WAV, and add them here. Files from other tools work too.')),
-        rows.length > 0 && el('div', { className: 'files' }, rows),
-        this.files.length < 4 && drop,
-        el('div', { className: 'actions' },
-          el('div', { className: 'muted' }, repeated ? 'Each file needs to be a different stem.' : ''),
-          this.files.length > 0 && button('Clear', () => { this.files = []; this.showSources(); }), save),
-      ];
-    }
-
-    async saveFiles() {
-      const chosen = this.files;
-      this.showBusy('Saving the stems');
-      try {
-        const files = {};
-        for (const { file, stem } of chosen) {
-          const { status, data } = await request('POST', `http://127.0.0.1:${setting.port}/files`, {
-            headers: { Authorization: `Bearer ${setting.token}`, 'Content-Type': 'application/octet-stream' }, body: file, timeout: 120000,
-          });
-          if (status !== 201) throw new Error(data.error || 'The helper couldn’t take the file.');
-          files[stem] = data.id;
-        }
-        if (!this.gone) await this.start({ files, title: getTitle() });
-      } catch (error) {
-        if (!this.gone) this.showSources(error.message === 'unreachable' ? 'Lost contact with the helper on your computer.' : error.message);
-      }
+          button('Split this song', () => this.start(), 'pill primary')),
+      );
     }
 
     // --- Being made ---
 
-    async start(stems) {
+    async start() {
       this.showBusy('Starting');
       try {
-        await this.follow(await helper.call('POST', '/jobs', { videoId: this.videoId, stems }));
+        await this.follow(await helper.call('POST', '/jobs', { videoId: this.videoId, stems: { split: true } }));
       } catch (error) {
         if (!this.gone) this.showSources(error.message === 'unreachable' ? 'Lost contact with the helper on your computer.' : error.message);
       }
@@ -689,7 +608,6 @@
         }
         if (this.gone) return;
       }
-      this.files = [];
       if (data.state === 'done') return this.load(true);
       this.splitterReady = (await helper.call('GET', '/status')).splitter;
       if (!this.gone) this.showSources(data.state === 'error' ? data.error : '');

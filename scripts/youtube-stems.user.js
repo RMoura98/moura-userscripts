@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.12
+// @version      2027-01-01.13
 // @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -42,6 +42,7 @@
   const HELPER_VERSION = '2027-01-01'; // the oldest helper with everything this script uses: VERSION in server.py
   const BUTTON_ID = 'moura-stems-btn';
   const OVERLAY = 'moura-stems-overlay';
+  const MAX_WIDTH = 1100; // on the video
   const PART_BYTES = 1 << 20; // of the saved file, per request
   const MAX_SECONDS = 1200; // STEMS_MAX_SECONDS in server.py
   // In the order they're shown.
@@ -105,9 +106,10 @@
       const parts = page.contents?.twoColumnWatchNextResults?.results?.results?.contents;
       const owner = parts?.find((part) => part.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer.owner;
       if (!owner || !page.engagementPanels) return false;
-      // The artist's music note next to the channel, and the song cards in the description.
+      // The artist's music note next to the channel, and the song cards in the description. The cards of
+      // people and places it mentions are the same kind, but upright.
       return !/VERIFIED_ARTIST|OFFICIAL_ARTIST_BADGE|AUDIO_BADGE/.test(JSON.stringify(owner))
-        && !/videoAttributeViewModel|videoDescriptionMusicSectionRenderer/.test(JSON.stringify(page.engagementPanels));
+        && !/VIDEO_ATTRIBUTE_ORIENTATION_HORIZONTAL|videoDescriptionMusicSectionRenderer/.test(JSON.stringify(page.engagementPanels));
     } catch {
       return false;
     }
@@ -531,7 +533,8 @@
         host.addEventListener(type, (e) => { if (e.composedPath().includes(getPlayer())) e.stopPropagation(); });
       }
       this.fitted = new ResizeObserver(() => this.place()); // full screen too
-      this.fitted.observe(getPlayer() || host);
+      this.fitted.observe(host); // the captions stay above it
+      if (getPlayer()) this.fitted.observe(getPlayer());
       this.place();
       this.load();
     }
@@ -565,9 +568,19 @@
       // Just above the progress bar, which sits higher in full screen.
       const area = player.getBoundingClientRect();
       const bar = player.querySelector('.ytp-progress-bar-container')?.getBoundingClientRect();
-      const bottom = bar?.height ? area.bottom - bar.top + 12 : 72;
+      let bottom = bar?.height ? area.bottom - bar.top + 12 : 72;
+      // Full screen has YouTube's like, comment and share buttons on the right, which come and go. Where
+      // the panel would reach them it goes above them, and stays there.
+      const buttons = player.querySelector('.ytp-fullscreen-quick-actions');
+      if (buttons && buttons !== this.buttons) this.fitted.observe(this.buttons = buttons);
+      const box = buttons?.getBoundingClientRect();
+      if (box?.height) this.taken = { player: area.width, left: box.left - area.left, bottom: area.bottom - box.top + 8 };
+      if (fullScreen && this.taken?.player === area.width && this.taken.left < (area.width + Math.min(MAX_WIDTH, area.width)) / 2) {
+        bottom = Math.max(bottom, this.taken.bottom);
+      }
       host.style.bottom = `${bottom}px`;
       host.style.maxHeight = `${area.height - bottom - 12}px`;
+      player.style.setProperty('--moura-stems-top', `${bottom + host.offsetHeight + 8}px`);
       host.style.setProperty('--row', `${Math.round(Math.max(28, Math.min(area.height * 0.06, 56)))}px`);
     }
 
@@ -1027,13 +1040,13 @@
   // Button in the row under the video
   // ---------------------------------------------------------------------------
 
-  // On the video, the panel comes and goes with the player's controls, and makes way for ads and their Skip button.
+  // On the video, the panel stays until it's closed. It makes way for ads and their Skip button, and for the videos that full screen shows when scrolling.
   document.head.append(el('style', { textContent: `
     #${BUTTON_ID} svg { fill: currentColor; }
-    #movie_player > .${OVERLAY} { position: absolute; left: 12px; right: 12px; z-index: 58; overflow: auto; border-radius: 12px; transition: opacity .1s; }
+    #movie_player > .${OVERLAY} { position: absolute; left: 12px; right: 12px; z-index: 58; max-width: ${MAX_WIDTH}px; margin: 0 auto; overflow: auto; border-radius: 12px; }
     #movie_player:has(> .${OVERLAY}) .iv-branding { display: none; } /* the channel's logo, which would be on top of it */
-    #movie_player.ytp-autohide > .${OVERLAY}:not(:focus-within) { opacity: 0; pointer-events: none; }
-    #movie_player:is(.ad-showing, .ad-interrupting, .ytp-player-minimized) > .${OVERLAY} { display: none; }
+    #movie_player:not(.ad-showing, .ad-interrupting, .ytp-player-minimized):has(> .${OVERLAY}) .caption-window.ytp-caption-window-bottom { bottom: min(var(--moura-stems-top), 80%) !important; margin-bottom: 0 !important; }
+    #movie_player:is(.ad-showing, .ad-interrupting, .ytp-player-minimized, .ytp-fullscreen-grid-active) > .${OVERLAY} { display: none; }
   ` }));
 
   const togglePanel = () => {

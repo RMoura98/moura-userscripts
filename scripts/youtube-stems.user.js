@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.11
+// @version      2027-01-01.12
 // @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -486,9 +486,7 @@
     :host(.moura-stems-overlay) .panel:has(.mixer) { --names: 210px; background: rgba(0,0,0,.55); text-shadow: 0 0 3px rgba(0,0,0,.8); }
     :host(.moura-stems-overlay) :is(.extra, .panel > .sponsor, .foot .sponsor, .foot .manage), :host(:not(.moura-stems-overlay)) .top { display: none; }
     .top { align-items: center; }
-    .top .sponsor { width: 32px; height: 32px; margin: 0; padding: 8px; border-radius: 50%; font-size: 0; } /* only the heart */
-    .top .sponsor:hover { background: var(--fill-hover); }
-    .top .sponsor svg { width: 16px; height: 16px; }
+    .top svg { width: 24px; height: 24px; fill: #db61a2; }
     :host(.moura-stems-overlay) .mixer { margin-bottom: 4px; }
     :host(.moura-stems-overlay) :is(.fact, b, [aria-pressed=true]) { text-shadow: none; }
     :host(.moura-stems-overlay) .foot { min-height: 0; margin: 0; }
@@ -517,6 +515,9 @@
       this.reset.hidden = true;
       const heart = sponsorLink();
       heart.title = heart.textContent;
+      heart.setAttribute('aria-label', heart.title);
+      heart.className = 'icon'; // like the buttons next to it
+      heart.replaceChildren(heart.querySelector('svg'));
       this.swap = el('button', { className: 'icon', type: 'button', onclick: () => { GM_setValue('onVideo', !this.onVideo); this.place(); } });
       this.body = el('div');
       this.footer = el('footer');
@@ -867,11 +868,13 @@
       ask(false);
       this.resetMix = () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); };
       const reset = button('Reset mix', this.resetMix, '');
+      const all = button('Download all', () => this.saveAll(all), '');
+      all.title = 'Save every stem as an MP3';
       const note = el('div', { className: 'muted' });
       this.mixer = mixer;
       mixer.classList.add('waiting'); // for the sound
       this.show(mixer);
-      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, reset, remove)));
+      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, reset, all, remove)));
       this.applyMix = apply;
       apply();
 
@@ -921,6 +924,32 @@
         toast(`Couldn't save the ${stem}. ${error.message === 'unreachable' ? 'Lost contact with the helper.' : error.message}`);
       } finally {
         control.disabled = false;
+      }
+    }
+
+    /** Every stem, in one folder. */
+    async saveAll(control) {
+      const label = control.textContent;
+      control.disabled = true;
+      control.textContent = 'Saving…';
+      const job = {};
+      try {
+        const { features = [] } = await helper.check();
+        if (!features.includes('all-stems')) { // an older helper saves them one by one
+          for (const stem of this.stems) await this.saveStem(stem, control);
+          return;
+        }
+        await helper.run(job, { videoId: this.videoId, stems: { save: 'all' } }, (data) => {
+          Object.assign(job, data);
+          if (data.percent) control.textContent = `Saving… ${Math.round(data.percent)}%`;
+        });
+        if (job.state === 'error') throw new Error(job.error);
+        if (job.state === 'done') toast(`Saved all stems to “${job.file}” in your ${job.folder} folder`);
+      } catch (error) {
+        toast(`Couldn't save the stems. ${error.message === 'unreachable' ? 'Lost contact with the helper.' : error.message}`);
+      } finally {
+        control.disabled = false;
+        control.textContent = label;
       }
     }
 

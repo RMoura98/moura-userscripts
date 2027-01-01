@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01
+// @version      2027-01-01.2
 // @description  Adds a mixer under YouTube videos with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, or uses stems you already have, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -41,6 +41,7 @@
 
   const HELPER_VERSION = '2027-01-01'; // the oldest helper with everything this script uses: VERSION in server.py
   const BUTTON_ID = 'moura-stems-btn';
+  const PART_BYTES = 1 << 20; // of the saved file, per request
   const MAX_SECONDS = 1200; // STEMS_MAX_SECONDS in server.py
   const VOCAL_REMOVER = 'https://vocalremover.org/splitter-ai';
   // In the order they're shown. words: how other tools name their files.
@@ -51,7 +52,7 @@
     drums: { name: 'Drums', color: '#e0476a', words: /drum/i },
   };
   const ICONS = {
-    stems: 'M5 3a1 1 0 0 1 1 1v8.2a3 3 0 0 1 0 5.6V20a1 1 0 1 1-2 0v-2.2a3 3 0 0 1 0-5.6V4a1 1 0 0 1 1-1Zm7 0a1 1 0 0 1 1 1v2.2a3 3 0 0 1 0 5.6V20a1 1 0 1 1-2 0v-8.2a3 3 0 0 1 0-5.6V4a1 1 0 0 1 1-1Zm7 0a1 1 0 0 1 1 1v8.2a3 3 0 0 1 0 5.6V20a1 1 0 1 1-2 0v-2.2a3 3 0 0 1 0-5.6V4a1 1 0 0 1 1-1Z',
+    stems: 'M3 5a1 1 0 0 1 1-1h8.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-2.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Zm0 7a1 1 0 0 1 1-1h2.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-8.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Zm0 7a1 1 0 0 1 1-1h8.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-2.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Z',
     download: 'M12 2a1 1 0 0 0-1 1v11.586l-4.293-4.293a1 1 0 1 0-1.414 1.414L12 18.414l6.707-6.707a1 1 0 1 0-1.414-1.414L13 14.586V3a1 1 0 0 0-1-1Zm7 18H5a1 1 0 0 0 0 2h14a1 1 0 0 0 0-2Z',
     close: MouraDialog.ICONS.close,
   };
@@ -503,6 +504,8 @@
     }
 
     showError(error) {
+      this.clean();
+      this.facts.replaceChildren();
       this.show(
         el('p', { className: 'error', role: 'alert' }, error.message === 'unreachable' ? 'Lost contact with the helper on your computer.' : error.message),
         el('div', { className: 'actions' }, button('Try again', () => this.load())),
@@ -636,29 +639,78 @@
 
     // --- Mixer ---
 
+    /** Shows the mixer at once. The sound, and the first time the waveforms, key and BPM, follow as they're ready. */
     async openMixer(saved) {
-      this.show(el('p', { className: 'muted' }, 'Opening the stems…'));
-      const { status, data: blob } = await request('GET', `http://127.0.0.1:${setting.port}/stems/${this.videoId}/audio`, {
-        headers: { Authorization: `Bearer ${setting.token}` }, responseType: 'blob', timeout: 60000,
-      });
-      if (status !== 200) throw new Error("The saved stems couldn't be opened.");
-      let { analysis } = memory.get(this.videoId);
-      if (analysis?.made !== saved.made) {
-        analysis = { made: saved.made, ...await analyse(await blob.arrayBuffer(), saved.stems) };
-        memory.set(this.videoId, { analysis });
-      }
       const video = getPlayer()?.querySelector('video');
-      if (this.gone) return;
       if (!video) throw new Error("Couldn't find the video.");
+      const { analysis } = memory.get(this.videoId);
+      const known = analysis?.made === saved.made;
       memory.set(this.videoId, { open: true });
       this.stems = saved.stems;
       this.video = video;
+      this.loading = 'Loading the stems…';
+      this.drawMixer(known ? analysis : null);
+
+      // The stems can be deleted, or YouTube can swap the video element, while this is going on.
+      const opening = this.opening = {};
+      const stale = () => this.gone || this.opening !== opening;
+      let blob;
+      try {
+        blob = await this.fetchStems(saved.size, stale);
+      } catch (error) {
+        if (stale()) return;
+        throw error;
+      }
+      if (stale()) return;
       this.player = new StemPlayer(video, blob, saved.stems);
-      this.drawMixer(analysis);
+      this.applyMix();
+      this.loading = '';
+      if (known) return;
+      this.loading = 'You can start mixing. Drawing the waveforms…';
+      try {
+        const found = { made: saved.made, ...await analyse(await blob.arrayBuffer(), saved.stems) };
+        if (stale()) return;
+        memory.set(this.videoId, { analysis: found });
+        this.showAnalysis(found);
+      } catch (error) {
+        console.warn('[YouTube Stems] No waveforms:', error); // the mixer works without them
+      }
+      this.loading = '';
     }
 
-    drawMixer({ key, bpm, peaks }) {
-      const { video, player } = this;
+    /** The saved file, in parts: userscript managers can take very long to hand over a large one. */
+    async fetchStems(size, stale) {
+      const get = async (range) => {
+        for (let attempt = 1; ; attempt++) {
+          try {
+            const { status, data } = await request('GET', `http://127.0.0.1:${setting.port}/stems/${this.videoId}/audio`, {
+              headers: { Authorization: `Bearer ${setting.token}`, ...(range && { Range: range }) }, responseType: 'blob', timeout: range ? 30000 : 300000,
+            });
+            if (status !== (range ? 206 : 200)) throw new Error("The saved stems couldn't be opened.");
+            return data;
+          } catch (error) {
+            if (error.message !== 'unreachable' || attempt === 3 || stale()) throw error;
+          }
+        }
+      };
+      if (!size) return get(); // helpers before 2027-01-01.3
+      const parts = Array.from({ length: Math.ceil(size / PART_BYTES) });
+      let next = 0;
+      let done = 0;
+      const work = async () => {
+        while (next < parts.length && !stale()) {
+          const index = next++;
+          parts[index] = await get(`bytes=${index * PART_BYTES}-${Math.min((index + 1) * PART_BYTES, size) - 1}`);
+          if (!stale()) this.loading = `Loading the stems… ${Math.floor((++done / parts.length) * 100)}%`;
+        }
+      };
+      await Promise.all([work(), work(), work()]);
+      return new Blob(parts, { type: 'audio/webm' });
+    }
+
+    /** analysis: null when it isn't worked out yet. */
+    drawMixer(analysis) {
+      const { video } = this;
       const mix = Object.fromEntries(this.stems.map((stem) => [stem, { volume: 1, mute: false, solo: false, ...memory.get(this.videoId).mix?.[stem] }]));
       const rows = {};
       const apply = () => {
@@ -666,7 +718,7 @@
         for (const stem of this.stems) {
           const { volume, mute, solo: alone } = mix[stem];
           const level = mute || (solo && !alone) ? 0 : volume ** 2; // closer to how loudness is heard
-          player.setLevel(stem, level);
+          this.player?.setLevel(stem, level);
           rows[stem].row.classList.toggle('silent', !level);
           rows[stem].mute.setAttribute('aria-pressed', String(mute));
           rows[stem].solo.setAttribute('aria-pressed', String(alone));
@@ -677,7 +729,7 @@
       const change = (stem, changes) => { Object.assign(mix[stem], changes); apply(); };
       const keep = () => memory.set(this.videoId, { mix });
 
-      const length = () => player.audio.duration || video.duration || 1;
+      const length = () => this.player?.audio.duration || video.duration || 1;
       const head = el('i');
       const time = el('b');
       const ghost = el('i', { className: 'hover', hidden: true });
@@ -715,11 +767,9 @@
         }, canvas);
         const row = el('div', { className: 'stem' }, el('div', { className: 'controls' }, el('span', { className: 'name' }, name), save, solo, mute, slider), wave);
         row.style.setProperty('--color', color);
-        rows[stem] = { row, slider, mute, solo, canvas, peaks: peaks[stem], color };
+        rows[stem] = { row, slider, mute, solo, canvas, peaks: [0], color };
       }
 
-      const fact = (label, value) => value && el('span', { className: 'fact' }, el('small', {}, label), value);
-      this.facts.replaceChildren(...[fact('KEY', key), fact('BPM', bpm ? String(bpm) : '')].filter(Boolean));
       const mixer = el('div', { className: 'mixer' }, this.stems.map((stem) => rows[stem].row), el('div', { className: 'over' }, ghost, head, ghostTime, time));
       const remove = button('Delete stems', () => {
         // Asked in place: the second click does it.
@@ -734,9 +784,20 @@
       const note = el('div', { className: 'muted' });
       this.show(mixer);
       this.footer.replaceChildren(el('div', { className: 'actions' }, note, remove, reset));
+      this.applyMix = apply;
       apply();
 
       const draw = () => { for (const stem of this.stems) drawWave(rows[stem]); };
+      const fact = (label, value) => value && el('span', { className: 'fact' }, el('small', {}, label), value);
+      this.showAnalysis = ({ key, bpm, peaks }) => {
+        this.facts.replaceChildren(...[fact('KEY', key), fact('BPM', bpm ? String(bpm) : '')].filter(Boolean));
+        for (const stem of this.stems) {
+          rows[stem].peaks = peaks[stem];
+          rows[stem].canvas.width = 0; // drawn again
+        }
+        draw();
+      };
+      if (analysis) this.showAnalysis(analysis);
       const resized = new ResizeObserver(draw);
       resized.observe(mixer);
       let frame = 0;
@@ -745,10 +806,11 @@
         // YouTube can swap the element; start over with the new one.
         if (!video.isConnected) { cancelAnimationFrame(frame); return void this.restart(); }
         if (!adShowing()) put(head, time, video.currentTime);
-        const text = player.audio.error ? 'This browser can’t play the saved stems.'
+        const { player } = this;
+        const text = !player ? this.loading : player.audio.error ? 'This browser can’t play the saved stems.'
           : player.context.state !== 'running' ? 'Click anywhere on the page to hear the stems.'
             : !adShowing() && player.audio.duration && Math.abs(player.audio.duration - video.duration) > 3
-              ? `The stems are ${formatTime(player.audio.duration)} long and the video is ${formatTime(video.duration)}, so they may not line up.` : '';
+              ? `The stems are ${formatTime(player.audio.duration)} long and the video is ${formatTime(video.duration)}, so they may not line up.` : this.loading;
         if (note.textContent !== text) note.textContent = text;
       };
       tick();
@@ -786,6 +848,7 @@
     }
 
     clean() {
+      this.opening = null;
       for (const cleanup of this.cleanups.splice(0)) cleanup();
       this.player?.destroy();
       this.player = null;

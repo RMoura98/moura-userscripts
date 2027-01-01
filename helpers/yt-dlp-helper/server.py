@@ -41,7 +41,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2027-01-01.2"  # raise HELPER_VERSION in a userscript when it needs this version
+VERSION = "2027-01-01.3"  # raise HELPER_VERSION in a userscript when it needs this version
 FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
@@ -539,8 +539,11 @@ def find_stems(config, video_id):
                 details = json.load(file)
         except (OSError, ValueError):
             continue
-        if os.path.isfile(os.path.join(root, name, "stems.webm")):
-            return os.path.join(root, name), details
+        try:
+            details["size"] = os.path.getsize(os.path.join(root, name, "stems.webm"))
+        except OSError:
+            continue
+        return os.path.join(root, name), details
     return None, None
 
 
@@ -1455,12 +1458,28 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "Not found."})
             return
         with open(os.path.join(folder, "stems.webm"), "rb") as file:
-            self.send_response(200)
+            size = os.fstat(file.fileno()).st_size
+            # In parts, since userscript managers are slow to hand over one large file.
+            part = re.fullmatch(r"bytes=(\d{1,12})-(\d{1,12})", self.headers.get("Range", ""))
+            first, last = (int(part[1]), min(int(part[2]), size - 1)) if part else (0, size - 1)
+            if first > last:
+                self.reply(416, {"error": "That part isn't in the file."})
+                return
+            self.send_response(206 if part else 200)
             self.send_header("Content-Type", "audio/webm")
-            self.send_header("Content-Length", str(os.fstat(file.fileno()).st_size))
+            self.send_header("Content-Length", str(last - first + 1))
+            if part:
+                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            shutil.copyfileobj(file, self.wfile, 1 << 18)
+            file.seek(first)
+            left = last - first + 1
+            while left:
+                chunk = file.read(min(left, 1 << 18))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
 
     def find_job(self, action=""):
         match = re.fullmatch(r"/jobs/([0-9a-f]{16})" + action, self.path)

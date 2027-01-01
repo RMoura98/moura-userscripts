@@ -37,12 +37,11 @@ import tarfile
 import tempfile
 import threading
 import time
-import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2027-01-01"  # raise HELPER_VERSION in a userscript when it needs this version
+VERSION = "2027-01-01.2"  # raise HELPER_VERSION in a userscript when it needs this version
 FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
@@ -78,7 +77,7 @@ STEMS = {"music": "other", "vocals": "vocals", "bass": "bass", "drums": "drums"}
 STEMS_MAX_SECONDS = 1200  # longer ones need too much memory
 STEM_FILE_FORMATS = "mp3,wav,flac,ogg,mov,aac,aiff"  # for stems made elsewhere: no playlists, which can point to other files
 SPLITTER_DIR = os.path.join(HERE, "splitter")
-SPLITTER_PACKAGES = ["demucs==4.1.0", "numpy"]
+SPLITTER_PACKAGES = ["demucs==4.1.0", "numpy", "certifi"]
 SPLITTER_MODEL = "htdemucs"
 # uv installs the splitter with a Python of its own, since PyTorch doesn't support every version.
 UV_URL = "https://github.com/astral-sh/uv/releases/download/0.11.32/"
@@ -583,20 +582,28 @@ def splitter_env():
             "HF_HUB_DISABLE_TELEMETRY": "1", "PYTORCH_ENABLE_MPS_FALLBACK": "1", "PYTHONUTF8": "1"}
 
 
-def fetch_uv():
-    """Downloads uv into the splitter's folder and returns its path."""
+def uv_build():
     machine = {"amd64": "x86_64", "aarch64": "arm64"}.get(platform.machine().lower(), platform.machine().lower())
     build = UV_BUILDS.get((sys.platform, "x86_64" if WINDOWS else machine))
     if not build:
         raise ValueError("Splitting songs doesn't work on this kind of computer.")
-    with urllib.request.urlopen(UV_URL + build[0], timeout=60) as response:
-        data = response.read()
-    if hashlib.sha256(data).hexdigest() != build[1]:
-        raise ValueError("The splitter's installer didn't download correctly. Try again.")
+    return build
+
+
+def curl_program():
+    """Comes with Windows, macOS and nearly every Linux, and checks certificates the way the system does.
+    Python's own check on Windows fails when an expired certificate is left in the system's list."""
+    own = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "curl.exe")
+    return own if WINDOWS and os.path.exists(own) else shutil.which("curl") or "curl"
+
+
+def unpack_uv(archive, checksum):
+    """Takes uv out of its archive, once that's known to be the right one, and returns its path."""
+    with open(archive, "rb") as file:
+        if hashlib.sha256(file.read()).hexdigest() != checksum:
+            raise ValueError("The splitter's installer didn't download correctly. Try again.")
     program = "uv.exe" if WINDOWS else "uv"
-    archive, target = os.path.join(SPLITTER_DIR, build[0]), os.path.join(SPLITTER_DIR, program)
-    with open(archive, "wb") as file:
-        file.write(data)
+    target = os.path.join(SPLITTER_DIR, program)
     if archive.endswith(".zip"):
         with zipfile.ZipFile(archive) as pack:
             content = pack.read(next(name for name in pack.namelist() if name.rsplit("/", 1)[-1] == program))
@@ -617,6 +624,11 @@ def split_command(arguments):
     import torch
     from demucs.api import Separator
 
+    if WINDOWS:
+        # An expired certificate left in Windows' list breaks Python's own check, so use the usual public ones.
+        import ssl
+        import certifi
+        ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=certifi.where())
     if hasattr(os, "nice"):
         os.nice(5)  # the computer stays usable meanwhile
     separator = Separator(model=SPLITTER_MODEL, device="cpu")
@@ -925,20 +937,34 @@ class Job:
     def install_splitter(self):
         self.step = "Installing the splitter, just this once"
         shutil.rmtree(SPLITTER_DIR, ignore_errors=True)
-        os.makedirs(SPLITTER_DIR)
+        os.makedirs(SPLITTER_DIR, exist_ok=True)  # Windows keeps files that are in use
         env = {**splitter_env(), "UV_CACHE_DIR": os.path.join(SPLITTER_DIR, "cache"), "UV_PYTHON_INSTALL_DIR": os.path.join(SPLITTER_DIR, "python"),
                "UV_NO_CONFIG": "1", "UV_NO_PROGRESS": "1"}
-        uv, folder = fetch_uv(), os.path.join(SPLITTER_DIR, "env")
+        name, checksum = uv_build()
+        archive, folder = os.path.join(SPLITTER_DIR, name), os.path.join(SPLITTER_DIR, "env")
+        try:
+            code = self.run_program([curl_program(), "-fsSL", "--proto", "=https", "--retry", "3", "--connect-timeout", "30", "-o", archive, UV_URL + name])
+        except FileNotFoundError:
+            self.error = "Installing the splitter needs curl. Install it, then try again."
+            return 1
+        if code != 0:
+            if code is not None:
+                self.error = f"Couldn't download the splitter from github.com. Check your connection and try again. {self.last_line}"[:400]
+            return code
+        uv = unpack_uv(archive, checksum)
         # "auto" picks the build for this computer's graphics card, and the small one without it.
-        for command in ([uv, "venv", "--managed-python", "--python", "3.12", folder],
+        for command in ([uv, "venv", "--clear", "--managed-python", "--python", "3.12", folder],
                         [uv, "pip", "install", "--python", splitter_python(), "--torch-backend", "auto", *SPLITTER_PACKAGES],
                         [splitter_python(), os.path.abspath(__file__), "--split"]):
             if command[-1] == "--split":
                 self.step = "Downloading the splitter's model, just this once"
             code = self.run_program(command, env)
+            if code and command[0] == uv:
+                # uv brings its own certificates. Some antivirus programs and companies need the system's.
+                code = self.run_program(command, {**env, "UV_SYSTEM_CERTS": "1", "UV_NATIVE_TLS": "1"})
             if code != 0:
                 if code is not None:
-                    self.error = f"The splitter couldn't be installed. {self.last_line}"[:400]
+                    self.error = f"The splitter couldn't be installed. Check your connection and try again. {self.last_line}"[:400]
                 return code
         shutil.rmtree(os.path.join(SPLITTER_DIR, "cache"), ignore_errors=True)
         with open(os.path.join(SPLITTER_DIR, "ready"), "w", encoding="utf-8") as file:

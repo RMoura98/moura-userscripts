@@ -21,9 +21,18 @@ function Install-YtDlpHelper {
     $oldShortcut = Join-Path ([Environment]::GetFolderPath('Startup')) 'YouTube Downloader helper.lnk'
 
     function Stop-Helper {
-        Get-CimInstance Win32_Process -Filter "Name LIKE 'python%'" |
-            Where-Object { $_.CommandLine -and ($_.CommandLine.Contains($server) -or $_.CommandLine.Contains($oldDir)) } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        # Also the programs it runs, since Windows can't replace a file that's in use.
+        Get-CimInstance Win32_Process | Where-Object {
+            ($_.Name -like 'python*' -and ($_.CommandLine -like '*\yt-dlp-helper\server.py*' -or $_.CommandLine -like '*\moura-youtube-downloader\*')) -or
+            $_.ExecutablePath -like '*\yt-dlp-helper\*' -or $_.ExecutablePath -like '*\moura-youtube-downloader\*'
+        } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    }
+
+    # The version of the helper that answers the browser, or nothing. Waits for it to start.
+    function Get-RunningVersion($port) {
+        foreach ($try in 1..20) {
+            try { return (Invoke-RestMethod "http://127.0.0.1:$port/hello" -Headers @{ 'X-Moura-Helper' = '1' } -TimeoutSec 3).version } catch { Start-Sleep -Milliseconds 500 }
+        }
     }
 
     # The full path of a working Python 3, or nothing. The Microsoft Store placeholder prints no path.
@@ -106,9 +115,18 @@ function Install-YtDlpHelper {
     $link.Save()
     Start-Process $pythonw -ArgumentList "`"$server`"" -WorkingDirectory $dir -WindowStyle Hidden
 
+    # An older copy that kept running would hold the port, and the browser would go on asking for this update.
+    $version = [regex]::Match((Get-Content $server -Raw), '(?m)^VERSION = "([^"]+)"').Groups[1].Value
+    $port = (Get-Content (Join-Path $dir 'config.json') -Raw | ConvertFrom-Json).port
+    $running = Get-RunningVersion $port
+    if ($running -ne $version) {
+        if ($running) { throw "An older helper ($running) is still running, so $version could not start. Restart your computer, then run this command again." }
+        throw "The helper was installed, but it does not answer. Restart your computer, then run this command again."
+    }
+
     Set-Clipboard $token
     Write-Host ''
-    Write-Host 'yt-dlp Helper is installed and running.'
+    Write-Host "yt-dlp Helper $version is installed and running."
     Write-Host 'Go back to the download dialog in your browser and press Connect.'
     Write-Host ''
     Write-Host 'If there is no Connect button, paste this token there instead, and keep it private (it is on your clipboard too):'

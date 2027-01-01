@@ -3,35 +3,35 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Stems](#youtube-stems) | Splits a song into vocals, drums, bass and music, with a mixer under the video, or on top of it, that remembers them | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-stems.user.js) | 2027-01-01 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Stems](#youtube-stems) | Splits a song into vocals, drums, bass and music, with a mixer under the video, or on top of it, that remembers them | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-stems.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/614281)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Stems_%E2%80%93_split_a_song_into_vocals%2C_drums%2C_bass_and_music) | 2027-01-01 |
 | ✅ | [![Claude](https://www.google.com/s2/favicons?sz=12&domain=claude.ai) Claude Browser Tag](#claude-browser-tag) | Highlights the browser you're in when Claude asks which connected Chrome to use | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-browser-tag.user.js) | 2026-12-30 |
 | ✅ | [![Sonarr](https://www.google.com/s2/favicons?sz=12&domain=sonarr.tv) Sonarr & Radarr Toolkit](#sonarr--radarr-toolkit) | Search results as each indexer answers, compared with what you have, plus Ctrl+K quick search, copy magnet, a fixer for stuck downloads, and why something is missing | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-radarr-toolkit.user.js) | 2026-12-26 |
-| ✅ | [![TikTok](https://www.google.com/s2/favicons?sz=12&domain=tiktok.com) TikTok Downloader](#tiktok-downloader) | Adds a Save button for videos without a watermark and photo posts, plus best quality, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js) | 2026-12-26 |
-| ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Downloader](#instagram-downloader) | Adds a Download button to posts and reels: photos, videos and carousels, plus 1080p, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js) | 2026-12-26 |
-| ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Seek Bar](#instagram-seek-bar) | Adds a progress bar to reels and videos that you can click or drag to jump around | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-seek-bar.user.js) | 2026-12-25 |
+| ✅ | [![TikTok](https://www.google.com/s2/favicons?sz=12&domain=tiktok.com) TikTok Downloader](#tiktok-downloader) | Adds a Save button for videos without a watermark and photo posts, plus best quality, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/612994)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/TikTok_Downloader_%E2%80%93_save_videos_and_photos_without_a_watermark) | 2026-12-26 |
+| ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Downloader](#instagram-downloader) | Adds a Download button to posts and reels: photos, videos and carousels, plus 1080p, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/612993)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/Instagram_Downloader_%E2%80%93_save_photos%2C_reels_and_carousels) | 2026-12-26 |
+| ✅ | [![Instagram](https://www.google.com/s2/favicons?sz=12&domain=instagram.com) Instagram Seek Bar](#instagram-seek-bar) | Adds a progress bar to reels and videos that you can click or drag to jump around | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-seek-bar.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/612959)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/Instagram_Seek_Bar_%E2%80%93_scrub_through_reels_and_videos) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Queue](#youtube-queue) | Middle-click videos into a queue that syncs between your devices, instead of piling up tabs | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-queue.user.js) | 2026-12-26 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Shorts Remix](#youtube-hide-shorts-remix) | Hides the Remix button on Shorts | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-shorts-remix.user.js) | 2026-12-24 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-26 |
-| ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-25 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) | 2026-12-19 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-25 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to notifications and to hover previews in feeds | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-26 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) | 2026-12-25 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar (videos and Shorts), with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-30 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) | 2026-12-25 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js) | 2026-12-25 |
-| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button (your repos, or every repo via a menu toggle), or makes Fork itself open the list | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js) | 2026-12-25 |
-| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Stargazers button](#github-stargazers-button) | Adds a stargazers icon button inside the Star button group on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-stargazers-button.user.js) | 2026-12-25 |
-| ✅ | [![Riverside](https://www.google.com/s2/favicons?sz=12&domain=riverside.com) Riverside Copy Transcript](#riverside-copy-transcript) | Adds a button to the Riverside editor that copies the full transcript to the clipboard | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js) | 2026-11-19 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Shorts Remix](#youtube-hide-shorts-remix) | Hides the Remix button on Shorts | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-shorts-remix.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/612798)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Hide_Shorts_Remix_%E2%80%93_no_Remix_button_on_Shorts) | 2026-12-24 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/612765)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Downloader_%E2%80%93_download_videos_from_YouTubes_own_Download_button) | 2026-12-26 |
+| ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611932)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/Gemini_Message_Timestamps_%E2%80%93_see_when_each_message_was_sent) | 2026-12-25 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611929)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Hover_Stills_%E2%80%93_still_frames_instead_of_autoplay_on_hover) | 2026-12-19 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611928)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Fit_to_Screen_%E2%80%93_fill_the_player%2C_no_black_bars) | 2026-12-25 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to notifications and to hover previews in feeds | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611927)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Notification_Queue_%E2%80%93_Add_to_queue_on_notifications_and_hover_previews) | 2026-12-26 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611924)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Hide_Members-Only_%E2%80%93_hide_Members_only_and_Members_first_videos) | 2026-12-25 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar (videos and Shorts), with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611911)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Comment_Timestamps_%E2%80%93_comment_markers_on_the_progress_bar) | 2026-12-30 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Watch Later button](#youtube-watch-later-button) | Adds or removes the video from Watch Later in one click | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611912)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Watch_Later_button_%E2%80%93_one-click_save_under_the_video) | 2026-12-25 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube English SRT](#youtube-english-srt) | Adds a button that downloads a video's English subtitles as an .srt file | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611913)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_English_SRT_%E2%80%93_one-click_English_subtitles_download) | 2026-12-25 |
+| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Forks button](#github-forks-button) | Adds a forks-list icon button joined to the Fork button (your repos, or every repo via a menu toggle), or makes Fork itself open the list | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611915)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/GitHub_Forks_Button_%E2%80%93_one-click_forks_list_next_to_Fork) | 2026-12-25 |
+| ✅ | [![GitHub](https://www.google.com/s2/favicons?sz=12&domain=github.com) GitHub Stargazers button](#github-stargazers-button) | Adds a stargazers icon button inside the Star button group on repos you administer | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-stargazers-button.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611916)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/GitHub_Stargazers_Button_%E2%80%93_one-click_stargazers_in_the_Star_group) | 2026-12-25 |
+| ✅ | [![Riverside](https://www.google.com/s2/favicons?sz=12&domain=riverside.com) Riverside Copy Transcript](#riverside-copy-transcript) | Adds a button to the Riverside editor that copies the full transcript to the clipboard | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611918)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/Riverside_Copy_Transcript_%E2%80%93_one-click_transcript_to_clipboard) | 2026-11-19 |
 | ✅ | [![Rails](https://www.google.com/s2/favicons?sz=12&domain=rubyonrails.org) Mini Profiler fade](#mini-profiler-fade) | Dims the rack-mini-profiler badge on localhost:3000 | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mini-profiler-fade.user.js) | 2026-11-17 |
-| ✅ | [![Google Flights](https://www.google.com/s2/favicons?sz=12&domain=flights.google.com) Google Flights price per person](#google-flights-price-per-person) | Hover a total price to see it split per passenger | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js) | 2026-11-23 |
-| ✅ | [![MyAnimeList](https://www.google.com/s2/favicons?sz=12&domain=myanimelist.net) MAL Seasonal Tab Opener](#mal-seasonal-tab-opener) | Opens every anime (or only the new first seasons) from the home page seasonal widget in background tabs, inside your Chrome tab group | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js) | 2026-12-20 |
-| ✅ | [![Trakt](https://www.google.com/s2/favicons?sz=12&domain=trakt.tv) Trakt & MAL → Sonarr / Radarr / Jellyfin](#trakt--mal--sonarr--radarr--jellyfin) | Follow, monitor and search in Sonarr/Radarr from Trakt and MyAnimeList, plus a Jellyfin link | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-arr-jellyfin.user.js) | 2026-11-18 |
+| ✅ | [![Google Flights](https://www.google.com/s2/favicons?sz=12&domain=flights.google.com) Google Flights price per person](#google-flights-price-per-person) | Hover a total price to see it split per passenger | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611914)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/Google_Flights_price_per_person_%E2%80%93_hover_a_price_to_see_it_split_per_passenger) | 2026-11-23 |
+| ✅ | [![MyAnimeList](https://www.google.com/s2/favicons?sz=12&domain=myanimelist.net) MAL Seasonal Tab Opener](#mal-seasonal-tab-opener) | Opens every anime (or only the new first seasons) from the home page seasonal widget in background tabs, inside your Chrome tab group | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611919)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/MAL_Seasonal_Tab_Opener_%E2%80%93_open_every_seasonal_anime_at_once) | 2026-12-20 |
+| ✅ | [![Trakt](https://www.google.com/s2/favicons?sz=12&domain=trakt.tv) Trakt & MAL → Sonarr / Radarr / Jellyfin](#trakt--mal--sonarr--radarr--jellyfin) | Follow, monitor and search in Sonarr/Radarr from Trakt and MyAnimeList, plus a Jellyfin link | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-arr-jellyfin.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611920)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/Trakt_MAL_%E2%86%92_Sonarr_Radarr_Jellyfin_%E2%80%93_manage_your_library_from_Trakt_and_MyAnimeList) | 2026-11-18 |
 | ✅ | [![Claude](https://www.google.com/s2/favicons?sz=12&domain=claude.ai) Claude.ai login email autofill](#claudeai-login-email-autofill) | Prefills your email on the Claude.ai login page (email set from the Tampermonkey menu) | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-login-email-autofill.user.js) | 2026-11-17 |
 | ✅ | [![Allianz Care](https://www.google.com/s2/favicons?sz=12&domain=allianzcare.com) Allianz Care timeout redirect](#allianz-care-timeout-redirect) | Skips the MyHealth session-timeout login page and goes back to the home page | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/allianz-timeout-redirect.user.js) | 2026-11-17 |
-| ✅ | [![W2G](https://www.google.com/s2/favicons?sz=12&domain=w2g.tv) W2G Watchdog](#w2g-watchdog) | Live memory/lag/connection stats for Watch2Gether rooms, plus safe auto-reload | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js) | 2026-12-10 |
+| ✅ | [![W2G](https://www.google.com/s2/favicons?sz=12&domain=w2g.tv) W2G Watchdog](#w2g-watchdog) | Live memory/lag/connection stats for Watch2Gether rooms, plus safe auto-reload | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/611917)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/W2G_Watchdog_%E2%80%93_memory_guard%2C_live_stats_safe_auto-reload) | 2026-12-10 |
 | ✅ | [![Telegram](https://www.google.com/s2/favicons?sz=12&domain=telegram.org) Telegram auto-close chat](#telegram-auto-close-chat) | Closes the open chat and returns to the chat list when you leave the tab | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/telegram-auto-close-chat.user.js) | 2026-11-17 |
-| ✅ | [![ultimate-guitar](https://www.google.com/s2/favicons?sz=12&domain=ultimate-guitar.com) Ultimate Guitar inline chords](#ultimate-guitar-inline-chords) | Replaces the chord labels with inline chords | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js) | 2026-10-07 |
+| ✅ | [![ultimate-guitar](https://www.google.com/s2/favicons?sz=12&domain=ultimate-guitar.com) Ultimate Guitar inline chords](#ultimate-guitar-inline-chords) | Replaces the chord labels with inline chords | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js)<br>[Greasy Fork](https://greasyfork.org/en/scripts/495076)<br>[OpenUserJS](https://openuserjs.org/scripts/RMoura98/Ultimate_Guitar_Inline_Chords) | 2026-10-07 |
 | ❌ | [![Trakt](https://www.google.com/s2/favicons?sz=12&domain=trakt.tv) Trakt dashboard multiple rows](#trakt-dashboard-multiple-rows) | Retired: Trakt's old dashboard now redirects to app.trakt.tv | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-dashboard-multiple-rows.user.js) | 2025-10-04 |
 
 ## W2G Watchdog
@@ -47,7 +47,7 @@ Long-running Watch2Gether rooms get heavy and sluggish over time. This keeps an 
 
 Only runs inside rooms (`w2g.tv/*/room/...`). Thresholds live in the `CFG` block at the top of the script.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/w2g-watchdog.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611917) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/W2G_Watchdog_%E2%80%93_memory_guard%2C_live_stats_safe_auto-reload)
 
 | Before | After |
 |--------|-------|
@@ -57,7 +57,7 @@ Only runs inside rooms (`w2g.tv/*/room/...`). Thresholds live in the `CFG` block
 
 Replaces the chord labels with inline chords.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/ultimate-guitar-inline-chords.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/495076) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/Ultimate_Guitar_Inline_Chords)
 
 
 | Before | After |
@@ -119,7 +119,7 @@ Jellyfin is matched by TVDB/TMDB id first, then by exact name and year, so libra
 
 Nothing personal is stored in the script: set the Sonarr, Radarr and Jellyfin URLs and API keys from the Tampermonkey menu (or **Settings** on either site). **↻ Refresh caches** in the menu clears the cached ID matches and Jellyfin index. Failed requests are logged to the console under `[arr-jellyfin]`, with keys masked.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-arr-jellyfin.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/trakt-arr-jellyfin.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611920) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/Trakt_MAL_%E2%86%92_Sonarr_Radarr_Jellyfin_%E2%80%93_manage_your_library_from_Trakt_and_MyAnimeList)
 
 **Trakt**
 
@@ -141,7 +141,7 @@ Adds two links next to "View More" in the seasonal anime widget on the MyAnimeLi
 - **Open First Seasons** opens only the new shows: entries with no prequel or parent story on MAL, so sequels, new parts and spin-offs are skipped. Entries are checked in the background when the page loads and remembered, so the click is instant.
 - When the MAL tab is in a Chrome tab group, the new tabs open inside that group, in the widget's order.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/mal-seasonal-tab-opener.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611919) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/MAL_Seasonal_Tab_Opener_%E2%80%93_open_every_seasonal_anime_at_once)
 
 | Before | After |
 |--------|-------|
@@ -151,7 +151,7 @@ Adds two links next to "View More" in the seasonal anime widget on the MyAnimeLi
 
 Google Flights shows the total for all passengers. When you search for more than one passenger, hover any price to see what it comes to per person (for example "€153 per person (2 passengers)") in a tooltip styled like Google's own. Works with prices shown in euros.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/google-flights-price-per-person.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611914) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/Google_Flights_price_per_person_%E2%80%93_hover_a_price_to_see_it_split_per_passenger)
 
 | Before | After |
 |--------|-------|
@@ -171,7 +171,7 @@ Adds a **Copy transcript** button (next to Comments) in the [Riverside](https://
 - Copies the full recorded transcript, including any parts cut in the edit.
 - Also available from the Tampermonkey menu → "Copy transcript".
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/riverside-copy-transcript.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611918) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/Riverside_Copy_Transcript_%E2%80%93_one-click_transcript_to_clipboard)
 
 ## GitHub Stargazers button
 
@@ -180,7 +180,7 @@ Adds a small icon button with the people icon to the repository header, between 
 - By default it only appears on repositories where you can see the **Settings** tab, so it stays out of the way on other people's repos. Turn on **Show on all repos** in the Tampermonkey menu to get it on every repo.
 - Keeps working through GitHub's in-page navigation and stays visible on narrow screens.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-stargazers-button.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-stargazers-button.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611916) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/GitHub_Stargazers_Button_%E2%80%93_one-click_stargazers_in_the_Star_group)
 
 | Before | After |
 |--------|-------|
@@ -198,7 +198,7 @@ Options in the userscript manager's menu, both off by default:
 - **Show on all repos** – works on every repository, not just the ones you can administer.
 - **Override Fork button (opens forks list)** – removes the extra icon and makes the **Fork** button itself, count included, open the forks list. The button then reads **Forks**. Ctrl/Cmd+click or middle-click opens it in a new tab. The ▾ and the keyboard still trigger GitHub's own action.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/github-forks-button.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611915) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/GitHub_Forks_Button_%E2%80%93_one-click_forks_list_next_to_Fork)
 
 | Before | After |
 |--------|-------|
@@ -212,7 +212,7 @@ Adds a subtitles button next to **Save** under YouTube videos, styled like YouTu
 - If captions are off, they may flash on for a moment while the subtitles load, then go back to how they were.
 - The button is hidden on videos without subtitles.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-english-srt.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611913) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_English_SRT_%E2%80%93_one-click_English_subtitles_download)
 
 | Before | After |
 |--------|-------|
@@ -226,7 +226,7 @@ Adds a clock button next to **Save** under YouTube videos, styled like YouTube's
 - Shows YouTube's own "Saved to Watch later" / "Removed from Watch later" messages.
 - Only appears when you're signed in.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-watch-later-button.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611912) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Watch_Later_button_%E2%80%93_one-click_save_under_the_video)
 
 | Before | After |
 |--------|-------|
@@ -259,7 +259,7 @@ On **Shorts**, open the Short's ⋮ menu and pick **Comment timestamps** (under 
 |-----------|-----------------------------|
 | ![Gear menu](previews/youtube-comment-timestamps-gear-menu.png) | ![Settings](previews/youtube-comment-timestamps-settings.png) |
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611911) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Comment_Timestamps_%E2%80%93_comment_markers_on_the_progress_bar)
 
 | Before | After |
 |--------|-------|
@@ -278,7 +278,7 @@ Hides videos with YouTube's **Members only** or **Members first** badge, so chan
 - Pure CSS, applied before the page renders, so hidden videos never flash in, and the grid closes up around them.
 - A channel's own **Members-only videos** playlist is left alone, since you opened it on purpose.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611924) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Hide_Members-Only_%E2%80%93_hide_Members_only_and_Members_first_videos)
 
 | Before | After |
 |--------|-------|
@@ -296,7 +296,7 @@ Adds YouTube's **Add to queue** button where YouTube leaves it out, so you can q
 
 ![Queue button on a hover preview](previews/youtube-notification-queue-preview.png)
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611927) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Notification_Queue_%E2%80%93_Add_to_queue_on_notifications_and_hover_previews)
 
 | Before | After |
 |--------|-------|
@@ -313,7 +313,7 @@ Adds a **Fill screen** button to the YouTube player in full screen, next to the 
 - Your choice is remembered across videos and visits.
 - Turns itself off on the end screen, so the end cards still fit.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611928) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Fit_to_Screen_%E2%80%93_fill_the_player%2C_no_black_bars)
 
 | Before | After |
 |--------|-------|
@@ -328,7 +328,7 @@ Stops YouTube from playing videos when you hover their thumbnails, and shows sti
 - Works on Home, Subscriptions, search, channel pages and the suggestions next to a video. Shorts are left alone.
 - If you also use YouTube Notification Queue, its hover-preview button won't show (there's no hover player any more); the notifications button still works.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611929) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Hover_Stills_%E2%80%93_still_frames_instead_of_autoplay_on_hover)
 
 | Before | After |
 |--------|-------|
@@ -344,7 +344,7 @@ Shows when each message in a Gemini chat was sent: the date and time sit under y
 
 *(Message text is blurred in the screenshots.)*
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/611932) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/Gemini_Message_Timestamps_%E2%80%93_see_when_each_message_was_sent)
 
 | Before | After |
 |--------|-------|
@@ -405,7 +405,7 @@ irm https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yt
 
 Only download videos you have the right to save; YouTube's terms don't allow downloads outside its own features.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/612765) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Downloader_%E2%80%93_download_videos_from_YouTubes_own_Download_button)
 
 | Before | After |
 |--------|-------|
@@ -418,7 +418,7 @@ Hides the **Remix** button from the action bar next to YouTube Shorts. The other
 - Spots the button by its icon, not just its text, so it works with YouTube in any language.
 - Pure CSS, applied before the page renders, so the button never flashes in.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-shorts-remix.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-shorts-remix.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/612798) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Hide_Shorts_Remix_%E2%80%93_no_Remix_button_on_Shorts)
 
 | Before | After |
 |--------|-------|
@@ -468,7 +468,7 @@ Instagram on the web has no way to skip around in a video. This adds a thin whit
 - With the bar focused (Tab), the left and right arrow keys jump 5 seconds.
 - Stories are left alone, since they have their own progress line.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-seek-bar.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-seek-bar.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/612959) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/Instagram_Seek_Bar_%E2%80%93_scrub_through_reels_and_videos)
 
 | Before | After |
 |--------|-------|
@@ -494,7 +494,7 @@ If the helper is already on your computer for another script, **More options…*
 
 - The first time you save a whole carousel, Chrome may ask to allow multiple downloads.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/instagram-downloader.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/612993) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/Instagram_Downloader_%E2%80%93_save_photos%2C_reels_and_carousels)
 
 ![Download options](previews/instagram-downloader-options.png)
 
@@ -512,7 +512,7 @@ Adds a **Save** button under **Share** on TikTok, copied from TikTok's own butto
 
 **With [yt-dlp Helper](#yt-dlp-helper) (optional):** TikTok often keeps its largest version in a format many apps can't play. With the helper, **Download video** saves that one as an MP4 that plays everywhere, and **More options…** adds quality, cuts, GIFs up to 30 seconds, and MP3 or M4A audio. The script hands the video to the helper itself, so TikTok's cookies never leave your browser.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/612994) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/TikTok_Downloader_%E2%80%93_save_videos_and_photos_without_a_watermark)
 
 ![Download options](previews/tiktok-downloader-options.png)
 
@@ -656,7 +656,7 @@ The code of [the helper](https://github.com/RMoura98/moura-userscripts/blob/main
 
 Only split songs you have the right to use; the stems have the same copyright as the song.
 
-[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-stems.user.js)
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-stems.user.js) · [Greasy Fork](https://greasyfork.org/en/scripts/614281) · [OpenUserJS](https://openuserjs.org/scripts/RMoura98/YouTube_Stems_%E2%80%93_split_a_song_into_vocals%2C_drums%2C_bass_and_music)
 
 | Before | After |
 |--------|-------|

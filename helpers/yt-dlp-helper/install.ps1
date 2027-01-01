@@ -1,5 +1,5 @@
-# Installs (or updates) yt-dlp Helper, for the YouTube, Instagram and TikTok Downloader
-# userscripts, on Windows.
+# Installs (or updates) yt-dlp Helper, for the YouTube, Instagram and TikTok Downloader and
+# YouTube Stems userscripts, on Windows.
 # No administrator rights needed.
 #
 #   Install or update:  irm https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yt-dlp-helper/install.ps1 | iex

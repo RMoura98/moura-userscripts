@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""yt-dlp Helper, for the YouTube, Instagram and TikTok Downloader userscripts.
+"""yt-dlp Helper, for the YouTube, Instagram and TikTok Downloader and YouTube Stems userscripts.
 
 Listens on 127.0.0.1 only. Runs yt-dlp for YouTube, and ffmpeg for Instagram's files
 and for files the userscript hands over. Every request needs the
@@ -11,13 +11,18 @@ token by asking to connect, which you approve in a pop-up on this computer.
 
 Works on macOS, Windows and Linux with only the standard library. Needs yt-dlp, ffmpeg and
 a JavaScript runtime (Deno), either on the PATH or in a "bin" folder next to this file.
+
+Splitting songs into stems needs Demucs, which is large. The helper installs it in a "splitter"
+folder next to this file the first time someone splits a song, and never otherwise.
 """
 
 import ctypes
 import glob
+import hashlib
 import hmac
 import json
 import os
+import platform
 import re
 import secrets
 import select
@@ -28,21 +33,24 @@ import socket
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
+import urllib.request
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2026-12-25.3"  # raise HELPER_VERSION in a userscript when it needs this version
-FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser"]  # lets the userscript tell when this file needs updating
+VERSION = "2027-01-01"  # raise HELPER_VERSION in a userscript when it needs this version
+FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
 MAX_RUNNING = 4
 KEEP_FINISHED_SECONDS = 6 * 3600
 NAME = "yt-dlp Helper"
-APPS = {"YouTube Downloader", "Instagram Downloader", "TikTok Downloader"}  # who may ask to connect
+APPS = {"YouTube Downloader", "Instagram Downloader", "TikTok Downloader", "YouTube Stems"}  # who may ask to connect
 ASK_SECONDS = 90  # how long the pop-up waits
 MAX_FILE_BYTES = 1024 ** 3
 KEEP_FILE_SECONDS = 3600  # for files handed over and never used
@@ -65,6 +73,22 @@ GIF_MAX_SECONDS = 30
 MEDIA_HOST = re.compile(r"(?:[a-z0-9-]+\.)+(?:fbcdn\.net|cdninstagram\.com)")
 FILE_ID = re.compile(r"[0-9a-f]{16}")
 MEDIA_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}")
+# Stems, in the order they're kept and shown, and which of Demucs' parts each one is.
+STEMS = {"music": "other", "vocals": "vocals", "bass": "bass", "drums": "drums"}
+STEMS_MAX_SECONDS = 1200  # longer ones need too much memory
+STEM_FILE_FORMATS = "mp3,wav,flac,ogg,mov,aac,aiff"  # for stems made elsewhere: no playlists, which can point to other files
+SPLITTER_DIR = os.path.join(HERE, "splitter")
+SPLITTER_PACKAGES = ["demucs==4.1.0", "numpy"]
+SPLITTER_MODEL = "htdemucs"
+# uv installs the splitter with a Python of its own, since PyTorch doesn't support every version.
+UV_URL = "https://github.com/astral-sh/uv/releases/download/0.11.32/"
+UV_BUILDS = {  # file, and its SHA-256
+    ("darwin", "x86_64"): ("uv-x86_64-apple-darwin.tar.gz", "77f5ca26c0de20e992a3677a174fe1121ee25c36f9b1434a863f75bf077a05eb"),
+    ("darwin", "arm64"): ("uv-aarch64-apple-darwin.tar.gz", "ed336d0ba49db8ef89b2b41fffa372ce63bd032f22a56f001c265891aec32829"),
+    ("linux", "x86_64"): ("uv-x86_64-unknown-linux-gnu.tar.gz", "aab924fd522efd06f1c5f3b93a243864fc453132c94b2dc49f1371b528a4b967"),
+    ("linux", "arm64"): ("uv-aarch64-unknown-linux-gnu.tar.gz", "4d4fa08d95b06642e5800df6a22bd71455f23f988269e18da2847971d8c0bf31"),
+    ("win32", "x86_64"): ("uv-x86_64-pc-windows-msvc.zip", "acfde570451cfdb8689fa159a138ee805ba4e241c466432750302c86254b0984"),
+}
 
 
 # --- Config ------------------------------------------------------------------
@@ -371,7 +395,10 @@ def validate_media(media):
 def validate(body):
     if not isinstance(body, dict):
         raise ValueError("Expected a JSON object.")
-    return {**validate_options(body), "browser": body.get("browser") is True}
+    options = validate_options(body)
+    # Stems are kept for the mixer. Only saving one of them makes a file for the browser.
+    wanted = "stems" not in options or "save" in options["stems"]
+    return {**options, "browser": wanted and body.get("browser") is True}
 
 
 def validate_options(body):
@@ -382,6 +409,8 @@ def validate_options(body):
         if not isinstance(video_id, str) or not VIDEO_ID.fullmatch(video_id):
             raise ValueError("That isn't a valid video ID.")
         options = {"videoId": video_id}
+        if body.get("stems") is not None:
+            return {**options, "stems": validate_stems(body)}
     for key in ("start", "end", "duration"):
         value = body.get(key)
         if value is None:
@@ -491,6 +520,153 @@ def build_media_command(options, target):
     return command + ["-movflags", "+faststart", target]
 
 
+# --- Stems -------------------------------------------------------------------
+
+
+def stems_root(config):
+    return os.path.join(os.path.expanduser(config["download_dir"]), "YouTube Stems")
+
+
+def find_stems(config, video_id):
+    """(folder, details) of a video's saved stems, or (None, None). Folders are called "Title [id]"."""
+    root = stems_root(config)
+    try:
+        names = [name for name in os.listdir(root) if name.endswith(f"[{video_id}]")]
+    except OSError:
+        return None, None
+    for name in names:
+        try:
+            with open(os.path.join(root, name, "stems.json"), encoding="utf-8") as file:
+                details = json.load(file)
+        except (OSError, ValueError):
+            continue
+        if os.path.isfile(os.path.join(root, name, "stems.webm")):
+            return os.path.join(root, name), details
+    return None, None
+
+
+def delete_stems(config, video_id):
+    folder, _ = find_stems(config, video_id)
+    if not folder:
+        return False
+    remove_file(os.path.join(folder, "stems.json"))
+    remove_file(os.path.join(folder, "stems.webm"))
+    try:
+        os.rmdir(folder)  # stays if there's anything else in it
+    except OSError:
+        pass
+    return True
+
+
+def safe_name(text):
+    """A title as a file name that works on every system, at most 150 bytes long."""
+    text = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', "_", text).encode("utf-8", "ignore")[:150].decode("utf-8", "ignore")
+    return text.strip(" .") or "Video"
+
+
+def splitter_python():
+    return os.path.join(SPLITTER_DIR, "env", *(("Scripts", "python.exe") if WINDOWS else ("bin", "python")))
+
+
+def splitter_ready():
+    """The marker is written last, so a stopped installation doesn't count."""
+    try:
+        with open(os.path.join(SPLITTER_DIR, "ready"), encoding="utf-8") as file:
+            return file.read() == " ".join(SPLITTER_PACKAGES) and os.path.exists(splitter_python())
+    except OSError:
+        return False
+
+
+def splitter_env():
+    """Keeps everything the splitter downloads in its own folder."""
+    return {**os.environ, "TORCH_HOME": os.path.join(SPLITTER_DIR, "models"), "HF_HOME": os.path.join(SPLITTER_DIR, "models"),
+            "HF_HUB_DISABLE_TELEMETRY": "1", "PYTORCH_ENABLE_MPS_FALLBACK": "1", "PYTHONUTF8": "1"}
+
+
+def fetch_uv():
+    """Downloads uv into the splitter's folder and returns its path."""
+    machine = {"amd64": "x86_64", "aarch64": "arm64"}.get(platform.machine().lower(), platform.machine().lower())
+    build = UV_BUILDS.get((sys.platform, "x86_64" if WINDOWS else machine))
+    if not build:
+        raise ValueError("Splitting songs doesn't work on this kind of computer.")
+    with urllib.request.urlopen(UV_URL + build[0], timeout=60) as response:
+        data = response.read()
+    if hashlib.sha256(data).hexdigest() != build[1]:
+        raise ValueError("The splitter's installer didn't download correctly. Try again.")
+    program = "uv.exe" if WINDOWS else "uv"
+    archive, target = os.path.join(SPLITTER_DIR, build[0]), os.path.join(SPLITTER_DIR, program)
+    with open(archive, "wb") as file:
+        file.write(data)
+    if archive.endswith(".zip"):
+        with zipfile.ZipFile(archive) as pack:
+            content = pack.read(next(name for name in pack.namelist() if name.rsplit("/", 1)[-1] == program))
+    else:
+        with tarfile.open(archive) as pack:
+            content = pack.extractfile(next(item for item in pack.getmembers() if item.name.rsplit("/", 1)[-1] == program)).read()
+    with open(target, "wb") as file:
+        file.write(content)
+    os.chmod(target, 0o755)
+    remove_file(archive)
+    return target
+
+
+def split_command(arguments):
+    """Runs in the splitter's own Python: --split <input> <output>, both raw 44.1 kHz floats, the
+    output with two channels per stem. Without files, it only fetches the model."""
+    import numpy  # pylint: disable=import-outside-toplevel
+    import torch
+    from demucs.api import Separator
+
+    if hasattr(os, "nice"):
+        os.nice(5)  # the computer stays usable meanwhile
+    separator = Separator(model=SPLITTER_MODEL, device="cpu")
+    if not arguments:
+        return
+    audio = torch.from_numpy(numpy.fromfile(arguments[0], dtype="<f4").reshape(-1, 2).T.copy())
+
+    def report(progress):
+        if progress["state"] == "end" and progress["audio_length"]:
+            print(f"MOURA_SPLIT {progress['segment_offset'] / progress['audio_length']:.3f}", flush=True)
+
+    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+    separator.update_parameter(device=device, callback=report)
+    try:
+        _, parts = separator.separate_tensor(audio)
+    except Exception:  # such as a graphics card with too little memory
+        if device == "cpu":
+            raise
+        separator.update_parameter(device="cpu")
+        _, parts = separator.separate_tensor(audio)
+    mixed = numpy.concatenate([parts[part].cpu().numpy() for part in STEMS.values()])
+    mixed.T.astype("<f4").tofile(arguments[1])
+
+
+def validate_stems(body):
+    """{"split": true}, {"files": {stem: handed-over file}, "title"} or {"save": stem}."""
+    stems = body["stems"]
+    if not isinstance(stems, dict):
+        raise ValueError("That isn't a valid request.")
+    if stems.get("split") is True:
+        return {"split": True}
+    if stems.get("save") is not None:
+        if not isinstance(stems["save"], str) or stems["save"] not in STEMS:
+            raise ValueError("Unknown stem.")
+        return {"save": stems["save"]}
+    files = stems.get("files")
+    if not isinstance(files, dict) or len(files) < 2 or not all(name in STEMS for name in files):
+        raise ValueError("Choose at least two stems.")
+    if not all(isinstance(key, str) and FILE_ID.fullmatch(key) for key in files.values()) or len(set(files.values())) < len(files):
+        raise ValueError("That isn't a valid file.")
+    if not isinstance(stems.get("title"), str) or len(stems["title"]) > 500:
+        raise ValueError("That isn't a valid title.")
+    return {"files": {name: files[name] for name in STEMS if name in files}, "title": stems["title"]}
+
+
+# One Opus track holds every stem, two channels each, so a browser plays them in step. Mapping
+# family 255 keeps the channels apart instead of treating them as surround sound.
+STEMS_ENCODING = ["-ar", "48000", "-c:a", "libopus", "-mapping_family", "255"]
+
+
 def remove_file(path):
     try:
         os.remove(path)
@@ -506,6 +682,8 @@ def number(text):
 
 
 class Job:
+    splitting = threading.Lock()  # one at a time, since each uses most of the computer
+
     def __init__(self, options, config):
         self.id = secrets.token_hex(8)
         self.options = options
@@ -522,7 +700,7 @@ class Job:
         self.picked_up = False  # the browser asked for it
         self.changed = threading.Condition()  # tells when either of those changes, or the job ends
         self.sent = None  # whether the browser got all of it
-        self.state = "starting"  # starting, downloading, cutting, converting, processing, done, error, cancelled
+        self.state = "starting"  # starting, downloading, cutting, converting, splitting, processing, done, error, cancelled
         self.percent = 0
         self.step = None  # what yt-dlp is doing before the download starts
         self.clip_wanted = "start" in options or "end" in options
@@ -543,6 +721,7 @@ class Job:
         self.streams = 1
         self.stream = 0
         self.last_bytes = 0
+        self.last_line = ""
         self.lock = threading.Lock()
 
     def start(self):
@@ -561,6 +740,8 @@ class Job:
                 code = self.save_media(temp_dir)
             elif self.options.get("subtitleFile"):
                 code = self.save_subtitles(temp_dir)
+            elif self.options.get("stems"):
+                code = self.make_stems(temp_dir)
             else:
                 code = 0
             if self.clip_wanted and self.options.get("skipSegments"):
@@ -572,7 +753,7 @@ class Job:
                     self.clip_seconds -= skipped
                     if code == 0 and self.clip_seconds < 0.1:
                         code, self.error = 1, "Everything in this cut is marked to be skipped."
-            if code == 0 and not self.options.get("subtitleFile") and not self.options.get("media"):
+            if code == 0 and not any(self.options.get(kind) for kind in ("subtitleFile", "media", "stems")):
                 code = self.run_program(build_command(self.options, self.config, temp_dir))
             if code == 0 and self.file and self.options.get("gif") and not self.options.get("media"):
                 clip, self.file = self.file, None
@@ -619,6 +800,8 @@ class Job:
             shutil.rmtree(temp_dir, ignore_errors=True)
             if self.options.get("media", {}).get("path"):
                 remove_file(self.options["media"]["path"])
+            for path in self.options.get("stems", {}).get("paths", {}).values():
+                remove_file(path)
             if self.out_dir:
                 shutil.rmtree(self.out_dir, ignore_errors=True)
             self.finished_at = time.time()
@@ -704,6 +887,128 @@ class Job:
         self.file = target
         return 0
 
+    def make_stems(self, temp_dir):
+        wanted = self.options["stems"]
+        if wanted.get("save"):
+            return self.save_stem(wanted["save"], temp_dir)
+        mix = os.path.join(temp_dir, "stems.webm")
+        if wanted.get("split"):
+            self.step = "Waiting for another song to finish"
+            while not self.splitting.acquire(timeout=0.5):
+                if self.state == "cancelled":
+                    return None
+            try:
+                self.step = None
+                code = 0 if splitter_ready() else self.install_splitter()
+                code = self.split_song(mix, temp_dir) if code == 0 else code
+            finally:
+                self.splitting.release()
+            title, names, source = self.name, list(STEMS), "demucs"
+        else:
+            code = self.join_stems(wanted["paths"], mix)
+            title, names, source = safe_name(wanted["title"]), list(wanted["paths"]), "files"
+        if code != 0:
+            return code
+        with self.lock:
+            if self.state == "cancelled":
+                return None
+            folder = find_stems(self.config, self.options["videoId"])[0]
+            folder = folder or os.path.join(stems_root(self.config), f"{title} [{self.options['videoId']}]")
+            os.makedirs(folder, exist_ok=True)
+            remove_file(os.path.join(folder, "stems.json"))  # it describes the old ones
+            self.file = os.path.join(folder, "stems.webm")
+            shutil.move(mix, self.file)
+            with open(os.path.join(folder, "stems.json"), "w", encoding="utf-8") as file:
+                json.dump({"stems": names, "title": title, "source": source, "made": int(time.time())}, file, ensure_ascii=False)
+        return 0
+
+    def install_splitter(self):
+        self.step = "Installing the splitter, just this once"
+        shutil.rmtree(SPLITTER_DIR, ignore_errors=True)
+        os.makedirs(SPLITTER_DIR)
+        env = {**splitter_env(), "UV_CACHE_DIR": os.path.join(SPLITTER_DIR, "cache"), "UV_PYTHON_INSTALL_DIR": os.path.join(SPLITTER_DIR, "python"),
+               "UV_NO_CONFIG": "1", "UV_NO_PROGRESS": "1"}
+        uv, folder = fetch_uv(), os.path.join(SPLITTER_DIR, "env")
+        # "auto" picks the build for this computer's graphics card, and the small one without it.
+        for command in ([uv, "venv", "--managed-python", "--python", "3.12", folder],
+                        [uv, "pip", "install", "--python", splitter_python(), "--torch-backend", "auto", *SPLITTER_PACKAGES],
+                        [splitter_python(), os.path.abspath(__file__), "--split"]):
+            if command[-1] == "--split":
+                self.step = "Downloading the splitter's model, just this once"
+            code = self.run_program(command, env)
+            if code != 0:
+                if code is not None:
+                    self.error = f"The splitter couldn't be installed. {self.last_line}"[:400]
+                return code
+        shutil.rmtree(os.path.join(SPLITTER_DIR, "cache"), ignore_errors=True)
+        with open(os.path.join(SPLITTER_DIR, "ready"), "w", encoding="utf-8") as file:
+            file.write(" ".join(SPLITTER_PACKAGES))
+        return 0
+
+    def split_song(self, mix, temp_dir):
+        self.step = "Getting the song"
+        code = self.run_program([
+            "yt-dlp", "--ignore-config", "--no-playlist", "--newline", "--no-quiet", "--no-colors", "--encoding", "utf-8",
+            "-f", "ba/b", "--match-filters", f"!is_live & duration<=?{STEMS_MAX_SECONDS}",
+            "-P", temp_dir, "-o", "%(title).150B [%(id)s].%(ext)s", "--print", "after_move:MOURA_FILE %(filepath)s",
+            *[str(arg) for arg in self.config["yt_dlp_args"]],
+            "--", "https://www.youtube.com/watch?v=" + self.options["videoId"]])
+        song, self.file = self.file, None
+        if code == 0 and not song:
+            self.error = f"Only videos of up to {STEMS_MAX_SECONDS // 60} minutes can be split."
+            return 1
+        if code != 0:
+            return code
+        self.name = safe_name(os.path.basename(song).rsplit(" [", 1)[0])
+        raw, split = os.path.join(temp_dir, "song.raw"), os.path.join(temp_dir, "split.raw")
+        quiet = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+        code = self.run_program([*quiet, "-i", song, "-map", "0:a:0", "-t", str(STEMS_MAX_SECONDS), "-f", "f32le", "-ar", "44100", "-ac", "2", raw])
+        if code == 0:
+            self.step = "Starting the splitter"
+            code = self.run_program([splitter_python(), os.path.abspath(__file__), "--split", raw, split], {**splitter_env(), "HF_HUB_OFFLINE": "1"})
+            if code:
+                self.error = f"The splitter couldn't split this song. {self.last_line}"[:400]
+        if code == 0:
+            self.state = "processing" if self.state != "cancelled" else self.state
+            code = self.run_program([*quiet, "-f", "f32le", "-ar", "44100", "-ac", str(2 * len(STEMS)), "-i", split,
+                                     *STEMS_ENCODING, "-b:a", f"{160 * len(STEMS)}k", mix])
+        if code:
+            self.error = self.error or "ffmpeg couldn't read the song."
+        return code
+
+    def join_stems(self, paths, mix):
+        """Stems made somewhere else, put together like the splitter's own."""
+        self.step = "Saving the stems"
+        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+        for path in paths.values():
+            command += ["-protocol_whitelist", "file", "-format_whitelist", STEM_FILE_FORMATS, "-i", path]
+        inputs = range(len(paths))
+        filters = "".join(f"[{i}:a:0]aformat=sample_rates=48000:channel_layouts=stereo[a{i}];" for i in inputs)
+        filters += "".join(f"[a{i}]" for i in inputs) + f"amerge=inputs={len(paths)}[mix]"
+        code = self.run_program([*command, "-filter_complex", filters, "-map", "[mix]", "-t", str(STEMS_MAX_SECONDS),
+                                 *STEMS_ENCODING, "-b:a", f"{160 * len(paths)}k", mix])
+        if code:
+            self.error = "Those files couldn't be read. Use the MP3 or WAV files of the stems."
+        return code
+
+    def save_stem(self, stem, temp_dir):
+        # Not self.config, whose folder is a temporary one when the file goes to the browser.
+        folder, details = find_stems({"download_dir": self.download_dir}, self.options["videoId"])
+        if not folder or stem not in details["stems"]:
+            self.error = "That stem isn't here any more."
+            return 1
+        first = 2 * details["stems"].index(stem)
+        self.name = f"{details['title']} ({stem}).mp3"
+        made = os.path.join(temp_dir, "out.mp3")
+        code = self.run_program(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", os.path.join(folder, "stems.webm"),
+                                 "-af", f"pan=stereo|c0=c{first}|c1=c{first + 1}", "-c:a", "libmp3lame", "-q:a", "0", made])
+        if code == 0:
+            self.file = os.path.join(os.path.expanduser(self.config["download_dir"]), self.name)
+            shutil.move(made, self.file)
+        elif code is not None:
+            self.error = "ffmpeg couldn't save the stem."
+        return code
+
     def drop_from_audio(self, parts, temp_dir):
         """Joins what's left of an audio clip without encoding it again."""
         source = self.file.replace("\\", "/").replace("'", "'\\''")
@@ -726,7 +1031,7 @@ class Job:
             self.error = "ffmpeg couldn't remove the skipped parts."
         return code
 
-    def run_program(self, command):
+    def run_program(self, command, env=None):
         # Its own process group, so cancelling stops ffmpeg too. No console window on Windows.
         new_group = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True}
         with self.lock:
@@ -734,7 +1039,7 @@ class Job:
                 return None
             self.process = subprocess.Popen(
                 command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, encoding="utf-8", errors="replace", **new_group,
+                text=True, encoding="utf-8", errors="replace", env=env, **new_group,
             )
         for line in self.process.stdout:
             self.read_line(line.strip())
@@ -763,7 +1068,12 @@ class Job:
                 "-i", clip, "-filter_complex", filters, "-loop", "0", target]
 
     def read_line(self, line):
-        if line.startswith("MOURA_PROGRESS "):
+        self.last_line = line or self.last_line
+        if line.startswith("MOURA_SPLIT "):
+            if self.state != "cancelled":
+                self.state = "splitting"
+                self.percent = max(self.percent, min(round(float(line.split()[1]) * 100, 1), 99))
+        elif line.startswith("MOURA_PROGRESS "):
             done, total, estimate, speed, eta = (number(part) for part in line.split()[1:6])
             total = total or estimate
             if done is None or self.clip_seconds:  # ffmpeg reports a clip's progress instead
@@ -946,6 +1256,11 @@ class Helper(ThreadingHTTPServer):
             self.files[key] = (path, time.time())
         return key
 
+    def stems_job(self, video_id):
+        """The job that's making this video's stems, if there is one."""
+        return next((job for job in self.jobs.values() if job.running and job.state != "cancelled" and job.options.get("videoId") == video_id
+                     and job.options.get("stems") and not job.options["stems"].get("save")), None)
+
     def add_job(self, options):
         with self.jobs_lock:
             now = time.time()
@@ -958,6 +1273,16 @@ class Helper(ThreadingHTTPServer):
                 if not path:
                     raise ValueError("That file isn't here any more. Try again.")
                 options["media"]["path"] = path
+            stems = options.get("stems", {})
+            if stems and not stems.get("save"):
+                running = self.stems_job(options["videoId"])
+                if running:
+                    return running
+            if stems.get("files"):
+                missing = [key for key in stems["files"].values() if key not in self.files]
+                if missing:
+                    raise ValueError("Those files aren't here any more. Try again.")
+                stems["paths"] = {name: self.files.pop(key)[0] for name, key in stems["files"].items()}
             job = Job(options, self.config)
             self.jobs[job.id] = job
         job.start()
@@ -1094,6 +1419,23 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return not self.connection.recv(1, socket.MSG_PEEK)
 
+    def stems_id(self, action=""):
+        match = re.fullmatch(r"/stems/([A-Za-z0-9_-]{11})" + action, self.path)
+        return match and match.group(1)
+
+    def send_stems(self, video_id):
+        folder, _ = find_stems(self.server.config, video_id)
+        if not folder:
+            self.reply(404, {"error": "Not found."})
+            return
+        with open(os.path.join(folder, "stems.webm"), "rb") as file:
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/webm")
+            self.send_header("Content-Length", str(os.fstat(file.fileno()).st_size))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            shutil.copyfileobj(file, self.wfile, 1 << 18)
+
     def find_job(self, action=""):
         match = re.fullmatch(r"/jobs/([0-9a-f]{16})" + action, self.path)
         job = self.server.jobs.get(match.group(1)) if match else None
@@ -1116,7 +1458,15 @@ class Handler(BaseHTTPRequestHandler):
             missing = [tool for tool in ("yt-dlp", "ffmpeg") if not shutil.which(tool)]
             if not any(shutil.which(tool) for tool in ("deno", "node", "bun", "qjs")):
                 missing.append("deno")
-            self.reply(200, {"version": VERSION, "features": FEATURES, "missing": missing})
+            self.reply(200, {"version": VERSION, "features": FEATURES, "missing": missing, "splitter": splitter_ready()})
+            return
+        if self.stems_id():
+            _, details = find_stems(self.server.config, self.stems_id())
+            job = self.server.stems_job(self.stems_id())
+            self.reply(200, {"saved": details, "job": job.as_dict() if job else None})
+            return
+        if self.stems_id("/audio"):
+            self.send_stems(self.stems_id("/audio"))
             return
         job = self.find_job()
         if job:
@@ -1161,6 +1511,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if not self.allowed():
             return
+        if self.stems_id():
+            deleted = delete_stems(self.server.config, self.stems_id())
+            self.reply(200 if deleted else 404, {} if deleted else {"error": "Not found."})
+            return
         job = self.find_job()
         if job:
             job.cancel()
@@ -1180,6 +1534,9 @@ def main():
     os.environ["PATH"] = os.path.join(HERE, "bin") + os.pathsep + os.environ.get("PATH", "")
     if len(sys.argv) > 1 and sys.argv[1] in ("--cut-subtitles", "--take-subtitles"):
         subtitle_command(sys.argv[1:])
+        return
+    if len(sys.argv) > 1 and sys.argv[1] == "--split":
+        split_command(sys.argv[2:])
         return
     config = load_config()
     if "--token" in sys.argv:

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Installs (or updates) yt-dlp Helper, for the YouTube, Instagram and TikTok Downloader
-# userscripts, on macOS and Linux. For Windows, see install.ps1.
+# Installs (or updates) yt-dlp Helper, for the YouTube, Instagram and TikTok Downloader and
+# YouTube Stems userscripts, on macOS and Linux. For Windows, see install.ps1.
 #
 #   Install or update:  curl -fsSL https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yt-dlp-helper/install.sh | bash
 #   Uninstall:          the same command, ending in: | bash -s -- --uninstall
@@ -42,7 +42,7 @@ remove_old() {
 }
 
 remove_files() {
-  rm -rf "$DIR/bin" "$DIR/python" "$DIR/__pycache__"
+  rm -rf "$DIR/bin" "$DIR/python" "$DIR/splitter" "$DIR/__pycache__"
   rm -f "$DIR/$NAME" "$DIR/pyvenv.cfg" "$DIR/server.py" "$DIR/config.json" "$DIR/helper.log"
   rmdir "$DIR" 2>/dev/null || true
 }

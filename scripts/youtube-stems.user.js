@@ -4,8 +4,8 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.7
-// @description  Adds a mixer under YouTube videos with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
+// @version      2027-01-01.11
+// @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
@@ -41,6 +41,7 @@
 
   const HELPER_VERSION = '2027-01-01'; // the oldest helper with everything this script uses: VERSION in server.py
   const BUTTON_ID = 'moura-stems-btn';
+  const OVERLAY = 'moura-stems-overlay';
   const PART_BYTES = 1 << 20; // of the saved file, per request
   const MAX_SECONDS = 1200; // STEMS_MAX_SECONDS in server.py
   // In the order they're shown.
@@ -51,6 +52,10 @@
     drums: { name: 'Drums', color: '#e0476a' },
   };
   const ICONS = {
+    trash: 'M9 3h6a1 1 0 0 1 1 1v1h4v2h-1.1l-.8 12.1A2 2 0 0 1 16.1 21H7.9a2 2 0 0 1-2-1.9L5.1 7H4V5h4V4a1 1 0 0 1 1-1Zm-1.9 4 .8 12h8.2l.8-12H7.1ZM9.5 9h1.8v8H9.5V9Zm3.2 0h1.8v8h-1.8V9Z',
+    // The mixer's place: on the picture, or under it.
+    over: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 2v12h16V6H4Zm2 6h12v4H6v-4Z',
+    under: 'M4 3h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v8h16V5H4ZM2 17h20v4H2v-4Z',
     stems: 'M3 5a1 1 0 0 1 1-1h8.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-2.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Zm0 7a1 1 0 0 1 1-1h2.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-8.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Zm0 7a1 1 0 0 1 1-1h8.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-2.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Z',
     download: 'M12 2a1 1 0 0 0-1 1v11.586l-4.293-4.293a1 1 0 1 0-1.414 1.414L12 18.414l6.707-6.707a1 1 0 1 0-1.414-1.414L13 14.586V3a1 1 0 0 0-1-1Zm7 18H5a1 1 0 0 0 0 2h14a1 1 0 0 0 0-2Z',
     close: MouraDialog.ICONS.close,
@@ -424,15 +429,27 @@
       --progress: #f03;
       --font: Roboto, Arial, sans-serif;
     }
-    .panel { margin: 12px 0 4px; padding: 4px 16px 0; border-radius: 12px; background: var(--fill); color: var(--text); font: 400 14px/20px var(--font); }
+    .panel { --names: 232px; container-type: inline-size; margin: 12px 0 4px; padding: 4px 16px 0; border-radius: 12px; background: var(--fill); color: var(--text); font: 400 14px/20px var(--font); }
+    .panel .icon[hidden] { display: none; }
     .panel header { gap: 8px; margin-right: -8px; padding: 0; }
     .panel h2 { font-size: 16px; line-height: 22px; }
     .panel .error { margin-bottom: 12px; }
     .panel .sponsor { margin-bottom: 8px; }
+    .panel:has(.mixer) > .sponsor { display: none; } /* it's in the row with these */
+    .foot { display: flex; align-items: center; gap: 12px; min-height: 32px; margin: -4px -8px 8px; }
+    .foot .sponsor { flex: none; margin: 0; }
+    .foot .muted { flex: 1; }
+    .manage { display: flex; gap: 4px; }
+    .manage button { height: 32px; padding: 0 10px; border-radius: 16px; color: var(--muted); font: 500 12px/18px var(--font); white-space: nowrap; }
+    .manage button:hover { background: var(--fill-hover); color: var(--text); }
+    .manage button[hidden] { display: none; }
+    .manage button.sure { background: var(--fill); color: var(--error); }
+    .manage .delete:not(.sure) { width: 32px; padding: 7px; }
+    .manage svg { display: block; width: 18px; height: 18px; }
     .fact { padding: 4px 10px; border-radius: 8px; background: var(--fill); font-weight: 500; white-space: nowrap; }
     .fact small { margin-right: 6px; color: var(--muted); font-size: 11px; font-weight: 400; }
     .mixer { position: relative; display: grid; gap: 2px; margin: 4px 0 12px; }
-    .stem { display: grid; grid-template-columns: 232px 1fr; height: 56px; }
+    .stem { display: grid; grid-template-columns: var(--names) 1fr; height: var(--row, 56px); }
     .controls { display: flex; align-items: center; gap: 4px; min-width: 0; padding-right: 12px; }
     .controls .name { flex: 1; font-weight: 500; }
     .controls button { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 4px; color: var(--muted); font: 500 12px/24px var(--font); text-align: center; }
@@ -455,11 +472,26 @@
     .blank { height: 30px; }
     @keyframes faint { to { opacity: .15; } }
     @media (prefers-reduced-motion: reduce) { .waiting canvas, .unknown canvas, .blank { animation: none; } }
-    .over { position: absolute; inset: 0 0 0 232px; pointer-events: none; }
+    .over { position: absolute; inset: 0 0 0 var(--names); pointer-events: none; }
     .over i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
     .over b { position: absolute; top: -2px; padding: 0 6px; border-radius: 4px; background: var(--text); color: var(--text-inverse); font: 500 12px/18px var(--font); transform: translateX(-50%); }
     .over .hover { opacity: .5; }
-    @media (max-width: 700px) { .stem { grid-template-columns: 150px 1fr; } .over { left: 150px; } .controls .extra { display: none; } input[type=range] { width: 64px; } }
+    @container (max-width: 668px) { .mixer { --names: 150px; } .controls .extra { display: none; } input[type=range] { width: 64px; } }
+    /* On the video: see-through, in the player's white on black, and only what the mix needs. */
+    :host(.moura-stems-overlay) {
+      --base: #212121; --text: #fff; --text-inverse: #0f0f0f; --muted: #ddd; --fill: rgba(255,255,255,.16); --fill-hover: rgba(255,255,255,.28);
+      --line: rgba(255,255,255,.25); --link: #3ea6ff; --error: #ff8a8a; --warning: #fbc02d; --warning-fill: rgba(251,192,45,.2); --good: #2ba640;
+    }
+    :host(.moura-stems-overlay) .panel { margin: 0; padding-bottom: 8px; background: rgba(0,0,0,.8); }
+    :host(.moura-stems-overlay) .panel:has(.mixer) { --names: 210px; background: rgba(0,0,0,.55); text-shadow: 0 0 3px rgba(0,0,0,.8); }
+    :host(.moura-stems-overlay) :is(.extra, .panel > .sponsor, .foot .sponsor, .foot .manage), :host(:not(.moura-stems-overlay)) .top { display: none; }
+    .top { align-items: center; }
+    .top .sponsor { width: 32px; height: 32px; margin: 0; padding: 8px; border-radius: 50%; font-size: 0; } /* only the heart */
+    .top .sponsor:hover { background: var(--fill-hover); }
+    .top .sponsor svg { width: 16px; height: 16px; }
+    :host(.moura-stems-overlay) .mixer { margin-bottom: 4px; }
+    :host(.moura-stems-overlay) :is(.fact, b, [aria-pressed=true]) { text-shadow: none; }
+    :host(.moura-stems-overlay) .foot { min-height: 0; margin: 0; }
   `);
 
   const button = (label, onclick, className = 'pill') => el('button', { className, type: 'button', onclick }, label);
@@ -480,23 +512,62 @@
       this.facts = el('span');
       this.facts.style.cssText = 'display:flex;gap:8px';
       this.close = el('button', { className: 'icon', type: 'button', 'aria-label': 'Close stems', onclick: () => closePanel() }, icon('close'));
+      // On the video, these are up here, so the mixer covers less of it.
+      this.reset = button('Reset mix', () => this.resetMix(), '');
+      this.reset.hidden = true;
+      const heart = sponsorLink();
+      heart.title = heart.textContent;
+      this.swap = el('button', { className: 'icon', type: 'button', onclick: () => { GM_setValue('onVideo', !this.onVideo); this.place(); } });
       this.body = el('div');
       this.footer = el('footer');
       this.footer.style.padding = '0';
       root.append(el('section', { className: 'panel', 'aria-label': 'Stems' },
-        el('header', {}, el('h2', {}, 'Stems'), this.facts, this.close), this.body, this.footer, sponsorLink()));
+        el('header', {}, el('h2', {}, 'Stems'), el('div', { className: 'manage top' }, this.reset, heart), this.facts, this.swap, this.close), this.body, this.footer, sponsorLink()));
       // With the mouse, focus shouldn't stay here, or YouTube's keys would stop working.
       root.addEventListener('pointerup', () => setTimeout(() => { if (root.activeElement?.matches('button, input[type=range]')) root.activeElement.blur(); }));
+      // On the video, a click here isn't one on the video, which would pause it.
+      for (const type of ['click', 'dblclick', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
+        host.addEventListener(type, (e) => { if (e.composedPath().includes(getPlayer())) e.stopPropagation(); });
+      }
+      this.fitted = new ResizeObserver(() => this.place()); // full screen too
+      this.fitted.observe(getPlayer() || host);
       this.place();
       this.load();
     }
 
     get gone() { return panel !== this; }
 
-    /** Right under the video. Called again and again, since YouTube builds its page in stages. */
+    /** Puts the panel under the video or on it, as chosen. The sound goes on. Called again and again, since YouTube builds its page in stages. */
     place() {
-      const below = document.querySelector('ytd-watch-flexy #below');
-      if (below && below.firstElementChild !== this.host) below.prepend(this.host);
+      const { host, swap } = this;
+      const player = getPlayer();
+      // In full screen, what's under the video can't be seen.
+      const fullScreen = Boolean(player?.classList.contains('ytp-fullscreen'));
+      const onVideo = fullScreen || GM_getValue('onVideo', false);
+      if (onVideo !== this.onVideo) {
+        this.onVideo = onVideo;
+        host.classList.toggle(OVERLAY, onVideo);
+        const label = onVideo ? 'Show under the video' : 'Show on the video';
+        swap.replaceChildren(icon(onVideo ? 'under' : 'over'));
+        swap.setAttribute('aria-label', label);
+        swap.title = label;
+      }
+      swap.hidden = fullScreen;
+      if (!onVideo) {
+        host.style.cssText = '';
+        const below = document.querySelector('ytd-watch-flexy #below');
+        if (below && below.firstElementChild !== host) below.prepend(host);
+        return;
+      }
+      if (!player) return;
+      if (host.parentElement !== player) player.append(host);
+      // Just above the progress bar, which sits higher in full screen.
+      const area = player.getBoundingClientRect();
+      const bar = player.querySelector('.ytp-progress-bar-container')?.getBoundingClientRect();
+      const bottom = bar?.height ? area.bottom - bar.top + 12 : 72;
+      host.style.bottom = `${bottom}px`;
+      host.style.maxHeight = `${area.height - bottom - 12}px`;
+      host.style.setProperty('--row', `${Math.round(Math.max(28, Math.min(area.height * 0.06, 56)))}px`);
     }
 
     show(...children) {
@@ -728,6 +799,7 @@
           rows[stem].slider.value = volume * 100;
           rows[stem].slider.style.setProperty('--level', `${volume * 100}%`);
         }
+        this.reset.hidden = reset.hidden = this.stems.every((stem) => mix[stem].volume === 1 && !mix[stem].mute && !mix[stem].solo);
       };
       const change = (stem, changes) => { Object.assign(mix[stem], changes); apply(); };
       const keep = () => memory.set(this.videoId, { mix });
@@ -774,21 +846,32 @@
       }
 
       const mixer = el('div', { className: 'mixer' }, this.stems.map((stem) => rows[stem].row), el('div', { className: 'over' }, ghost, head, ghostTime, time));
-      const remove = button('Delete stems', () => {
-        // Asked in place: the second click does it.
-        if (remove.textContent !== 'Delete for good?') {
-          remove.textContent = 'Delete for good?';
-          setTimeout(() => { remove.textContent = 'Delete stems'; }, 4000);
-          return;
+      // Asked in place: a second click does it, unless it's the end of a double click.
+      let asked = 0;
+      const ask = (sure) => {
+        const label = sure ? 'Delete for good?' : 'Delete stems';
+        asked = sure ? Date.now() : 0;
+        remove.classList.toggle('sure', sure);
+        remove.replaceChildren(sure ? label : icon('trash'));
+        remove.setAttribute('aria-label', label);
+        remove.title = sure ? '' : label;
+      };
+      const remove = button('', () => {
+        if (!asked) {
+          ask(true);
+          setTimeout(() => ask(false), 4000);
+        } else if (Date.now() - asked > 500) {
+          this.deleteStems();
         }
-        this.deleteStems();
-      });
-      const reset = button('Reset', () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); });
+      }, 'delete');
+      ask(false);
+      this.resetMix = () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); };
+      const reset = button('Reset mix', this.resetMix, '');
       const note = el('div', { className: 'muted' });
       this.mixer = mixer;
       mixer.classList.add('waiting'); // for the sound
       this.show(mixer);
-      this.footer.replaceChildren(el('div', { className: 'actions' }, note, remove, reset));
+      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, reset, remove)));
       this.applyMix = apply;
       apply();
 
@@ -859,6 +942,7 @@
     clean() {
       this.opening = null;
       this.facts.replaceChildren();
+      this.reset.hidden = true;
       this.footer.inert = false;
       for (const cleanup of this.cleanups.splice(0)) cleanup();
       this.player?.destroy();
@@ -867,6 +951,7 @@
 
     destroy() {
       this.clean();
+      this.fitted.disconnect();
       this.host.remove();
     }
   }
@@ -913,9 +998,20 @@
   // Button in the row under the video
   // ---------------------------------------------------------------------------
 
-  document.head.append(el('style', { textContent: `#${BUTTON_ID} svg { fill: currentColor; }` }));
+  // On the video, the panel comes and goes with the player's controls, and makes way for ads and their Skip button.
+  document.head.append(el('style', { textContent: `
+    #${BUTTON_ID} svg { fill: currentColor; }
+    #movie_player > .${OVERLAY} { position: absolute; left: 12px; right: 12px; z-index: 58; overflow: auto; border-radius: 12px; transition: opacity .1s; }
+    #movie_player:has(> .${OVERLAY}) .iv-branding { display: none; } /* the channel's logo, which would be on top of it */
+    #movie_player.ytp-autohide > .${OVERLAY}:not(:focus-within) { opacity: 0; pointer-events: none; }
+    #movie_player:is(.ad-showing, .ad-interrupting, .ytp-player-minimized) > .${OVERLAY} { display: none; }
+  ` }));
 
-  const togglePanel = () => (panel ? closePanel() : openPanel(getVideoId()));
+  const togglePanel = () => {
+    if (panel) closePanel();
+    else openPanel(getVideoId());
+    update();
+  };
 
   let currentId = null;
   function update() {

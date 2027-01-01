@@ -3,6 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Stems](#youtube-stems) | Splits a song into vocals, drums, bass and music, with a mixer under the video that remembers them | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-stems.user.js) | 2027-01-01 |
 | ✅ | [![Claude](https://www.google.com/s2/favicons?sz=12&domain=claude.ai) Claude Browser Tag](#claude-browser-tag) | Highlights the browser you're in when Claude asks which connected Chrome to use | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-browser-tag.user.js) | 2026-12-30 |
 | ✅ | [![Sonarr](https://www.google.com/s2/favicons?sz=12&domain=sonarr.tv) Sonarr & Radarr Toolkit](#sonarr--radarr-toolkit) | Search results as each indexer answers, compared with what you have, plus Ctrl+K quick search, copy magnet, a fixer for stuck downloads, and why something is missing | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-radarr-toolkit.user.js) | 2026-12-26 |
 | ✅ | [![TikTok](https://www.google.com/s2/favicons?sz=12&domain=tiktok.com) TikTok Downloader](#tiktok-downloader) | Adds a Save button for videos without a watermark and photo posts, plus best quality, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js) | 2026-12-26 |
@@ -381,7 +382,7 @@ Where YouTube shows no Download button on a video, use **Download this video** i
 
 ### yt-dlp Helper
 
-A small free program that runs on your computer and does the downloading, joining and cutting for YouTube, Instagram and TikTok Downloader. Run the command for your system, then press **Connect** in the download dialog and allow it in the pop-up on your computer. Run the command again any time to update `yt-dlp`, which fixes most failed downloads.
+A small free program that runs on your computer and does the downloading, joining and cutting for YouTube, Instagram and TikTok Downloader. It also splits songs for [YouTube Stems](#youtube-stems). Run the command for your system, then press **Connect** in the download dialog and allow it in the pop-up on your computer. Run the command again any time to update `yt-dlp`, which fixes most failed downloads.
 
 macOS (needs [Homebrew](https://brew.sh)) and Linux (needs Python 3, `ffmpeg` and systemd), in a terminal:
 
@@ -595,6 +596,28 @@ The code is stored in Tampermonkey, separately in each browser.
 | Before | After |
 |--------|-------|
 | ![Before](previews/claude-browser-tag-before.png) | ![After](previews/claude-browser-tag-after.png) |
+
+## YouTube Stems
+
+Adds a **Stems** button under YouTube videos. It opens a mixer with the song's music, vocals, bass and drums, each with its own waveform and volume, so you can sing over the instrumental or play along without the bass.
+
+- **In step with the video** – the stems replace the video's sound and follow it when you pause, jump or change the speed. YouTube's volume and mute buttons still work, and ads keep their own sound.
+- **Mix** – a volume slider, solo (**S**) and mute (**M**) for each stem. Click a waveform to jump there. Your mix is remembered per video.
+- **Key and BPM** – worked out from the stems. They're estimates: the tempo can come out as half or double.
+- **Saved per video** – press **Stems** on that video again and they're back, without splitting it again. The panel always starts closed, with the video's normal sound. They're in a **YouTube Stems** folder inside the helper's download folder, about 5 MB per minute of music, until you press **Delete stems**.
+- **Save a stem** as an MP3 with the arrow next to its name.
+
+Songs are split on your own computer, free and without a limit, with [Demucs](https://github.com/adefossez/demucs) and the small free [yt-dlp Helper](#yt-dlp-helper). The first split also installs Demucs in the helper's own folder: about 1–2 GB, or up to 6 GB with an NVIDIA graphics card, which makes it much faster. A 4-minute song usually takes a few minutes, and songs wait for each other, so you can start several. Works for videos of up to 20 minutes, and tells you first when a video doesn't look like a song.
+
+If you already have the helper, run its command again to update it, then press **Connect**.
+
+Only split songs you have the right to use; the stems have the same copyright as the song.
+
+[⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-stems.user.js)
+
+| Before | After |
+|--------|-------|
+| ![Before](previews/youtube-stems-before.png) | ![After](previews/youtube-stems-after.png) |
 
 ## Shared code
 

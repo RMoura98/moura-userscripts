@@ -1,6 +1,6 @@
 #!/bin/bash
-# Installs (or updates) yt-dlp Helper, for the YouTube, Instagram and TikTok Downloader
-# userscripts, on macOS and Linux. For Windows, see install.ps1.
+# Installs (or updates) yt-dlp Helper, for the YouTube, Instagram and TikTok Downloader and
+# YouTube Stems userscripts, on macOS and Linux. For Windows, see install.ps1.
 #
 #   Install or update:  curl -fsSL https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yt-dlp-helper/install.sh | bash
 #   Uninstall:          the same command, ending in: | bash -s -- --uninstall
@@ -42,7 +42,7 @@ remove_old() {
 }
 
 remove_files() {
-  rm -rf "$DIR/bin" "$DIR/python" "$DIR/__pycache__"
+  rm -rf "$DIR/bin" "$DIR/python" "$DIR/splitter" "$DIR/__pycache__"
   rm -f "$DIR/$NAME" "$DIR/pyvenv.cfg" "$DIR/server.py" "$DIR/config.json" "$DIR/helper.log"
   rmdir "$DIR" 2>/dev/null || true
 }
@@ -154,6 +154,7 @@ install_linux() {
 
   if ! systemctl --user show-environment >/dev/null 2>&1; then
     remove_old
+    BY_HAND=1
     echo "systemd isn't available for your user, so the helper can't start by itself."
     echo "Start it with: $PYTHON \"$DIR/server.py\""
     return
@@ -187,6 +188,21 @@ uninstall_linux() {
 
 # -----------------------------------------------------------------------------
 
+# An older copy that kept running would hold the port, and the browser would go on asking for this update.
+check_running() {
+  local port running=""
+  VERSION="$(sed -n 's/^VERSION = "\([^"]*\)".*/\1/p' "$DIR/server.py")"
+  port="$(sed -n 's/.*"port": *\([0-9]*\).*/\1/p' "$DIR/config.json")"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    running="$(curl -s --noproxy 127.0.0.1 -m 3 -H 'X-Moura-Helper: 1' "http://127.0.0.1:$port/hello" | sed -n 's/.*"version": "\([^"]*\)".*/\1/p')" || true
+    if [ -n "$running" ] || [ -n "${BY_HAND:-}" ]; then break; fi
+    sleep 1
+  done
+  if [ "$running" = "$VERSION" ]; then return; fi
+  if [ -n "$running" ]; then fail "An older helper ($running) is still running, so $VERSION couldn't start. Stop it or restart your computer, then run this command again."; fi
+  if [ -z "${BY_HAND:-}" ]; then fail "The helper was installed, but it doesn't answer. Run this command again, or restart your computer first."; fi
+}
+
 copy_token() {
   if command -v pbcopy >/dev/null; then printf '%s' "$TOKEN" | pbcopy
   elif [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-copy >/dev/null; then printf '%s' "$TOKEN" | wl-copy >/dev/null 2>&1
@@ -211,9 +227,10 @@ main() {
     return
   fi
   "install_$system"
+  check_running
 
   echo
-  echo "$NAME is installed."
+  echo "$NAME $VERSION is installed."
   echo "Go back to the download dialog in your browser and press Connect."
   echo
   echo "If there's no Connect button, paste this token there instead, and keep it private:"

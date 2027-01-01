@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.2
+// @version      2027-01-01.3
 // @description  Adds a mixer under YouTube videos with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, or uses stems you already have, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -86,6 +86,31 @@
   const adShowing = () => Boolean(getPlayer()?.matches('.ad-showing, .ad-interrupting'));
   const getTitle = () => unsafeWindow.document.getElementById('movie_player')?.getPlayerResponse?.()?.videoDetails?.title
     || document.title.replace(/^\(\d+\) /, '').replace(/ - YouTube$/, '');
+
+  // YouTube's categories besides Music. Only these count, so a name that's new or translated says nothing.
+  const OTHER_CATEGORIES = ['Autos & Vehicles', 'Comedy', 'Education', 'Entertainment', 'Film & Animation', 'Gaming', 'Howto & Style',
+    'News & Politics', 'Nonprofits & Activism', 'People & Blogs', 'Pets & Animals', 'Science & Technology', 'Sports', 'Travel & Events'];
+
+  /** Whether nothing on the page says that this video is music. False too when the page can't tell. */
+  function seemsNotMusic(videoId) {
+    try {
+      const player = unsafeWindow.document.getElementById('movie_player');
+      const response = player?.getPlayerResponse?.();
+      const page = player?.getWatchNextResponse?.() || unsafeWindow.document.querySelector('ytd-watch-flexy')?.data;
+      // While YouTube switches videos, these can still be about the one before.
+      if (response?.videoDetails?.videoId !== videoId || page?.currentVideoEndpoint?.watchEndpoint?.videoId !== videoId) return false;
+      if (!OTHER_CATEGORIES.includes(response.microformat?.playerMicroformatRenderer?.category)) return false;
+      if (/ - Topic$/.test(response.videoDetails.author || '')) return false;
+      const parts = page.contents?.twoColumnWatchNextResults?.results?.results?.contents;
+      const owner = parts?.find((part) => part.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer.owner;
+      if (!owner || !page.engagementPanels) return false;
+      // The artist's music note next to the channel, and the song cards in the description.
+      return !/VERIFIED_ARTIST|OFFICIAL_ARTIST_BADGE|AUDIO_BADGE/.test(JSON.stringify(owner))
+        && !/videoAttributeViewModel|videoDescriptionMusicSectionRenderer/.test(JSON.stringify(page.engagementPanels));
+    } catch {
+      return false;
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Key, tempo and waveforms, worked out from the stems themselves
@@ -532,6 +557,7 @@
 
     localView() {
       return [
+        seemsNotMusic(this.videoId) && el('p', { className: 'muted', role: 'note' }, 'This doesn’t look like a song. You can still split it.'),
         el('p', {}, 'Splits this song into vocals, drums, bass and music. It’s free, has no limit, and the song stays on your computer.'),
         !this.splitterReady && el('p', { className: 'muted' }, 'The first time, this also installs the splitter: about 1–2 GB, or up to 6 GB with an NVIDIA graphics card.'),
         el('div', { className: 'actions' }, el('div', { className: 'muted' }, 'Usually takes a few minutes. You can keep watching.'),

@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.3
+// @version      2027-01-01.4
 // @description  Adds a mixer under YouTube videos with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, or uses stems you already have, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -37,7 +37,7 @@
   const { addTooltip } = MouraYouTubeTooltip;
   const { findRow, buildRowButton } = MouraYouTubeRow;
   const { DEFAULT_PORT, createHelper } = MouraHelper;
-  const { createUi, drawProgress, sponsorLink } = MouraDialog;
+  const { createUi, drawProgress, setSkeleton, sponsorLink } = MouraDialog;
 
   const HELPER_VERSION = '2027-01-01'; // the oldest helper with everything this script uses: VERSION in server.py
   const BUTTON_ID = 'moura-stems-btn';
@@ -433,6 +433,13 @@
     .stem:nth-last-child(2) .wave { border-radius: 0 0 8px 8px; }
     .wave canvas { display: block; width: 100%; height: 100%; transition: opacity .15s; }
     .stem.silent canvas { opacity: .25; }
+    .waiting canvas, .unknown canvas, .blank { animation: skeleton 1.2s ease-in-out infinite alternate; }
+    .unknown .wave { background: var(--fill); }
+    .unknown .stem canvas { opacity: .35; }
+    .unknown canvas { animation-name: faint; }
+    .blank { height: 30px; }
+    @keyframes faint { to { opacity: .15; } }
+    @media (prefers-reduced-motion: reduce) { .waiting canvas, .unknown canvas, .blank { animation: none; } }
     .over { position: absolute; inset: 0 0 0 232px; pointer-events: none; }
     .over i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
     .over b { position: absolute; top: -2px; padding: 0 6px; border-radius: 4px; background: var(--text); color: var(--text-inverse); font: 500 12px/18px var(--font); transform: translateX(-50%); }
@@ -459,6 +466,7 @@
     constructor(videoId) {
       this.videoId = videoId;
       this.source = GM_getValue('source', 'local'); // where new stems come from: local or files
+      this.splitterReady = GM_getValue('splitterReady', false); // from the last time, until the helper answers
       this.files = []; // [{ file, stem }] chosen so far
       this.cleanups = [];
       const { host, root } = createHost();
@@ -486,20 +494,45 @@
     }
 
     show(...children) {
+      setSkeleton(this.body, false);
       this.body.replaceChildren(...children.flat().filter(Boolean));
       this.footer.replaceChildren();
     }
 
-    async load() {
-      this.show(el('p', { className: 'muted' }, 'Looking for saved stems…'));
+    /** The view that will probably come, in grey, so nothing moves when the real one takes its place. */
+    showSkeleton(mixer) {
+      const { analysis } = memory.get(this.videoId);
+      const video = getPlayer()?.querySelector('video');
+      if (video && (mixer || analysis)) {
+        this.video = video;
+        this.stems = analysis ? Object.keys(analysis.peaks) : Object.keys(STEMS);
+        this.drawMixer(analysis);
+        this.body.inert = this.footer.inert = true;
+      } else {
+        this.showSources();
+        setSkeleton(this.body, true);
+      }
+    }
+
+    /** Something short is going on that has no progress to show. */
+    showBusy(step) {
+      this.show();
+      drawProgress(this.footer, null, { state: 'starting', step }, '');
+    }
+
+    async load(mixer = false) {
+      this.showSkeleton(mixer);
       const state = await helperState();
       if (this.gone) return;
+      if (!state.ok) this.clean();
       if (!state.ok) return this.showProblem(state);
       try {
         const status = await helper.call('GET', '/status');
         this.splitterReady = status.splitter;
+        if (GM_getValue('splitterReady', false) !== status.splitter) GM_setValue('splitterReady', status.splitter);
         const { saved, job } = await helper.call('GET', `/stems/${this.videoId}`);
         if (this.gone) return;
+        this.clean();
         if (job) await this.follow(job);
         else if (saved) await this.openMixer(saved);
         else this.showSources();
@@ -530,7 +563,6 @@
 
     showError(error) {
       this.clean();
-      this.facts.replaceChildren();
       this.show(
         el('p', { className: 'error', role: 'alert' }, error.message === 'unreachable' ? 'Lost contact with the helper on your computer.' : error.message),
         el('div', { className: 'actions' }, button('Try again', () => this.load())),
@@ -605,7 +637,7 @@
 
     async saveFiles() {
       const chosen = this.files;
-      this.show(el('p', { className: 'muted' }, 'Saving the stems…'));
+      this.showBusy('Saving the stems');
       try {
         const files = {};
         for (const { file, stem } of chosen) {
@@ -624,7 +656,7 @@
     // --- Being made ---
 
     async start(stems) {
-      this.show(el('p', { className: 'muted' }, 'Starting…'));
+      this.showBusy('Starting');
       try {
         await this.follow(await helper.call('POST', '/jobs', { videoId: this.videoId, stems }));
       } catch (error) {
@@ -658,7 +690,7 @@
         if (this.gone) return;
       }
       this.files = [];
-      if (data.state === 'done') return this.load();
+      if (data.state === 'done') return this.load(true);
       this.splitterReady = (await helper.call('GET', '/status')).splitter;
       if (!this.gone) this.showSources(data.state === 'error' ? data.error : '');
     }
@@ -674,7 +706,6 @@
       memory.set(this.videoId, { open: true });
       this.stems = saved.stems;
       this.video = video;
-      this.loading = 'Loading the stems…';
       this.drawMixer(known ? analysis : null);
 
       // The stems can be deleted, or YouTube can swap the video element, while this is going on.
@@ -690,18 +721,18 @@
       if (stale()) return;
       this.player = new StemPlayer(video, blob, saved.stems);
       this.applyMix();
-      this.loading = '';
+      this.mixer.classList.remove('waiting');
       if (known) return;
-      this.loading = 'You can start mixing. Drawing the waveforms…';
       try {
         const found = { made: saved.made, ...await analyse(await blob.arrayBuffer(), saved.stems) };
         if (stale()) return;
         memory.set(this.videoId, { analysis: found });
         this.showAnalysis(found);
       } catch (error) {
-        console.warn('[YouTube Stems] No waveforms:', error); // the mixer works without them
+        console.warn('[YouTube Stems] No waveforms:', error);
+        // The mixer works without them.
+        if (!stale()) this.showAnalysis({ key: '', bpm: 0, peaks: Object.fromEntries(saved.stems.map((stem) => [stem, [0]])) });
       }
-      this.loading = '';
     }
 
     /** The saved file, in parts: userscript managers can take very long to hand over a large one. */
@@ -722,12 +753,10 @@
       if (!size) return get(); // helpers before 2027-01-01.3
       const parts = Array.from({ length: Math.ceil(size / PART_BYTES) });
       let next = 0;
-      let done = 0;
       const work = async () => {
         while (next < parts.length && !stale()) {
           const index = next++;
           parts[index] = await get(`bytes=${index * PART_BYTES}-${Math.min((index + 1) * PART_BYTES, size) - 1}`);
-          if (!stale()) this.loading = `Loading the stems… ${Math.floor((++done / parts.length) * 100)}%`;
         }
       };
       await Promise.all([work(), work(), work()]);
@@ -793,7 +822,7 @@
         }, canvas);
         const row = el('div', { className: 'stem' }, el('div', { className: 'controls' }, el('span', { className: 'name' }, name), save, solo, mute, slider), wave);
         row.style.setProperty('--color', color);
-        rows[stem] = { row, slider, mute, solo, canvas, peaks: [0], color };
+        rows[stem] = { row, slider, mute, solo, canvas, peaks: null, color };
       }
 
       const mixer = el('div', { className: 'mixer' }, this.stems.map((stem) => rows[stem].row), el('div', { className: 'over' }, ghost, head, ghostTime, time));
@@ -808,6 +837,8 @@
       });
       const reset = button('Reset', () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); });
       const note = el('div', { className: 'muted' });
+      this.mixer = mixer;
+      mixer.classList.add('waiting'); // for the sound
       this.show(mixer);
       this.footer.replaceChildren(el('div', { className: 'actions' }, note, remove, reset));
       this.applyMix = apply;
@@ -821,9 +852,14 @@
           rows[stem].peaks = peaks[stem];
           rows[stem].canvas.width = 0; // drawn again
         }
+        mixer.classList.remove('unknown');
         draw();
       };
       if (analysis) this.showAnalysis(analysis);
+      else {
+        mixer.classList.add('unknown');
+        this.facts.replaceChildren(...['92px', '76px'].map((width) => { const box = el('span', { className: 'fact blank' }); box.style.width = width; return box; }));
+      }
       const resized = new ResizeObserver(draw);
       resized.observe(mixer);
       let frame = 0;
@@ -833,10 +869,10 @@
         if (!video.isConnected) { cancelAnimationFrame(frame); return void this.restart(); }
         if (!adShowing()) put(head, time, video.currentTime);
         const { player } = this;
-        const text = !player ? this.loading : player.audio.error ? 'This browser can’t play the saved stems.'
+        const text = !player ? '' : player.audio.error ? 'This browser can’t play the saved stems.'
           : player.context.state !== 'running' ? 'Click anywhere on the page to hear the stems.'
             : !adShowing() && player.audio.duration && Math.abs(player.audio.duration - video.duration) > 3
-              ? `The stems are ${formatTime(player.audio.duration)} long and the video is ${formatTime(video.duration)}, so they may not line up.` : this.loading;
+              ? `The stems are ${formatTime(player.audio.duration)} long and the video is ${formatTime(video.duration)}, so they may not line up.` : '';
         if (note.textContent !== text) note.textContent = text;
       };
       tick();
@@ -869,12 +905,13 @@
 
     restart() {
       this.clean();
-      this.facts.replaceChildren();
       this.load();
     }
 
     clean() {
       this.opening = null;
+      this.facts.replaceChildren();
+      this.footer.inert = false;
       for (const cleanup of this.cleanups.splice(0)) cleanup();
       this.player?.destroy();
       this.player = null;
@@ -894,6 +931,16 @@
     canvas.height = height;
     const paint = canvas.getContext('2d');
     paint.fillStyle = color;
+    if (!peaks) {
+      // Not known yet: a made-up wave in grey.
+      paint.fillStyle = '#888';
+      const bar = 3 * devicePixelRatio;
+      for (let x = 0, i = 0; x < width; x += bar * 2, i++) {
+        const size = height * (0.2 + 0.3 * Math.abs(Math.sin(i * 0.21) * Math.cos(i * 0.057)) + 0.12 * Math.abs(Math.sin(i * 1.7)));
+        paint.fillRect(x, (height - size) / 2, bar, size);
+      }
+      return;
+    }
     for (let x = 0; x < width; x++) {
       const from = Math.floor((x * peaks.length) / width);
       const to = Math.max(from + 1, Math.floor(((x + 1) * peaks.length) / width));

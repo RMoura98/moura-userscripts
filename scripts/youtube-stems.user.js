@@ -4,8 +4,8 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.7
-// @description  Adds a mixer under YouTube videos with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
+// @version      2027-01-01.8
+// @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
@@ -16,6 +16,7 @@
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/youtube-row-button.js#sha256=IDfKdUWGn+3DQnZHjROKiidCitvZxfQXObZshNQGkDo=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2d2e8e1e4943055bdfdb523fb35d164ca6afcee2/lib/download-helper.js#sha256=2bAzj8Jp+dyHxbFEqnfQE+As0nbOU726hcA5j+2C+Io=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/2d2e8e1e4943055bdfdb523fb35d164ca6afcee2/lib/download-dialog.js#sha256=SGmZYGm26KpKrYo6ImCMGXdgJ/yd1+W1q/HZovc/FVw=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/f00cd9768a860bd228d8487a488ee841b4321234/lib/youtube-player-button.js#sha256=w+n+9NJMN2kNUyhn4bX6xbKlt7SKKtd+n5VBjVB6rv0=
 // @grant        unsafeWindow
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -36,11 +37,14 @@
   const { request } = MouraNet;
   const { addTooltip } = MouraYouTubeTooltip;
   const { findRow, buildRowButton } = MouraYouTubeRow;
+  const { buildPlayerButton } = MouraYouTubePlayerButton;
   const { DEFAULT_PORT, createHelper } = MouraHelper;
   const { createUi, drawProgress, setSkeleton, sponsorLink } = MouraDialog;
 
   const HELPER_VERSION = '2027-01-01'; // the oldest helper with everything this script uses: VERSION in server.py
   const BUTTON_ID = 'moura-stems-btn';
+  const PLAYER_BUTTON = 'moura-stems-player-btn';
+  const OVERLAY = 'moura-stems-overlay';
   const PART_BYTES = 1 << 20; // of the saved file, per request
   const MAX_SECONDS = 1200; // STEMS_MAX_SECONDS in server.py
   // In the order they're shown.
@@ -51,6 +55,9 @@
     drums: { name: 'Drums', color: '#e0476a' },
   };
   const ICONS = {
+    // The mixer's place: on the picture, or under it.
+    over: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 2v12h16V6H4Zm2 6h12v4H6v-4Z',
+    under: 'M4 3h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v8h16V5H4ZM2 17h20v4H2v-4Z',
     stems: 'M3 5a1 1 0 0 1 1-1h8.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-2.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Zm0 7a1 1 0 0 1 1-1h2.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-8.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Zm0 7a1 1 0 0 1 1-1h8.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-2.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1-1-1Z',
     download: 'M12 2a1 1 0 0 0-1 1v11.586l-4.293-4.293a1 1 0 1 0-1.414 1.414L12 18.414l6.707-6.707a1 1 0 1 0-1.414-1.414L13 14.586V3a1 1 0 0 0-1-1Zm7 18H5a1 1 0 0 0 0 2h14a1 1 0 0 0 0-2Z',
     close: MouraDialog.ICONS.close,
@@ -424,15 +431,17 @@
       --progress: #f03;
       --font: Roboto, Arial, sans-serif;
     }
-    .panel { margin: 12px 0 4px; padding: 4px 16px 0; border-radius: 12px; background: var(--fill); color: var(--text); font: 400 14px/20px var(--font); }
+    .panel { --names: 232px; container-type: inline-size; margin: 12px 0 4px; padding: 4px 16px 0; border-radius: 12px; background: var(--fill); color: var(--text); font: 400 14px/20px var(--font); }
+    .panel .icon[hidden] { display: none; }
     .panel header { gap: 8px; margin-right: -8px; padding: 0; }
     .panel h2 { font-size: 16px; line-height: 22px; }
     .panel .error { margin-bottom: 12px; }
     .panel .sponsor { margin-bottom: 8px; }
+    .manage { display: flex; gap: 8px; }
     .fact { padding: 4px 10px; border-radius: 8px; background: var(--fill); font-weight: 500; white-space: nowrap; }
     .fact small { margin-right: 6px; color: var(--muted); font-size: 11px; font-weight: 400; }
     .mixer { position: relative; display: grid; gap: 2px; margin: 4px 0 12px; }
-    .stem { display: grid; grid-template-columns: 232px 1fr; height: 56px; }
+    .stem { display: grid; grid-template-columns: var(--names) 1fr; height: var(--row, 56px); }
     .controls { display: flex; align-items: center; gap: 4px; min-width: 0; padding-right: 12px; }
     .controls .name { flex: 1; font-weight: 500; }
     .controls button { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 4px; color: var(--muted); font: 500 12px/24px var(--font); text-align: center; }
@@ -455,11 +464,22 @@
     .blank { height: 30px; }
     @keyframes faint { to { opacity: .15; } }
     @media (prefers-reduced-motion: reduce) { .waiting canvas, .unknown canvas, .blank { animation: none; } }
-    .over { position: absolute; inset: 0 0 0 232px; pointer-events: none; }
+    .over { position: absolute; inset: 0 0 0 var(--names); pointer-events: none; }
     .over i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
     .over b { position: absolute; top: -2px; padding: 0 6px; border-radius: 4px; background: var(--text); color: var(--text-inverse); font: 500 12px/18px var(--font); transform: translateX(-50%); }
     .over .hover { opacity: .5; }
-    @media (max-width: 700px) { .stem { grid-template-columns: 150px 1fr; } .over { left: 150px; } .controls .extra { display: none; } input[type=range] { width: 64px; } }
+    @container (max-width: 668px) { .mixer { --names: 150px; } .controls .extra { display: none; } input[type=range] { width: 64px; } }
+    /* On the video: see-through, in the player's white on black, and only what the mix needs. */
+    :host(.moura-stems-overlay) {
+      --base: #212121; --text: #fff; --text-inverse: #0f0f0f; --muted: #ddd; --fill: rgba(255,255,255,.16); --fill-hover: rgba(255,255,255,.28);
+      --line: rgba(255,255,255,.25); --link: #3ea6ff; --error: #ff8a8a; --warning: #fbc02d; --warning-fill: rgba(251,192,45,.2); --good: #2ba640;
+    }
+    :host(.moura-stems-overlay) .panel { margin: 0; padding-bottom: 8px; background: rgba(0,0,0,.8); }
+    :host(.moura-stems-overlay) .panel:has(.mixer) { --names: 210px; background: rgba(0,0,0,.4); text-shadow: 0 0 3px rgba(0,0,0,.8); }
+    :host(.moura-stems-overlay) :is(.extra, .sponsor, .manage) { display: none; }
+    :host(.moura-stems-overlay) .mixer { margin-bottom: 4px; }
+    :host(.moura-stems-overlay) :is(.fact, b, [aria-pressed=true]) { text-shadow: none; }
+    :host(.moura-stems-overlay) .panel:has(.mixer) .actions { margin: 0; }
   `);
 
   const button = (label, onclick, className = 'pill') => el('button', { className, type: 'button', onclick }, label);
@@ -480,23 +500,57 @@
       this.facts = el('span');
       this.facts.style.cssText = 'display:flex;gap:8px';
       this.close = el('button', { className: 'icon', type: 'button', 'aria-label': 'Close stems', onclick: () => closePanel() }, icon('close'));
+      this.swap = el('button', { className: 'icon', type: 'button', onclick: () => { GM_setValue('onVideo', !this.onVideo); this.place(); } });
       this.body = el('div');
       this.footer = el('footer');
       this.footer.style.padding = '0';
       root.append(el('section', { className: 'panel', 'aria-label': 'Stems' },
-        el('header', {}, el('h2', {}, 'Stems'), this.facts, this.close), this.body, this.footer, sponsorLink()));
+        el('header', {}, el('h2', {}, 'Stems'), this.facts, this.swap, this.close), this.body, this.footer, sponsorLink()));
       // With the mouse, focus shouldn't stay here, or YouTube's keys would stop working.
       root.addEventListener('pointerup', () => setTimeout(() => { if (root.activeElement?.matches('button, input[type=range]')) root.activeElement.blur(); }));
+      // On the video, a click here isn't one on the video, which would pause it.
+      for (const type of ['click', 'dblclick', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
+        host.addEventListener(type, (e) => { if (e.composedPath().includes(getPlayer())) e.stopPropagation(); });
+      }
+      this.fitted = new ResizeObserver(() => this.place()); // full screen too
+      this.fitted.observe(getPlayer() || host);
       this.place();
       this.load();
     }
 
     get gone() { return panel !== this; }
 
-    /** Right under the video. Called again and again, since YouTube builds its page in stages. */
+    /** Puts the panel under the video or on it, as chosen. The sound goes on. Called again and again, since YouTube builds its page in stages. */
     place() {
-      const below = document.querySelector('ytd-watch-flexy #below');
-      if (below && below.firstElementChild !== this.host) below.prepend(this.host);
+      const { host, swap } = this;
+      const player = getPlayer();
+      // In full screen, what's under the video can't be seen.
+      const fullScreen = Boolean(player?.classList.contains('ytp-fullscreen'));
+      const onVideo = fullScreen || GM_getValue('onVideo', false);
+      if (onVideo !== this.onVideo) {
+        this.onVideo = onVideo;
+        host.classList.toggle(OVERLAY, onVideo);
+        const label = onVideo ? 'Show under the video' : 'Show on the video';
+        swap.replaceChildren(icon(onVideo ? 'under' : 'over'));
+        swap.setAttribute('aria-label', label);
+        swap.title = label;
+      }
+      swap.hidden = fullScreen;
+      if (!onVideo) {
+        host.style.cssText = '';
+        const below = document.querySelector('ytd-watch-flexy #below');
+        if (below && below.firstElementChild !== host) below.prepend(host);
+        return;
+      }
+      if (!player) return;
+      if (host.parentElement !== player) player.append(host);
+      // Just above the progress bar, which sits higher in full screen.
+      const area = player.getBoundingClientRect();
+      const bar = player.querySelector('.ytp-progress-bar-container')?.getBoundingClientRect();
+      const bottom = bar?.height ? area.bottom - bar.top + 12 : 72;
+      host.style.bottom = `${bottom}px`;
+      host.style.maxHeight = `${area.height - bottom - 12}px`;
+      host.style.setProperty('--row', `${Math.round(Math.max(28, Math.min(area.height * 0.06, 56)))}px`);
     }
 
     show(...children) {
@@ -788,7 +842,7 @@
       this.mixer = mixer;
       mixer.classList.add('waiting'); // for the sound
       this.show(mixer);
-      this.footer.replaceChildren(el('div', { className: 'actions' }, note, remove, reset));
+      this.footer.replaceChildren(el('div', { className: 'actions' }, note, el('div', { className: 'manage' }, remove, reset)));
       this.applyMix = apply;
       apply();
 
@@ -867,6 +921,7 @@
 
     destroy() {
       this.clean();
+      this.fitted.disconnect();
       this.host.remove();
     }
   }
@@ -910,12 +965,36 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Button in the row under the video
+  // Buttons: in the row under the video, and in the player's controls
   // ---------------------------------------------------------------------------
 
-  document.head.append(el('style', { textContent: `#${BUTTON_ID} svg { fill: currentColor; }` }));
+  // On the video, the panel comes and goes with the player's controls, and makes way for ads and their Skip button.
+  document.head.append(el('style', { textContent: `
+    #${BUTTON_ID} svg { fill: currentColor; }
+    #movie_player > .${OVERLAY} { position: absolute; left: 12px; right: 12px; z-index: 58; overflow: auto; border-radius: 12px; transition: opacity .1s; }
+    #movie_player.ytp-autohide > .${OVERLAY}:not(:focus-within) { opacity: 0; pointer-events: none; }
+    #movie_player:is(.ad-showing, .ad-interrupting, .ytp-player-minimized) > .${OVERLAY} { display: none; }
+  ` }));
 
-  const togglePanel = () => (panel ? closePanel() : openPanel(getVideoId()));
+  const togglePanel = () => {
+    if (panel) closePanel();
+    else openPanel(getVideoId());
+    update();
+  };
+
+  const playerButton = buildPlayerButton({
+    className: PLAYER_BUTTON, icon: svgIcon(ICONS.stems, { width: '24', height: '24', fill: 'white' }), label: () => 'Stems',
+    onclick: (e) => { if (e.detail) playerButton.button.blur(); togglePanel(); },
+  });
+  playerButton.button.setAttribute('aria-label', 'Stems');
+
+  function updatePlayerButton(videoId) {
+    const { button: control } = playerButton;
+    const settings = getPlayer()?.querySelector('.ytp-right-controls .ytp-settings-button');
+    if (!videoId || !settings) return control.remove();
+    control.setAttribute('aria-expanded', String(Boolean(panel)));
+    if (settings.previousElementSibling !== control) settings.before(control);
+  }
 
   let currentId = null;
   function update() {
@@ -925,6 +1004,7 @@
       closePanel(); // it always starts closed
     }
     panel?.place();
+    updatePlayerButton(videoId);
     let wrapper = document.getElementById(BUTTON_ID);
     const { list, reference } = findRow();
     if (!videoId || !(wrapper || reference)) return void wrapper?.remove();

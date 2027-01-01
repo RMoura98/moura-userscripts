@@ -3,7 +3,7 @@
 
 | State | Userscript | Description | Download link | Last update |
 |-------|------------|-------------|---------------|-------------|
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Stems](#youtube-stems) | Splits a song into vocals, drums, bass and music, with a mixer under the video that remembers them | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-stems.user.js) | 2027-01-01 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Stems](#youtube-stems) | Splits a song into vocals, drums, bass and music, with a mixer under the video, or on top of it, that remembers them | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-stems.user.js) | 2027-01-01 |
 | ✅ | [![Claude](https://www.google.com/s2/favicons?sz=12&domain=claude.ai) Claude Browser Tag](#claude-browser-tag) | Highlights the browser you're in when Claude asks which connected Chrome to use | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/claude-browser-tag.user.js) | 2026-12-30 |
 | ✅ | [![Sonarr](https://www.google.com/s2/favicons?sz=12&domain=sonarr.tv) Sonarr & Radarr Toolkit](#sonarr--radarr-toolkit) | Search results as each indexer answers, compared with what you have, plus Ctrl+K quick search, copy magnet, a fixer for stuck downloads, and why something is missing | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/sonarr-radarr-toolkit.user.js) | 2026-12-26 |
 | ✅ | [![TikTok](https://www.google.com/s2/favicons?sz=12&domain=tiktok.com) TikTok Downloader](#tiktok-downloader) | Adds a Save button for videos without a watermark and photo posts, plus best quality, clips, GIFs and audio | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/tiktok-downloader.user.js) | 2026-12-26 |
@@ -14,7 +14,7 @@
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Downloader](#youtube-downloader) | Makes YouTube's Download button save videos, audio, clips, GIFs and subtitles | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-downloader.user.js) | 2026-12-26 |
 | ✅ | [![Gemini](https://www.google.com/s2/favicons?sz=12&domain=gemini.google.com) Gemini Message Timestamps](#gemini-message-timestamps) | Shows the date and time of each message in Gemini chats | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/gemini-message-timestamps.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hover Stills](#youtube-hover-stills) | Still frames from across the video on hover, instead of autoplay | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hover-stills.user.js) | 2026-12-19 |
-| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2026-12-25 |
+| ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Fit to Screen](#youtube-fit-to-screen) | Full-screen Fill screen button (and Z key) that zooms the video to fill the screen, no black bars | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js) | 2027-01-01 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Notification Queue](#youtube-notification-queue) | Adds an Add to queue button to notifications and to hover previews in feeds | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-notification-queue.user.js) | 2026-12-26 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Hide Members-Only](#youtube-hide-members-only) | Hides "Members only" and "Members first" videos, with a toggle per place | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-hide-members-only.user.js) | 2026-12-25 |
 | ✅ | [![YouTube](https://www.google.com/s2/favicons?sz=12&domain=youtube.com) YouTube Comment Timestamps](#youtube-comment-timestamps) | Marks timestamps from the comments on the progress bar (videos and Shorts), with the comment on hover | [⬇️ Download](https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-comment-timestamps.user.js) | 2026-12-30 |
@@ -603,6 +603,7 @@ Adds a **Stems** button under YouTube videos. It opens a mixer with the song's m
 
 - **In step with the video** – the stems replace the video's sound and follow it when you pause, jump or change the speed. YouTube's volume and mute buttons still work, and ads keep their own sound.
 - **Mix** – a volume slider, solo (**S**) and mute (**M**) for each stem. Click a waveform to jump there. Your mix is remembered per video.
+- **Under the video or on it** – the button next to **×** moves the mixer, and your choice is kept for every video. On the video it's see-through and comes and goes with the player's controls. Full screen always uses it, and there's a **Stems** button in the player's controls to open it.
 - **Key and BPM** – worked out from the stems. They're estimates: the tempo can come out as half or double.
 - **Saved per video** – press **Stems** on that video again and they're back, without splitting it again. The panel always starts closed, with the video's normal sound. They're in a **YouTube Stems** folder inside the helper's download folder, about 5 MB per minute of music, until you press **Delete stems**.
 - **Save a stem** as an MP3 with the arrow next to its name.
@@ -619,6 +620,10 @@ Only split songs you have the right to use; the stems have the same copyright as
 |--------|-------|
 | ![Before](previews/youtube-stems-before.png) | ![After](previews/youtube-stems-after.png) |
 
+| On the video |
+|--------------|
+| ![The mixer on top of the video](previews/youtube-stems-on-video.png) |
+
 ## Shared code
 
 `lib/` holds code that two or more scripts use, split by purpose so each script loads only what it needs. Code that only one script uses stays in that script.
@@ -632,6 +637,7 @@ Only split songs you have the right to use; the stems have the same copyright as
 | `menu-toggles.js` | On/off settings in the userscript menu |
 | `github-button.js` | Buttons in a repository's header |
 | `youtube-tooltip.js`, `youtube-row-button.js` | YouTube's button labels, and icon buttons next to Save |
+| `youtube-player-button.js` | Buttons in the YouTube player's controls, with its labels |
 | `youtube-queue-button.js` | The Add to queue button, on hover previews and elsewhere |
 | `download-dialog.js`, `cut-editor.js`, `media-downloader.js` | The download dialog, its cut timeline, and the menu and saving for Instagram and TikTok |
 | `download-helper.js` | The connection to [yt-dlp Helper](#yt-dlp-helper) |

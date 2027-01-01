@@ -4,12 +4,13 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2026-12-25.1
+// @version      2027-01-01
 // @description  Adds a "Fill screen" button to the YouTube player that zooms the video to fill the player (cropping the edges), so there are no black bars in full screen. Only in full screen; also toggles with the Z key.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/8b860a9605a2f704b0e950961a87efb2941a9f0a/lib/dom.js#sha256=CbkWQmvNSp3Dg/5//xp0xRbqwYgx1Qj7xrcoi05dO5s=
 // @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/ff9d8164a92cc38167f68ee7f5fe4d524b85f573/lib/page.js#sha256=NkVkfmdttBMY2s4XZP7n9bZCu69NCoq4VJlw5x7m7Fw=
+// @require      https://raw.githubusercontent.com/RMoura98/moura-userscripts/f00cd9768a860bd228d8487a488ee841b4321234/lib/youtube-player-button.js#sha256=w+n+9NJMN2kNUyhn4bX6xbKlt7SKKtd+n5VBjVB6rv0=
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @updateURL    https://github.com/RMoura98/moura-userscripts/raw/main/scripts/youtube-fit-to-screen.user.js
@@ -19,13 +20,12 @@
 (function () {
   'use strict';
 
-  const { el, svgIcon } = MouraDom;
+  const { svgIcon } = MouraDom;
   const { watchPage } = MouraPage;
+  const { buildPlayerButton } = MouraYouTubePlayerButton;
 
   const ON_CLASS = 'moura-fill'; // on #movie_player while filling
   const BTN_CLASS = 'moura-fill-button';
-  const TIP_CLASS = 'moura-fill-tooltip';
-  const TIP_GAP = 22; // px between the player's own labels and their buttons
   const STYLE_ID = 'moura-fill-style';
   const KEY = 'z';
 
@@ -53,7 +53,6 @@
         width: 100% !important; height: 100% !important;
         object-fit: cover !important;
       }
-      #movie_player.ytp-autohide .${TIP_CLASS} { display: none !important; }
     `;
     document.head.appendChild(style);
   }
@@ -64,8 +63,7 @@
 
   function apply() {
     player()?.classList.toggle(ON_CLASS, filling);
-    const btn = document.querySelector(`.${BTN_CLASS}`);
-    if (!btn) return;
+    const btn = fill.button;
     btn.setAttribute('aria-pressed', String(filling));
     btn.setAttribute('aria-label', `${labelText()} (${KEY})`);
     btn.querySelector('path').setAttribute('d', filling ? ICONS.fill : ICONS.fit);
@@ -75,68 +73,20 @@
     filling = !filling;
     GM_setValue('fill', filling);
     apply();
-    if (tip) showTooltip(); // the label changes with the state
+    fill.refresh();
   }
 
-  // The label the player shows above its own buttons. The player only does that for buttons it made
-  // itself, so this builds the same markup with the player's classes, which bring its exact look.
-  let tip = null;
-  let tipWatcher = 0;
-
-  function hideTooltip() {
-    clearInterval(tipWatcher);
-    tip?.remove();
-    tip = null;
-  }
-
-  function showTooltip() {
-    hideTooltip();
-    const p = player();
-    const btn = p?.querySelector(`.${BTN_CLASS}`);
-    if (!btn?.getClientRects().length) return;
-
-    const shortcut = el('div', { className: 'ytp-tooltip-keyboard-shortcut' }, KEY.toUpperCase());
-    tip = el('div', { className: `ytp-tooltip ytp-bottom ${TIP_CLASS}` },
-      el('div', { className: 'ytp-tooltip-text-wrapper' },
-        el('div', { className: 'ytp-tooltip-bottom-text' },
-          el('span', { className: 'ytp-tooltip-text' }, labelText()), shortcut)));
-    tip.setAttribute('aria-hidden', 'true');
-    // The player's stylesheet keeps its labels at opacity 0 until its own code shows them.
-    tip.style.cssText = 'max-width:300px;pointer-events:none;opacity:1';
-    p.append(tip); // last, so scripts looking for the player's own tooltip still find that one first
-
-    const box = btn.getBoundingClientRect();
-    const area = p.getBoundingClientRect();
-    const room = area.width - tip.offsetWidth - 12;
-    const left = box.left - area.left + (box.width - tip.offsetWidth) / 2;
-    tip.style.left = `${Math.max(12, Math.min(left, room))}px`;
-    tip.style.top = `${box.top - area.top - TIP_GAP - tip.offsetHeight}px`;
-    // Leaving full screen hides the button without the pointer ever leaving it.
-    tipWatcher = setInterval(() => { if (!btn.getClientRects().length) hideTooltip(); }, 300);
-  }
-
-  function buildButton() {
-    const btn = document.createElement('button');
-    btn.className = `ytp-button ${BTN_CLASS}`;
-    btn.setAttribute('aria-keyshortcuts', KEY);
-    btn.append(svgIcon(ICONS.fit, { width: '24', height: '24', fill: 'white' }));
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggle();
-    });
-    btn.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') showTooltip(); });
-    btn.addEventListener('pointerleave', hideTooltip);
-    btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) showTooltip(); });
-    btn.addEventListener('blur', hideTooltip);
-    return btn;
-  }
+  const fill = buildPlayerButton({
+    className: BTN_CLASS, icon: svgIcon(ICONS.fit, { width: '24', height: '24', fill: 'white' }), label: labelText, shortcut: KEY.toUpperCase(), onclick: toggle,
+  });
+  fill.button.setAttribute('aria-keyshortcuts', KEY);
 
   // Goes right before the theater-mode button, like the player's other view controls.
   function ensureButton() {
     const p = player();
     const size = p?.querySelector('.ytp-right-controls .ytp-size-button');
     if (!size) return;
-    if (!p.querySelector(`.${BTN_CLASS}`)) size.before(buildButton());
+    if (size.previousElementSibling !== fill.button) size.before(fill.button);
     apply();
   }
 

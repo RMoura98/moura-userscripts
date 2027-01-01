@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.4
+// @version      2027-01-01.5
 // @description  Adds a mixer under YouTube videos with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, or uses stems you already have, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -74,7 +74,7 @@
     return data.version < HELPER_VERSION ? old : state;
   }
 
-  // What's remembered per video: { open, mix: { stem: { volume, mute, solo } }, analysis }.
+  // What's remembered per video: { mix: { stem: { volume, mute, solo } }, analysis }.
   const memory = {
     get: (id) => GM_getValue(`video:${id}`, null) || {},
     set: (id, changes) => GM_setValue(`video:${id}`, { ...memory.get(id), ...changes }),
@@ -473,7 +473,7 @@
       this.host = host;
       this.facts = el('span');
       this.facts.style.cssText = 'display:flex;gap:8px';
-      this.close = el('button', { className: 'icon', type: 'button', 'aria-label': 'Close stems', onclick: () => closePanel(true) }, icon('close'));
+      this.close = el('button', { className: 'icon', type: 'button', 'aria-label': 'Close stems', onclick: () => closePanel() }, icon('close'));
       this.body = el('div');
       this.footer = el('footer');
       this.footer.style.padding = '0';
@@ -703,7 +703,6 @@
       if (!video) throw new Error("Couldn't find the video.");
       const { analysis } = memory.get(this.videoId);
       const known = analysis?.made === saved.made;
-      memory.set(this.videoId, { open: true });
       this.stems = saved.stems;
       this.video = video;
       this.drawMixer(known ? analysis : null);
@@ -954,12 +953,11 @@
     panel = new Panel(videoId);
   }
 
-  function closePanel(byUser) {
+  function closePanel() {
     if (!panel) return;
     const closing = panel;
     panel = null;
     closing.destroy();
-    if (byUser && memory.get(closing.videoId).open) memory.set(closing.videoId, { open: false });
   }
 
   // ---------------------------------------------------------------------------
@@ -968,16 +966,14 @@
 
   document.head.append(el('style', { textContent: `#${BUTTON_ID} svg { fill: currentColor; }` }));
 
-  const togglePanel = () => (panel ? closePanel(true) : openPanel(getVideoId()));
+  const togglePanel = () => (panel ? closePanel() : openPanel(getVideoId()));
 
   let currentId = null;
   function update() {
     const videoId = getVideoId();
     if (videoId !== currentId) {
       currentId = videoId;
-      closePanel(false);
-      // Stems that were open the last time come back by themselves.
-      if (videoId && setting.token && memory.get(videoId).open) openPanel(videoId);
+      closePanel(); // it always starts closed
     }
     panel?.place();
     let wrapper = document.getElementById(BUTTON_ID);

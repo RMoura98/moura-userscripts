@@ -604,7 +604,7 @@ Adds a **Stems** button under YouTube videos. It opens a mixer with the song's m
 - **In step with the video** – the stems replace the video's sound and follow it when you pause, jump or change the speed. YouTube's volume and mute buttons still work, and ads keep their own sound.
 - **Mix** – a volume slider, solo (**S**) and mute (**M**) for each stem. Click a waveform to jump there. Your mix is remembered per video.
 - **Key and BPM** – worked out from the stems. They're estimates: the tempo can come out as half or double.
-- **Saved per video** – open the video again and its stems come back, without splitting it again. They're in a **YouTube Stems** folder inside the helper's download folder, about 5 MB per minute of music, until you press **Delete stems**.
+- **Saved per video** – press **Stems** on that video again and they're back, without splitting it again. The panel always starts closed, with the video's normal sound. They're in a **YouTube Stems** folder inside the helper's download folder, about 5 MB per minute of music, until you press **Delete stems**.
 - **Save a stem** as an MP3 with the arrow next to its name.
 
 There are two ways to get the stems. Both need the small free [yt-dlp Helper](#yt-dlp-helper), which keeps them on your computer:

@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.9
+// @version      2027-01-01.10
 // @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -52,6 +52,7 @@
     drums: { name: 'Drums', color: '#e0476a' },
   };
   const ICONS = {
+    trash: 'M9 3h6a1 1 0 0 1 1 1v1h4v2h-1.1l-.8 12.1A2 2 0 0 1 16.1 21H7.9a2 2 0 0 1-2-1.9L5.1 7H4V5h4V4a1 1 0 0 1 1-1Zm-1.9 4 .8 12h8.2l.8-12H7.1ZM9.5 9h1.8v8H9.5V9Zm3.2 0h1.8v8h-1.8V9Z',
     // The mixer's place: on the picture, or under it.
     over: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 2v12h16V6H4Zm2 6h12v4H6v-4Z',
     under: 'M4 3h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v8h16V5H4ZM2 17h20v4H2v-4Z',
@@ -434,7 +435,17 @@
     .panel h2 { font-size: 16px; line-height: 22px; }
     .panel .error { margin-bottom: 12px; }
     .panel .sponsor { margin-bottom: 8px; }
-    .manage { display: flex; gap: 8px; }
+    .panel:has(.mixer) > .sponsor { display: none; } /* it's in the row with these */
+    .foot { display: flex; align-items: center; gap: 12px; min-height: 32px; margin: -4px -8px 8px; }
+    .foot .sponsor { flex: none; margin: 0; }
+    .foot .muted { flex: 1; }
+    .manage { display: flex; gap: 4px; }
+    .manage button { height: 32px; padding: 0 10px; border-radius: 16px; color: var(--muted); font: 500 12px/18px var(--font); white-space: nowrap; }
+    .manage button:hover { background: var(--fill-hover); color: var(--text); }
+    .manage button[hidden] { display: none; }
+    .manage button.sure { background: var(--fill); color: var(--error); }
+    .manage .delete:not(.sure) { width: 32px; padding: 7px; }
+    .manage svg { display: block; width: 18px; height: 18px; }
     .fact { padding: 4px 10px; border-radius: 8px; background: var(--fill); font-weight: 500; white-space: nowrap; }
     .fact small { margin-right: 6px; color: var(--muted); font-size: 11px; font-weight: 400; }
     .mixer { position: relative; display: grid; gap: 2px; margin: 4px 0 12px; }
@@ -472,11 +483,11 @@
       --line: rgba(255,255,255,.25); --link: #3ea6ff; --error: #ff8a8a; --warning: #fbc02d; --warning-fill: rgba(251,192,45,.2); --good: #2ba640;
     }
     :host(.moura-stems-overlay) .panel { margin: 0; padding-bottom: 8px; background: rgba(0,0,0,.8); }
-    :host(.moura-stems-overlay) .panel:has(.mixer) { --names: 210px; background: rgba(0,0,0,.4); text-shadow: 0 0 3px rgba(0,0,0,.8); }
+    :host(.moura-stems-overlay) .panel:has(.mixer) { --names: 210px; background: rgba(0,0,0,.55); text-shadow: 0 0 3px rgba(0,0,0,.8); }
     :host(.moura-stems-overlay) :is(.extra, .sponsor, .manage) { display: none; }
     :host(.moura-stems-overlay) .mixer { margin-bottom: 4px; }
     :host(.moura-stems-overlay) :is(.fact, b, [aria-pressed=true]) { text-shadow: none; }
-    :host(.moura-stems-overlay) .panel:has(.mixer) .actions { margin: 0; }
+    :host(.moura-stems-overlay) .foot { min-height: 0; margin: 0; }
   `);
 
   const button = (label, onclick, className = 'pill') => el('button', { className, type: 'button', onclick }, label);
@@ -779,6 +790,7 @@
           rows[stem].slider.value = volume * 100;
           rows[stem].slider.style.setProperty('--level', `${volume * 100}%`);
         }
+        reset.hidden = this.stems.every((stem) => mix[stem].volume === 1 && !mix[stem].mute && !mix[stem].solo);
       };
       const change = (stem, changes) => { Object.assign(mix[stem], changes); apply(); };
       const keep = () => memory.set(this.videoId, { mix });
@@ -825,21 +837,31 @@
       }
 
       const mixer = el('div', { className: 'mixer' }, this.stems.map((stem) => rows[stem].row), el('div', { className: 'over' }, ghost, head, ghostTime, time));
-      const remove = button('Delete stems', () => {
-        // Asked in place: the second click does it.
-        if (remove.textContent !== 'Delete for good?') {
-          remove.textContent = 'Delete for good?';
-          setTimeout(() => { remove.textContent = 'Delete stems'; }, 4000);
-          return;
+      // Asked in place: a second click does it, unless it's the end of a double click.
+      let asked = 0;
+      const ask = (sure) => {
+        const label = sure ? 'Delete for good?' : 'Delete stems';
+        asked = sure ? Date.now() : 0;
+        remove.classList.toggle('sure', sure);
+        remove.replaceChildren(sure ? label : icon('trash'));
+        remove.setAttribute('aria-label', label);
+        remove.title = sure ? '' : label;
+      };
+      const remove = button('', () => {
+        if (!asked) {
+          ask(true);
+          setTimeout(() => ask(false), 4000);
+        } else if (Date.now() - asked > 500) {
+          this.deleteStems();
         }
-        this.deleteStems();
-      });
-      const reset = button('Reset', () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); });
+      }, 'delete');
+      ask(false);
+      const reset = button('Reset mix', () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); }, '');
       const note = el('div', { className: 'muted' });
       this.mixer = mixer;
       mixer.classList.add('waiting'); // for the sound
       this.show(mixer);
-      this.footer.replaceChildren(el('div', { className: 'actions' }, note, el('div', { className: 'manage' }, remove, reset)));
+      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, reset, remove)));
       this.applyMix = apply;
       apply();
 

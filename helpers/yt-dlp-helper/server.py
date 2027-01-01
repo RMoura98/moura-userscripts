@@ -41,7 +41,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2027-01-01.4"  # raise HELPER_VERSION in a userscript when it needs this version
+VERSION = "2027-01-01.5"  # raise HELPER_VERSION in a userscript when it needs this version
 FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
@@ -546,6 +546,22 @@ def find_stems(config, video_id):
     return None, None
 
 
+def sketch_stems(folder, count):
+    """The stems as a tiny file with one 8 kHz channel each. It's enough to work out the waveforms, key
+    and tempo, and opening it takes a browser a fraction of the memory. None when ffmpeg can't make it."""
+    layout = {1: "mono", 2: "stereo", 3: "3.0", 4: "quad"}[count]
+    mono = "|".join(f"c{i}=.5*c{2 * i}+.5*c{2 * i + 1}" for i in range(count))
+    try:
+        return subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", os.path.join(folder, "stems.webm"),
+             "-af", f"pan={layout}|{mono}", "-ar", "8000", "-c:a", "libvorbis", "-q:a", "2", "-f", "ogg", "-"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=100, check=True,
+            creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def delete_stems(config, video_id):
     folder, _ = find_stems(config, video_id)
     if not folder:
@@ -977,7 +993,7 @@ class Job:
         code = self.run_program([*quiet, "-i", song, "-map", "0:a:0", "-t", str(STEMS_MAX_SECONDS), "-f", "f32le", "-ar", "44100", "-ac", "2", raw])
         if code == 0:
             self.step = "Starting the splitter"
-            code = self.run_program([splitter_python(), os.path.abspath(__file__), "--split", raw, split], {**splitter_env(), "HF_HUB_OFFLINE": "1"})
+            code = self.run_program([splitter_python(), os.path.abspath(__file__), "--split", raw, split], {**splitter_env(), "HF_HUB_OFFLINE": "1"}, gentle=True)
             if code:
                 self.error = f"The splitter couldn't split this song. {self.last_line}"[:400]
         if code == 0:
@@ -1028,9 +1044,13 @@ class Job:
             self.error = "ffmpeg couldn't remove the skipped parts."
         return code
 
-    def run_program(self, command, env=None):
+    def run_program(self, command, env=None, gentle=False):
+        """gentle: lets other programs go first on Windows. Elsewhere, split_command does that itself."""
         # Its own process group, so cancelling stops ffmpeg too. No console window on Windows.
-        new_group = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True}
+        if WINDOWS:
+            new_group = {"creationflags": subprocess.CREATE_NO_WINDOW | (subprocess.BELOW_NORMAL_PRIORITY_CLASS if gentle else 0)}
+        else:
+            new_group = {"start_new_session": True}
         with self.lock:
             if self.state == "cancelled":
                 return None
@@ -1444,6 +1464,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 left -= len(chunk)
 
+    def send_sketch(self, video_id):
+        folder, details = find_stems(self.server.config, video_id)
+        sketch = sketch_stems(folder, len(details["stems"])) if folder else None
+        if not sketch:
+            self.reply(500 if folder else 404, {"error": "ffmpeg couldn't read the stems." if folder else "Not found."})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/ogg")
+        self.send_header("Content-Length", str(len(sketch)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(sketch)
+
     def find_job(self, action=""):
         match = re.fullmatch(r"/jobs/([0-9a-f]{16})" + action, self.path)
         job = self.server.jobs.get(match.group(1)) if match else None
@@ -1475,6 +1508,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.stems_id("/audio"):
             self.send_stems(self.stems_id("/audio"))
+            return
+        if self.stems_id("/sketch"):
+            self.send_sketch(self.stems_id("/sketch"))
             return
         job = self.find_job()
         if job:

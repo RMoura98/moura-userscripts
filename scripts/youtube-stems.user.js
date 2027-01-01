@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.6
+// @version      2027-01-01.7
 // @description  Adds a mixer under YouTube videos with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -114,6 +114,19 @@
 
   const RATE = 8000; // plenty for all three, and keeps a long song small in memory
   const PEAKS = 1200;
+  // Userscript managers look up every global through a proxy, which is far too slow for millions of samples.
+  const { PI, abs, cos, hypot, log1p, log2, max, round, sin, sqrt } = Math;
+
+  /** Returns rest(), to await often in long work: it lets the page go on whenever it has waited for a moment. */
+  function takeTurns() {
+    let since = performance.now();
+    return async () => {
+      // Hidden pages get a turn only once a second, and nobody is waiting for them.
+      if (performance.now() - since < (document.hidden ? 50 : 8)) return;
+      await new Promise((resolve) => setTimeout(resolve));
+      since = performance.now();
+    };
+  }
 
   /** In-place FFT of a power-of-two length. */
   function fft(re, im) {
@@ -127,8 +140,8 @@
     for (let size = 2; size <= n; size <<= 1) {
       const half = size / 2;
       for (let k = 0; k < half; k++) {
-        const wr = Math.cos((-2 * Math.PI * k) / size);
-        const wi = Math.sin((-2 * Math.PI * k) / size);
+        const wr = cos((-2 * PI * k) / size);
+        const wi = sin((-2 * PI * k) / size);
         for (let i = k; i < n; i += size) {
           const j = i + half;
           const tr = re[j] * wr - im[j] * wi;
@@ -141,21 +154,23 @@
   }
 
   /** The key whose usual mix of notes is closest to the song's (Krumhansl and Kessler's profiles). */
-  function findKey(samples) {
+  async function findKey(samples, rest) {
     const size = 4096;
+    const fade = Float64Array.from({ length: size }, (_, i) => 0.5 - 0.5 * cos((2 * PI * i) / size));
     const notes = new Float64Array(12);
     for (let start = 0; start + size <= samples.length; start += size) {
+      await rest();
       const re = new Float64Array(size);
       const im = new Float64Array(size);
-      for (let i = 0; i < size; i++) re[i] = samples[start + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size));
+      for (let i = 0; i < size; i++) re[i] = samples[start + i] * fade[i];
       fft(re, im);
-      const level = (bin) => Math.hypot(re[bin], im[bin]);
+      const level = (bin) => hypot(re[bin], im[bin]);
       const frame = new Float64Array(12);
       for (let bin = Math.ceil((60 * size) / RATE); bin < (2000 * size) / RATE; bin++) {
         const here = level(bin);
         if (here <= level(bin - 1) || here < level(bin + 1)) continue; // only the peaks are notes
-        const note = Math.round(69 + 12 * Math.log2((bin * RATE) / size / 440));
-        frame[note % 12] += Math.sqrt(here);
+        const note = round(69 + 12 * log2((bin * RATE) / size / 440));
+        frame[note % 12] += sqrt(here);
       }
       const total = frame.reduce((a, b) => a + b, 0);
       if (total > 1) frame.forEach((value, i) => { notes[i] += value / total; });
@@ -172,7 +187,7 @@
         const y = profile[i] - b;
         both += x * y; one += x * x; other += y * y;
       }
-      return both / Math.sqrt(one * other || 1);
+      return both / sqrt(one * other || 1);
     };
     const names = { major: ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'], minor: ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'] };
     const keys = names.major.flatMap((_, root) => [[match(MAJOR, root), root, 'major'], [match(MINOR, root), root, 'minor']]);
@@ -181,18 +196,19 @@
   }
 
   /** Beats per minute: how far apart the sudden rises in loudness repeat. tracks: [[samples, weight]]. */
-  function findTempo(tracks) {
+  async function findTempo(tracks, rest) {
     const hop = RATE / 100;
     const length = Math.floor(tracks[0][0].length / hop);
     const rises = new Float64Array(length);
     for (const [samples, weight] of tracks) {
       let before = 0;
       for (let i = 0; i < length; i++) {
+        if (i % 100 === 0) await rest();
         let energy = 0;
         // The difference between neighbours favours high sounds, where hits are clearest.
-        for (let k = Math.max(1, i * hop); k < (i + 1) * hop; k++) energy += (samples[k] - samples[k - 1]) ** 2;
-        const loudness = Math.log1p(1000 * Math.sqrt(energy / hop));
-        rises[i] += weight * Math.max(0, loudness - before);
+        for (let k = max(1, i * hop); k < (i + 1) * hop; k++) energy += (samples[k] - samples[k - 1]) ** 2;
+        const loudness = log1p(1000 * sqrt(energy / hop));
+        rises[i] += weight * max(0, loudness - before);
         before = loudness;
       }
     }
@@ -217,46 +233,50 @@
     };
     let best = [-Infinity, 0];
     for (let bpm = 60; bpm <= 200; bpm += 0.5) {
-      const usual = Math.exp(-0.5 * (Math.log2(bpm / 115) / 0.7) ** 2); // half and double speed fit as well, so prefer the usual ones
+      await rest();
+      const usual = Math.exp(-0.5 * (log2(bpm / 115) / 0.7) ** 2); // half and double speed fit as well, so prefer the usual ones
       best = [score(bpm, [1, 2, 3, 4]) * usual, bpm].map((v, i, next) => (next[0] > best[0] ? v : best[i]));
     }
     const rough = best[1];
     best = [-Infinity, rough];
     for (let bpm = rough - 1.5; bpm <= rough + 1.5; bpm += 0.1) {
+      await rest();
       const total = score(bpm, [4, 8, 16, 32]);
       if (total > best[0]) best = [total, bpm];
     }
-    return Math.round(best[1] * 10) / 10;
+    return round(best[1] * 10) / 10;
   }
 
-  const pause = () => new Promise((resolve) => setTimeout(resolve));
-
-  /** { key, bpm, peaks: { stem: [0..255] } } of a file with two channels per stem. */
+  /** { key, bpm, peaks: { stem: [0..255] } } of a file with one or two channels per stem. */
   async function analyse(data, stems) {
     const decoded = await new OfflineAudioContext(stems.length * 2, 1, RATE).decodeAudioData(data);
+    const { length } = decoded;
+    const wide = decoded.numberOfChannels / stems.length;
+    const rest = takeTurns();
     const tracks = {};
     const peaks = {};
+    const melody = new Float32Array(length);
     for (const [index, stem] of stems.entries()) {
-      const left = decoded.getChannelData(index * 2);
-      const right = decoded.getChannelData(index * 2 + 1);
-      const mono = new Float32Array(left.length);
-      for (let i = 0; i < mono.length; i++) mono[i] = (left[i] + right[i]) / 2;
-      tracks[stem] = mono;
-      peaks[stem] = Array.from({ length: PEAKS }, (_, i) => {
+      const left = decoded.getChannelData(index * wide);
+      const right = decoded.getChannelData((index + 1) * wide - 1);
+      const mono = tracks[stem] = new Float32Array(length);
+      const melodic = stem === 'music' || stem === 'bass';
+      peaks[stem] = [];
+      for (let i = 0, k = 0; i < PEAKS; i++) {
+        await rest();
         let top = 0;
-        const end = Math.floor(((i + 1) * mono.length) / PEAKS);
-        for (let k = Math.floor((i * mono.length) / PEAKS); k < end; k++) top = Math.max(top, Math.abs(mono[k]));
-        return top;
-      });
-      await pause(); // lets the page breathe between the heavy parts
+        for (const end = Math.floor(((i + 1) * length) / PEAKS); k < end; k++) {
+          const value = mono[k] = (left[k] + right[k]) / 2;
+          if (melodic) melody[k] += value;
+          top = max(top, abs(value));
+        }
+        peaks[stem].push(top);
+      }
     }
-    const loudest = Math.max(0.01, ...Object.values(peaks).flat());
-    for (const stem of stems) peaks[stem] = peaks[stem].map((v) => Math.round((v / loudest) * 255));
-    const melody = new Float32Array(decoded.length);
-    for (const stem of ['music', 'bass'].filter((name) => tracks[name])) tracks[stem].forEach((v, i) => { melody[i] += v; });
-    const key = findKey(melody);
-    await pause();
-    const bpm = findTempo(stems.map((stem) => [tracks[stem], stem === 'drums' ? 1 : stem === 'vocals' ? 0.1 : 0.4]));
+    const loudest = max(0.01, ...Object.values(peaks).flat());
+    for (const stem of stems) peaks[stem] = peaks[stem].map((v) => round((v / loudest) * 255));
+    const key = await findKey(melody, rest);
+    const bpm = await findTempo(stems.map((stem) => [tracks[stem], stem === 'drums' ? 1 : stem === 'vocals' ? 0.1 : 0.4]), rest);
     return { key, bpm, peaks };
   }
 
@@ -641,7 +661,7 @@
       this.mixer.classList.remove('waiting');
       if (known) return;
       try {
-        const found = { made: saved.made, ...await analyse(await blob.arrayBuffer(), saved.stems) };
+        const found = { made: saved.made, ...await analyse(await this.fetchSketch(blob), saved.stems) };
         if (stale()) return;
         memory.set(this.videoId, { analysis: found });
         this.showAnalysis(found);
@@ -678,6 +698,17 @@
       };
       await Promise.all([work(), work(), work()]);
       return new Blob(parts, { type: 'audio/webm' });
+    }
+
+    /** A tiny version of the stems for analyse(), since the browser would need gigabytes to decode a long song. */
+    async fetchSketch(blob) {
+      const { status, data } = await request('GET', `http://127.0.0.1:${setting.port}/stems/${this.videoId}/sketch`, {
+        headers: { Authorization: `Bearer ${setting.token}` }, responseType: 'blob', timeout: 120000,
+      });
+      if (status === 200) return data.arrayBuffer();
+      // Helpers before 2027-01-01.5 don't have it.
+      if (!(this.video.duration < 600)) throw new Error('The song is too long for this helper.');
+      return blob.arrayBuffer();
     }
 
     /** analysis: null when it isn't worked out yet. */

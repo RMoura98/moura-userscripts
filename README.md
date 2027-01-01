@@ -607,7 +607,7 @@ Adds a **Stems** button under YouTube videos. It opens a mixer with the song's m
 - **Saved per video** – press **Stems** on that video again and they're back, without splitting it again. The panel always starts closed, with the video's normal sound. They're in a **YouTube Stems** folder inside the helper's download folder, about 5 MB per minute of music, until you press **Delete stems**.
 - **Save a stem** as an MP3 with the arrow next to its name.
 
-Songs are split on your own computer, free and without a limit, with [Demucs](https://github.com/adefossez/demucs) and the small free [yt-dlp Helper](#yt-dlp-helper). The first split also installs Demucs in the helper's own folder: about 1–2 GB, or up to 6 GB with an NVIDIA graphics card, which makes it much faster. A 4-minute song usually takes a few minutes. Works for videos of up to 20 minutes, and tells you first when a video doesn't look like a song.
+Songs are split on your own computer, free and without a limit, with [Demucs](https://github.com/adefossez/demucs) and the small free [yt-dlp Helper](#yt-dlp-helper). The first split also installs Demucs in the helper's own folder: about 1–2 GB, or up to 6 GB with an NVIDIA graphics card, which makes it much faster. A 4-minute song usually takes a few minutes, and songs wait for each other, so you can start several. Works for videos of up to 20 minutes, and tells you first when a video doesn't look like a song.
 
 If you already have the helper, run its command again to update it, then press **Connect**.
 

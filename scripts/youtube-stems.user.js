@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.10
+// @version      2027-01-01.11
 // @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -484,7 +484,11 @@
     }
     :host(.moura-stems-overlay) .panel { margin: 0; padding-bottom: 8px; background: rgba(0,0,0,.8); }
     :host(.moura-stems-overlay) .panel:has(.mixer) { --names: 210px; background: rgba(0,0,0,.55); text-shadow: 0 0 3px rgba(0,0,0,.8); }
-    :host(.moura-stems-overlay) :is(.extra, .sponsor, .manage) { display: none; }
+    :host(.moura-stems-overlay) :is(.extra, .panel > .sponsor, .foot .sponsor, .foot .manage), :host(:not(.moura-stems-overlay)) .top { display: none; }
+    .top { align-items: center; }
+    .top .sponsor { width: 32px; height: 32px; margin: 0; padding: 8px; border-radius: 50%; font-size: 0; } /* only the heart */
+    .top .sponsor:hover { background: var(--fill-hover); }
+    .top .sponsor svg { width: 16px; height: 16px; }
     :host(.moura-stems-overlay) .mixer { margin-bottom: 4px; }
     :host(.moura-stems-overlay) :is(.fact, b, [aria-pressed=true]) { text-shadow: none; }
     :host(.moura-stems-overlay) .foot { min-height: 0; margin: 0; }
@@ -508,12 +512,17 @@
       this.facts = el('span');
       this.facts.style.cssText = 'display:flex;gap:8px';
       this.close = el('button', { className: 'icon', type: 'button', 'aria-label': 'Close stems', onclick: () => closePanel() }, icon('close'));
+      // On the video, these are up here, so the mixer covers less of it.
+      this.reset = button('Reset mix', () => this.resetMix(), '');
+      this.reset.hidden = true;
+      const heart = sponsorLink();
+      heart.title = heart.textContent;
       this.swap = el('button', { className: 'icon', type: 'button', onclick: () => { GM_setValue('onVideo', !this.onVideo); this.place(); } });
       this.body = el('div');
       this.footer = el('footer');
       this.footer.style.padding = '0';
       root.append(el('section', { className: 'panel', 'aria-label': 'Stems' },
-        el('header', {}, el('h2', {}, 'Stems'), this.facts, this.swap, this.close), this.body, this.footer, sponsorLink()));
+        el('header', {}, el('h2', {}, 'Stems'), el('div', { className: 'manage top' }, this.reset, heart), this.facts, this.swap, this.close), this.body, this.footer, sponsorLink()));
       // With the mouse, focus shouldn't stay here, or YouTube's keys would stop working.
       root.addEventListener('pointerup', () => setTimeout(() => { if (root.activeElement?.matches('button, input[type=range]')) root.activeElement.blur(); }));
       // On the video, a click here isn't one on the video, which would pause it.
@@ -790,7 +799,7 @@
           rows[stem].slider.value = volume * 100;
           rows[stem].slider.style.setProperty('--level', `${volume * 100}%`);
         }
-        reset.hidden = this.stems.every((stem) => mix[stem].volume === 1 && !mix[stem].mute && !mix[stem].solo);
+        this.reset.hidden = reset.hidden = this.stems.every((stem) => mix[stem].volume === 1 && !mix[stem].mute && !mix[stem].solo);
       };
       const change = (stem, changes) => { Object.assign(mix[stem], changes); apply(); };
       const keep = () => memory.set(this.videoId, { mix });
@@ -856,7 +865,8 @@
         }
       }, 'delete');
       ask(false);
-      const reset = button('Reset mix', () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); }, '');
+      this.resetMix = () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); };
+      const reset = button('Reset mix', this.resetMix, '');
       const note = el('div', { className: 'muted' });
       this.mixer = mixer;
       mixer.classList.add('waiting'); // for the sound
@@ -932,6 +942,7 @@
     clean() {
       this.opening = null;
       this.facts.replaceChildren();
+      this.reset.hidden = true;
       this.footer.inert = false;
       for (const cleanup of this.cleanups.splice(0)) cleanup();
       this.player?.destroy();
@@ -991,6 +1002,7 @@
   document.head.append(el('style', { textContent: `
     #${BUTTON_ID} svg { fill: currentColor; }
     #movie_player > .${OVERLAY} { position: absolute; left: 12px; right: 12px; z-index: 58; overflow: auto; border-radius: 12px; transition: opacity .1s; }
+    #movie_player:has(> .${OVERLAY}) .iv-branding { display: none; } /* the channel's logo, which would be on top of it */
     #movie_player.ytp-autohide > .${OVERLAY}:not(:focus-within) { opacity: 0; pointer-events: none; }
     #movie_player:is(.ad-showing, .ad-interrupting, .ytp-player-minimized) > .${OVERLAY} { display: none; }
   ` }));

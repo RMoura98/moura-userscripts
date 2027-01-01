@@ -608,9 +608,51 @@ Adds a **Stems** button under YouTube videos. It opens a mixer with the song's m
 - **Saved per video** – press **Stems** on that video again and they're back, without splitting it again. The panel always starts closed, with the video's normal sound. They're in a **YouTube Stems** folder inside the helper's download folder, about 5 MB per minute of music, until you delete them with the bin icon.
 - **Save a stem** as an MP3 with the arrow next to its name.
 
-Songs are split on your own computer, free and without a limit, with [Demucs](https://github.com/adefossez/demucs) and the small free [yt-dlp Helper](#yt-dlp-helper). The first split also installs Demucs in the helper's own folder: about 1–2 GB, or up to 6 GB with an NVIDIA graphics card, which makes it much faster. A 4-minute song usually takes a few minutes, and songs wait for each other, so you can start several. Works for videos of up to 20 minutes, and tells you first when a video doesn't look like a song.
+Works for videos of up to 20 minutes, and tells you first when a video doesn't look like a song.
 
-If you already have the helper, run its command again to update it, then press **Connect**.
+### What runs on your computer
+
+A userscript can't split a song by itself, so this one needs the small free [yt-dlp Helper](#yt-dlp-helper), a program you install with one command. Your computer does all the work: the song is downloaded from YouTube, split there, and never uploaded anywhere.
+
+Windows, in PowerShell:
+
+```
+irm https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yt-dlp-helper/install.ps1 | iex
+```
+
+macOS (needs [Homebrew](https://brew.sh)) and Linux, in a terminal:
+
+```
+curl -fsSL https://raw.githubusercontent.com/RMoura98/moura-userscripts/main/helpers/yt-dlp-helper/install.sh | bash
+```
+
+Then open a video, press **Stems** and **Connect**, and allow it in the pop-up on your computer. If you already have the helper, run the command again to update it.
+
+- **What the command installs:** the helper itself, `yt-dlp` and `deno`, which download the song, and on Windows and macOS `ffmpeg`, which converts it. Windows also gets Python if it's missing. It doesn't need administrator rights on Windows.
+- **Where it goes:** a `yt-dlp-helper` folder in `%LOCALAPPDATA%` (Windows), `~/Library/Application Support` (macOS) or `~/.local/share` (Linux). On macOS, Homebrew installs the other programs.
+- **When it runs:** in the background, from when you log in. It waits for the userscript, and only accepts connections from your own computer that carry its secret token.
+- **The first split** also downloads the splitter, [Demucs](https://github.com/adefossez/demucs), with its own Python, into the same folder. That happens only once, and only if you split a song.
+- **To uninstall:** on Windows, run `$env:MOURA_UNINSTALL=1` and then the same command. On macOS and Linux, run the same command ending in `| bash -s -- --uninstall`. That removes the helper and the splitter. Your saved stems stay, and so do Python on Windows and Homebrew's programs on macOS.
+
+The code of [the helper](https://github.com/RMoura98/moura-userscripts/blob/main/helpers/yt-dlp-helper/server.py) and of both installers is in this repository.
+
+### What you need
+
+| | Minimum |
+|---|---|
+| System | 64-bit Windows 10 or 11, macOS, or Linux with systemd |
+| Browser | A recent Chrome or another Chromium browser, with Tampermonkey |
+| Python | 3.8 or newer. Windows gets it if it's missing |
+| Also on Linux | `ffmpeg` and `curl` |
+| Disk space | About 1–2 GB for the splitter, or up to 6 GB with an NVIDIA graphics card, plus about 5 MB per minute of music |
+| Memory | 8 GB, or 16 GB for songs over 10 minutes |
+| Graphics card | Not needed. An NVIDIA card or an Apple chip should make it faster |
+| Video length | Up to 20 minutes |
+
+- **How long it takes:** a 4:20 song took 1 minute 45 seconds on a 4-core computer without a graphics card, and used 2.2 GB of memory. A 20-minute one took 7 and a half minutes and 6.6 GB. Slower computers take longer, and the first split also has to download the splitter.
+- **Songs wait for each other**, so you can start several.
+- The 8 GB, 16 GB and 1–2 GB figures are estimates.
+- **Used on** Windows with Chrome. The splitter was also tested on Linux. Firefox, macOS and graphics cards haven't been tested.
 
 Only split songs you have the right to use; the stems have the same copyright as the song.
 

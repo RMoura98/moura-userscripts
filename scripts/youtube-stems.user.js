@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-02.1
+// @version      2027-01-02.2
 // @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -490,12 +490,11 @@
     .wave canvas { display: block; width: 100%; height: 100%; transition: opacity .15s; }
     .stem.silent canvas { opacity: .25; }
     .waiting canvas, .unknown canvas, .blank { animation: skeleton 1.2s ease-in-out infinite alternate; }
-    .unknown .wave { background: var(--fill); }
     .unknown .stem canvas { opacity: .35; }
     .unknown canvas { animation-name: faint; }
     .blank { height: 30px; }
     /* Before the stems are there: the same rows, lower by what the text and the button below them take, so
-       the mixer is exactly as high. A made-up wave, which fills up while the song is split. */
+       the mixer is exactly as high. Only a line for each, which fills up while the song is split. */
     .preview { margin-bottom: 8px; }
     .preview .stem { height: calc(var(--row, 56px) - 12px); }
     .preview .wave { cursor: default; }
@@ -508,11 +507,6 @@
     .ask > div { flex: 1; }
     .ask b { display: block; font-weight: 500; }
     .ask .error { margin: 0; color: var(--error); overflow-wrap: anywhere; }
-    .steps { display: flex; flex-wrap: wrap; gap: 0 16px; }
-    .steps span::before { content: '○ '; }
-    .steps .past::before { content: '✓ '; }
-    .steps .now { color: var(--text); font-weight: 500; }
-    .steps .now::before { content: '● '; }
     @keyframes faint { to { opacity: .15; } }
     @media (prefers-reduced-motion: reduce) { .waiting canvas, .unknown canvas, .blank, .preview.busy canvas:first-child { animation: none; } .preview canvas + canvas { transition: none; } }
     .over { position: absolute; inset: 0 0 0 var(--names); pointer-events: none; }
@@ -734,7 +728,7 @@
 
     /** The mixer to come, with a line of text and a button, and something small in the last row. Returns what can change. */
     showPreview(title, text, action, about, extra) {
-      const rows = Object.entries(STEMS).map(([stem, { color }], i) => {
+      const rows = Object.entries(STEMS).map(([stem, { color }]) => {
         const level = el('input', { type: 'range', value: 100 });
         level.style.setProperty('--level', '100%');
         const controls = el('div', { className: 'controls' }, stemName(stem),
@@ -746,7 +740,7 @@
         const wave = el('div', { className: 'wave' }, el('canvas'), el('canvas'));
         const row = el('div', { className: 'stem' }, controls, wave);
         row.style.setProperty('--color', color);
-        return { row, waves: [...wave.children].map((canvas) => ({ canvas, color, peaks: madeUpPeaks(i) })) };
+        return { row, waves: [...wave.children].map((canvas) => ({ canvas, color })) };
       });
       const mixer = el('div', { className: 'mixer preview' }, rows.map(({ row }) => row), el('div', { className: 'over' }));
       const heading = el('b', {}, title);
@@ -757,7 +751,7 @@
       this.resized?.disconnect();
       this.resized = new ResizeObserver(draw);
       this.resized.observe(mixer);
-      return { mixer, heading, about: foot.firstChild };
+      return { mixer, heading };
     }
 
     // --- Being made ---
@@ -777,20 +771,13 @@
         view = this.showPreview('', 'You can keep watching.', cancel, '');
         view.mixer.setAttribute('role', 'progressbar');
         view.mixer.setAttribute('aria-label', 'Splitting the song');
-        view.steps = { ...(!this.splitterReady && { install: 'Install the splitter' }), get: 'Get the song', split: 'Split', save: 'Save' };
       }
       const saving = state === 'processing' && percent > 0; // without any, it's still the song that's being finished
-      const now = saving ? 'save' : state === 'splitting' || step === 'Starting the splitter' ? 'split'
-        : !step || step.startsWith('Waiting') ? '' : step.includes('splitter') ? 'install' : 'get';
       const done = saving ? 100 : state === 'splitting' ? percent : 0;
       view.heading.textContent = saving ? 'Saving the stems…' : state === 'splitting' ? `Splitting the song · ${Math.floor(percent)}%` : `${step || 'Starting'}…`;
       view.mixer.classList.toggle('busy', !done || saving);
       view.mixer.style.setProperty('--done', `${done}%`);
       if (done) view.mixer.setAttribute('aria-valuenow', String(Math.floor(done)));
-      if (now === 'install') view.steps = { install: 'Install the splitter', ...view.steps };
-      const names = Object.keys(view.steps);
-      view.about.className = 'muted steps';
-      view.about.replaceChildren(...names.map((name, i) => el('span', { className: name === now ? 'now' : i < names.indexOf(now) ? 'past' : '' }, view.steps[name])));
       return view;
     }
 
@@ -1166,15 +1153,7 @@
     }
   }
 
-  /** A wave that only looks like one, for the stems that aren't there yet. Different for each row, and always the same. */
-  function madeUpPeaks(row) {
-    return Array.from({ length: 300 }, (_, i) => {
-      const phrase = [0.75, Math.max(0, Math.sin(i * 0.07 + 1)) ** 0.5, 0.6, 0.95][row];
-      const beat = [Math.abs(Math.sin(i * 0.9)), Math.abs(Math.sin(i * 1.3) * Math.cos(i * 0.31)), 0.7 + 0.3 * Math.sin(i * 0.5), i % 6 ? 0.25 / (i % 6) : 1][row];
-      return 255 * Math.max(0.04, phrase * (0.25 + 0.6 * beat));
-    });
-  }
-
+  /** Draws a stem's waveform, or a flat line while it isn't known. */
   function drawWave({ canvas, peaks, color }) {
     const width = Math.round(canvas.clientWidth * devicePixelRatio);
     const height = Math.round(canvas.clientHeight * devicePixelRatio);
@@ -1184,13 +1163,8 @@
     const paint = canvas.getContext('2d');
     paint.fillStyle = color;
     if (!peaks) {
-      // Not known yet: a made-up wave in grey.
-      paint.fillStyle = '#888';
-      const bar = 3 * devicePixelRatio;
-      for (let x = 0, i = 0; x < width; x += bar * 2, i++) {
-        const size = height * (0.2 + 0.3 * Math.abs(Math.sin(i * 0.21) * Math.cos(i * 0.057)) + 0.12 * Math.abs(Math.sin(i * 1.7)));
-        paint.fillRect(x, (height - size) / 2, bar, size);
-      }
+      const line = 2 * devicePixelRatio;
+      paint.fillRect(0, (height - line) / 2, width, line);
       return;
     }
     for (let x = 0; x < width; x++) {

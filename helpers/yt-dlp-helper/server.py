@@ -672,15 +672,20 @@ def show_in_explorer(path):
         def visit(window, _):
             text = ctypes.create_unicode_buffer(512)
             user32.GetClassNameW(window, text, 512)
-            if text.value == "CabinetWClass" and user32.IsWindowVisible(window):
+            if text.value == "CabinetWClass":
                 user32.GetWindowTextW(window, text, 512)
-                found.append((window, text.value))
+                if user32.IsWindowVisible(window) or name in text.value:
+                    found.append((window, text.value))
             return True
 
         user32.EnumWindows(visitor(visit), 0)
         return found
 
+    # Windows only lets the program with the last input put a window in front, and hides one that another program
+    # opens again. A mouse event that does nothing counts as input.
+    name = os.path.basename(os.path.dirname(path))
     before = {window for window, _ in explorer_windows()}
+    user32.mouse_event(0, 0, 0, 0, None)
     ole32.CoInitialize(None)
     try:
         item = shell32.ILCreateFromPathW(path)
@@ -692,26 +697,22 @@ def show_in_explorer(path):
         # One string: Explorer wants the quotes around the path only. Paths can't contain quotes.
         subprocess.Popen(f'explorer /select,"{path}"')
 
-    name = os.path.basename(os.path.dirname(path))
     window = None
     started = time.monotonic()
     while not window and time.monotonic() - started < 6:
         time.sleep(0.03)
-        windows = explorer_windows()
-        window = next((window for window, title in windows if window not in before or name in title), None)
-        if not window and windows and not failed and time.monotonic() - started > 2:
-            window = windows[0][0]  # one that was open already, with a translated title, such as Downloads
+        window = next((window for window, title in explorer_windows() if window not in before or name in title), None)
     if not window:
         return
     if user32.IsIconic(window):
         user32.ShowWindow(window, 9)  # SW_RESTORE
-    # Windows only lets the program with the last input choose the window in front. A mouse event that does
-    # nothing is enough for that, and if it isn't, the Alt key is.
+    elif not user32.IsWindowVisible(window):
+        user32.ShowWindow(window, 5)  # SW_SHOW
     user32.mouse_event(0, 0, 0, 0, None)
     user32.SetForegroundWindow(window)
     time.sleep(0.05)
     if user32.GetForegroundWindow() != window:
-        user32.keybd_event(0x12, 0, 0, None)
+        user32.keybd_event(0x12, 0, 0, None)  # Alt counts as input too
         user32.SetForegroundWindow(window)
         user32.keybd_event(0x12, 0, 2, None)
 

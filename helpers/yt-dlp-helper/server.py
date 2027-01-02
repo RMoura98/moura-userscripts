@@ -41,7 +41,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2027-01-02.1"  # raise HELPER_VERSION in a userscript when it needs this version
+VERSION = "2027-01-02.2"  # raise HELPER_VERSION in a userscript when it needs this version
 FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems", "all-stems", "stem-sizes", "stem-quality"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
@@ -642,10 +642,78 @@ def show_file(path):
     if sys.platform == "darwin":
         subprocess.Popen(["open", "-R", path])
     elif WINDOWS:
-        # One string: Explorer wants the quotes around the path only. Paths can't contain quotes.
-        subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
+        threading.Thread(target=show_in_explorer, args=(os.path.normpath(path),), daemon=True).start()
     else:
         subprocess.Popen(["xdg-open", os.path.dirname(path)])
+
+
+def show_in_explorer(path):
+    """Selects a file in Explorer, in a window that's already open there or a new one, and puts it in front.
+
+    Windows opens it behind the browser otherwise, as the helper runs in the background.
+    """
+    from ctypes import wintypes
+    user32, shell32, ole32 = (ctypes.WinDLL(name) for name in ("user32", "shell32", "ole32"))
+    shell32.ILCreateFromPathW.restype = ctypes.c_void_p
+    shell32.ILCreateFromPathW.argtypes = [wintypes.LPCWSTR]
+    shell32.SHOpenFolderAndSelectItems.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p, wintypes.DWORD]
+    shell32.ILFree.argtypes = [ctypes.c_void_p]
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.SetForegroundWindow.argtypes = user32.IsIconic.argtypes = user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetClassNameW.argtypes = user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    visitor = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [visitor, wintypes.LPARAM]
+
+    def explorer_windows():
+        """The handle and title of each one, from front to back."""
+        found = []
+
+        def visit(window, _):
+            text = ctypes.create_unicode_buffer(512)
+            user32.GetClassNameW(window, text, 512)
+            if text.value == "CabinetWClass" and user32.IsWindowVisible(window):
+                user32.GetWindowTextW(window, text, 512)
+                found.append((window, text.value))
+            return True
+
+        user32.EnumWindows(visitor(visit), 0)
+        return found
+
+    before = {window for window, _ in explorer_windows()}
+    ole32.CoInitialize(None)
+    try:
+        item = shell32.ILCreateFromPathW(path)
+        failed = not item or shell32.SHOpenFolderAndSelectItems(item, 0, None, 0)
+        shell32.ILFree(item)
+    finally:
+        ole32.CoUninitialize()
+    if failed:
+        # One string: Explorer wants the quotes around the path only. Paths can't contain quotes.
+        subprocess.Popen(f'explorer /select,"{path}"')
+
+    name = os.path.basename(os.path.dirname(path))
+    window = None
+    started = time.monotonic()
+    while not window and time.monotonic() - started < 6:
+        time.sleep(0.03)
+        windows = explorer_windows()
+        window = next((window for window, title in windows if window not in before or name in title), None)
+        if not window and windows and not failed and time.monotonic() - started > 2:
+            window = windows[0][0]  # one that was open already, with a translated title, such as Downloads
+    if not window:
+        return
+    if user32.IsIconic(window):
+        user32.ShowWindow(window, 9)  # SW_RESTORE
+    # Windows only lets the program with the last input choose the window in front. A mouse event that does
+    # nothing is enough for that, and if it isn't, the Alt key is.
+    user32.mouse_event(0, 0, 0, 0, None)
+    user32.SetForegroundWindow(window)
+    time.sleep(0.05)
+    if user32.GetForegroundWindow() != window:
+        user32.keybd_event(0x12, 0, 0, None)
+        user32.SetForegroundWindow(window)
+        user32.keybd_event(0x12, 0, 2, None)
 
 
 def delete_stems(config, video_id):

@@ -41,8 +41,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2027-01-01.6"  # raise HELPER_VERSION in a userscript when it needs this version
-FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems", "all-stems"]  # lets the userscript tell when this file needs updating
+VERSION = "2027-01-02"  # raise HELPER_VERSION in a userscript when it needs this version
+FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems", "all-stems", "stem-sizes"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
@@ -560,6 +560,91 @@ def sketch_stems(folder, count):
         ).stdout
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def ogg_packets(data):
+    at, packet = 0, b""
+    while data[at:at + 4] == b"OggS":
+        sizes = data[at + 27:at + 27 + data[at + 26]]
+        at += 27 + len(sizes)
+        for size in sizes:
+            packet += data[at:at + size]
+            at += size
+            if size < 255:
+                yield packet
+                packet = b""
+
+
+def skip_opus(packet, at):
+    """Where the Opus packet that starts at `at` ends. It's one that carries its own length (RFC 6716, appendix B)."""
+    def length(at):
+        return (packet[at], at + 1) if packet[at] < 252 else (packet[at] + 4 * packet[at + 1], at + 2)
+
+    kind = packet[at] & 3
+    at += 1
+    if kind < 2:  # one frame, or two of the same size
+        size, at = length(at)
+        return at + size * (kind + 1)
+    if kind == 2:  # two frames
+        first, at = length(at)
+        second, at = length(at)
+        return at + first + second
+    head, padding = packet[at], 0
+    at += 1
+    while head & 64:
+        at += 1
+        padding += min(packet[at - 1], 254)
+        if packet[at - 1] < 255:
+            break
+    if head & 128:
+        total = 0
+        for _ in range(head & 63):
+            size, at = length(at)
+            total += size
+        return at + total + padding
+    size, at = length(at)
+    return at + size * (head & 63) + padding
+
+
+def measure_stems(folder, count):
+    """How many bytes of stems.webm each stem takes. Every packet in it holds one Opus stream per channel,
+    one after the other. What belongs to none of them, under 1%, is shared out. None if it can't be read."""
+    path = os.path.join(folder, "stems.webm")
+    try:
+        packets = ogg_packets(subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", path, "-map", "0:a:0", "-c", "copy", "-f", "ogg", "-"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, check=True,
+            creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0).stdout)
+        head = next(packets)
+        next(packets)  # the tags
+        # Mapping family 255, a stream per channel, none of them joined: see STEMS_ENCODING.
+        if head[18:] != bytes([255, 2 * count, 0, *range(2 * count)]):
+            return None
+        sizes = [0] * count
+        for packet in packets:
+            at = 0
+            for channel in range(2 * count - 1):
+                end = skip_opus(packet, at)
+                sizes[channel // 2] += end - at
+                at = end
+            if at > len(packet):
+                return None
+            sizes[-1] += len(packet) - at
+        whole = os.path.getsize(path)
+        return [round(size * whole / sum(sizes)) for size in sizes]
+    except (OSError, subprocess.SubprocessError, StopIteration, IndexError, ZeroDivisionError):
+        return None
+
+
+def show_file(path):
+    """Opens the folder of a file in the system's file manager, with the file selected where that's possible."""
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", path])
+    elif WINDOWS:
+        # One string: Explorer wants the quotes around the path only. Paths can't contain quotes.
+        subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
+    else:
+        subprocess.Popen(["xdg-open", os.path.dirname(path)])
 
 
 def delete_stems(config, video_id):
@@ -1218,13 +1303,7 @@ class Job:
     def reveal(self):
         if self.state != "done" or self.sent or not os.path.exists(self.file):
             return False
-        if sys.platform == "darwin":
-            subprocess.Popen(["open", "-R", self.file])
-        elif WINDOWS:
-            # One string: Explorer wants the quotes around the path only. Paths can't contain quotes.
-            subprocess.Popen(f'explorer /select,"{os.path.normpath(self.file)}"')
-        else:
-            subprocess.Popen(["xdg-open", os.path.dirname(self.file)])
+        show_file(self.file)
         return True
 
     def as_dict(self):
@@ -1550,6 +1629,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.stems_id("/sketch"):
             self.send_sketch(self.stems_id("/sketch"))
             return
+        if self.stems_id("/sizes"):
+            folder, details = find_stems(self.server.config, self.stems_id("/sizes"))
+            sizes = measure_stems(folder, len(details["stems"])) if folder else None
+            self.reply(200 if folder else 404, {"sizes": sizes} if folder else {"error": "Not found."})
+            return
         job = self.find_job()
         if job:
             self.reply(200, job.as_dict())
@@ -1570,6 +1654,17 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError) as error:
                 self.close_connection = True
                 self.reply(400, {"error": str(error)})
+            return
+        if self.stems_id("/reveal"):
+            folder, _ = find_stems(self.server.config, self.stems_id("/reveal"))
+            if not folder:
+                self.reply(404, {"error": "The stems aren't there any more."})
+                return
+            try:
+                show_file(os.path.join(folder, "stems.webm"))
+                self.reply(200, {})
+            except OSError:
+                self.reply(500, {"error": f"No file manager found. The stems are in {folder}"})
             return
         if self.path != "/jobs":
             job = self.find_job("/reveal")

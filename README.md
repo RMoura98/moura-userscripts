@@ -605,9 +605,10 @@ Adds a **Stems** button under YouTube videos. It opens a mixer with the song's m
 - **Mix** – a volume slider, solo (**S**) and mute (**M**) for each stem. Click a waveform to jump there. Your mix is remembered per video.
 - **Under the video or on it** – the button next to **×** moves the mixer, and your choice is kept for every video. On the video it's see-through and stays until you close it, except during ads. Captions move above it. Full screen always shows it there, so open it before going full screen.
 - **Key and BPM** – worked out from the stems. They're estimates: the tempo can come out as half or double.
-- **Saved per video** – press **Stems** on that video again and they're back, without splitting it again. The panel always starts closed, with the video's normal sound. They're in a **YouTube Stems** folder inside the helper's download folder, about 5 MB per minute of music, until you delete them with the bin icon.
+- **Saved per video** – press **Stems** on that video again and they're back, without splitting it again. The panel always starts closed, with the video's normal sound. They're in a **YouTube Stems** folder inside the helper's download folder, about 3 MB per minute of music, until you delete them with the bin icon.
 - **Save a stem** as an MP3 with the arrow next to its name, or press **Download all** to get every stem in one folder, named after the song, in the helper's download folder.
 - **See the space it uses** – the size at the bottom opens a box with what each stem of this song takes, and **Show in folder** opens their folder on your computer.
+- **Quality** – new splits are saved at 96 kbps per stem. You can choose 160 kbps before splitting or in that box, for about 5 MB per minute of music. Songs you've already split stay as they are.
 
 Works for videos of up to 20 minutes, and tells you first when a video doesn't look like a song.
 
@@ -645,7 +646,7 @@ The code of [the helper](https://github.com/RMoura98/moura-userscripts/blob/main
 | Browser | A recent Chrome or another Chromium browser, with Tampermonkey |
 | Python | 3.8 or newer. Windows gets it if it's missing |
 | Also on Linux | `ffmpeg` and `curl` |
-| Disk space | About 1–2 GB for the splitter, or up to 6 GB with an NVIDIA graphics card, plus about 5 MB per minute of music |
+| Disk space | About 1–2 GB for the splitter, or up to 6 GB with an NVIDIA graphics card, plus about 3 MB per minute of music |
 | Memory | 8 GB, or 16 GB for songs over 10 minutes |
 | Graphics card | Not needed. An NVIDIA card or an Apple chip should make it faster |
 | Video length | Up to 20 minutes |
@@ -666,6 +667,10 @@ Only split songs you have the right to use; the stems have the same copyright as
 | On the video |
 |--------------|
 | ![The mixer on top of the video](previews/youtube-stems-on-video.png) |
+
+| Before and while splitting |
+|----------------------------|
+| ![The panel before and while splitting a song](previews/youtube-stems-splitting.png) |
 
 | Space used |
 |------------|

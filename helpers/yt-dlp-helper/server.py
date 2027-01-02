@@ -41,8 +41,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2027-01-01.5"  # raise HELPER_VERSION in a userscript when it needs this version
-FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems"]  # lets the userscript tell when this file needs updating
+VERSION = "2027-01-01.6"  # raise HELPER_VERSION in a userscript when it needs this version
+FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems", "all-stems"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
@@ -394,8 +394,8 @@ def validate(body):
     if not isinstance(body, dict):
         raise ValueError("Expected a JSON object.")
     options = validate_options(body)
-    # Stems are kept for the mixer. Only saving one of them makes a file for the browser.
-    wanted = "stems" not in options or "save" in options["stems"]
+    # Stems are kept for the mixer. Only saving one of them makes a file for the browser: all of them are a folder.
+    wanted = "stems" not in options or options["stems"].get("save", "all") != "all"
     return {**options, "browser": wanted and body.get("browser") is True}
 
 
@@ -672,13 +672,13 @@ def split_command(arguments):
 
 
 def validate_stems(body):
-    """{"split": true} or {"save": stem}."""
+    """{"split": true}, {"save": stem} or {"save": "all"}."""
     stems = body["stems"]
     if not isinstance(stems, dict):
         raise ValueError("That isn't a valid request.")
     if stems.get("split") is True:
         return {"split": True}
-    if not isinstance(stems.get("save"), str) or stems["save"] not in STEMS:
+    if not isinstance(stems.get("save"), str) or stems["save"] not in (*STEMS, "all"):
         raise ValueError("Unknown stem.")
     return {"save": stems["save"]}
 
@@ -908,6 +908,8 @@ class Job:
 
     def make_stems(self, temp_dir):
         wanted = self.options["stems"]
+        if wanted.get("save") == "all":
+            return self.save_all_stems(temp_dir)
         if wanted.get("save"):
             return self.save_stem(wanted["save"], temp_dir)
         mix = os.path.join(temp_dir, "stems.webm")
@@ -1021,6 +1023,42 @@ class Job:
         elif code is not None:
             self.error = "ffmpeg couldn't save the stem."
         return code
+
+    def save_all_stems(self, temp_dir):
+        """Every stem as an MP3, in a folder named after the song in the download folder."""
+        folder, details = find_stems(self.config, self.options["videoId"])
+        if not folder:
+            self.error = "The stems aren't here any more."
+            return 1
+        source = os.path.join(folder, "stems.webm")
+        try:
+            self.clip_seconds = float(subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", source],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20, check=True,
+                creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0).stdout)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass  # no percentage then
+        self.converting = True
+        names = [f"{details['title']} ({stem}).mp3" for stem in details["stems"]]
+        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:2", "-nostats", "-stats_period", "0.5", "-i", source]
+        for index, name in enumerate(names):
+            command += ["-map", "0:a:0", "-af", f"pan=stereo|c0=c{2 * index}|c1=c{2 * index + 1}", "-c:a", "libmp3lame", "-q:a", "0",
+                        os.path.join(temp_dir, name)]
+        code = self.run_program(command)
+        if code:
+            self.error = "ffmpeg couldn't save the stems."
+        if code != 0:
+            return code
+        with self.lock:
+            if self.state == "cancelled":
+                return None
+            # With the id, like the videos' own files, so two songs with the same title don't mix.
+            target = os.path.join(self.download_dir, f"{details['title']} [{self.options['videoId']}]")
+            os.makedirs(target, exist_ok=True)
+            for name in names:
+                shutil.move(os.path.join(temp_dir, name), os.path.join(target, name))
+            self.file = target
+        return 0
 
     def drop_from_audio(self, parts, temp_dir):
         """Joins what's left of an audio clip without encoding it again."""

@@ -603,10 +603,10 @@ Adds a **Stems** button under YouTube videos. It opens a mixer with the song's m
 
 - **In step with the video** – the stems replace the video's sound and follow it when you pause, jump or change the speed. YouTube's volume and mute buttons still work, and ads keep their own sound.
 - **Mix** – a volume slider, solo (**S**) and mute (**M**) for each stem. Click a waveform to jump there. Your mix is remembered per video.
-- **Under the video or on it** – the button next to **×** moves the mixer, and your choice is kept for every video. On the video it's see-through and comes and goes with the player's controls. Full screen always shows it there, so open it before going full screen.
+- **Under the video or on it** – the button next to **×** moves the mixer, and your choice is kept for every video. On the video it's see-through and stays until you close it, except during ads. Captions move above it. Full screen always shows it there, so open it before going full screen.
 - **Key and BPM** – worked out from the stems. They're estimates: the tempo can come out as half or double.
 - **Saved per video** – press **Stems** on that video again and they're back, without splitting it again. The panel always starts closed, with the video's normal sound. They're in a **YouTube Stems** folder inside the helper's download folder, about 5 MB per minute of music, until you delete them with the bin icon.
-- **Save a stem** as an MP3 with the arrow next to its name.
+- **Save a stem** as an MP3 with the arrow next to its name, or press **Download all** to get every stem in one folder, named after the song, in the helper's download folder.
 
 Works for videos of up to 20 minutes, and tells you first when a video doesn't look like a song.
 

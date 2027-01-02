@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.11
+// @version      2027-01-01.13
 // @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -42,6 +42,7 @@
   const HELPER_VERSION = '2027-01-01'; // the oldest helper with everything this script uses: VERSION in server.py
   const BUTTON_ID = 'moura-stems-btn';
   const OVERLAY = 'moura-stems-overlay';
+  const MAX_WIDTH = 1100; // on the video
   const PART_BYTES = 1 << 20; // of the saved file, per request
   const MAX_SECONDS = 1200; // STEMS_MAX_SECONDS in server.py
   // In the order they're shown.
@@ -105,9 +106,10 @@
       const parts = page.contents?.twoColumnWatchNextResults?.results?.results?.contents;
       const owner = parts?.find((part) => part.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer.owner;
       if (!owner || !page.engagementPanels) return false;
-      // The artist's music note next to the channel, and the song cards in the description.
+      // The artist's music note next to the channel, and the song cards in the description. The cards of
+      // people and places it mentions are the same kind, but upright.
       return !/VERIFIED_ARTIST|OFFICIAL_ARTIST_BADGE|AUDIO_BADGE/.test(JSON.stringify(owner))
-        && !/videoAttributeViewModel|videoDescriptionMusicSectionRenderer/.test(JSON.stringify(page.engagementPanels));
+        && !/VIDEO_ATTRIBUTE_ORIENTATION_HORIZONTAL|videoDescriptionMusicSectionRenderer/.test(JSON.stringify(page.engagementPanels));
     } catch {
       return false;
     }
@@ -486,9 +488,7 @@
     :host(.moura-stems-overlay) .panel:has(.mixer) { --names: 210px; background: rgba(0,0,0,.55); text-shadow: 0 0 3px rgba(0,0,0,.8); }
     :host(.moura-stems-overlay) :is(.extra, .panel > .sponsor, .foot .sponsor, .foot .manage), :host(:not(.moura-stems-overlay)) .top { display: none; }
     .top { align-items: center; }
-    .top .sponsor { width: 32px; height: 32px; margin: 0; padding: 8px; border-radius: 50%; font-size: 0; } /* only the heart */
-    .top .sponsor:hover { background: var(--fill-hover); }
-    .top .sponsor svg { width: 16px; height: 16px; }
+    .top svg { width: 24px; height: 24px; fill: #db61a2; }
     :host(.moura-stems-overlay) .mixer { margin-bottom: 4px; }
     :host(.moura-stems-overlay) :is(.fact, b, [aria-pressed=true]) { text-shadow: none; }
     :host(.moura-stems-overlay) .foot { min-height: 0; margin: 0; }
@@ -517,6 +517,9 @@
       this.reset.hidden = true;
       const heart = sponsorLink();
       heart.title = heart.textContent;
+      heart.setAttribute('aria-label', heart.title);
+      heart.className = 'icon'; // like the buttons next to it
+      heart.replaceChildren(heart.querySelector('svg'));
       this.swap = el('button', { className: 'icon', type: 'button', onclick: () => { GM_setValue('onVideo', !this.onVideo); this.place(); } });
       this.body = el('div');
       this.footer = el('footer');
@@ -530,7 +533,8 @@
         host.addEventListener(type, (e) => { if (e.composedPath().includes(getPlayer())) e.stopPropagation(); });
       }
       this.fitted = new ResizeObserver(() => this.place()); // full screen too
-      this.fitted.observe(getPlayer() || host);
+      this.fitted.observe(host); // the captions stay above it
+      if (getPlayer()) this.fitted.observe(getPlayer());
       this.place();
       this.load();
     }
@@ -564,9 +568,19 @@
       // Just above the progress bar, which sits higher in full screen.
       const area = player.getBoundingClientRect();
       const bar = player.querySelector('.ytp-progress-bar-container')?.getBoundingClientRect();
-      const bottom = bar?.height ? area.bottom - bar.top + 12 : 72;
+      let bottom = bar?.height ? area.bottom - bar.top + 12 : 72;
+      // Full screen has YouTube's like, comment and share buttons on the right, which come and go. Where
+      // the panel would reach them it goes above them, and stays there.
+      const buttons = player.querySelector('.ytp-fullscreen-quick-actions');
+      if (buttons && buttons !== this.buttons) this.fitted.observe(this.buttons = buttons);
+      const box = buttons?.getBoundingClientRect();
+      if (box?.height) this.taken = { player: area.width, left: box.left - area.left, bottom: area.bottom - box.top + 8 };
+      if (fullScreen && this.taken?.player === area.width && this.taken.left < (area.width + Math.min(MAX_WIDTH, area.width)) / 2) {
+        bottom = Math.max(bottom, this.taken.bottom);
+      }
       host.style.bottom = `${bottom}px`;
       host.style.maxHeight = `${area.height - bottom - 12}px`;
+      player.style.setProperty('--moura-stems-top', `${bottom + host.offsetHeight + 8}px`);
       host.style.setProperty('--row', `${Math.round(Math.max(28, Math.min(area.height * 0.06, 56)))}px`);
     }
 
@@ -867,11 +881,13 @@
       ask(false);
       this.resetMix = () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); };
       const reset = button('Reset mix', this.resetMix, '');
+      const all = button('Download all', () => this.saveAll(all), '');
+      all.title = 'Save every stem as an MP3';
       const note = el('div', { className: 'muted' });
       this.mixer = mixer;
       mixer.classList.add('waiting'); // for the sound
       this.show(mixer);
-      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, reset, remove)));
+      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, reset, all, remove)));
       this.applyMix = apply;
       apply();
 
@@ -921,6 +937,32 @@
         toast(`Couldn't save the ${stem}. ${error.message === 'unreachable' ? 'Lost contact with the helper.' : error.message}`);
       } finally {
         control.disabled = false;
+      }
+    }
+
+    /** Every stem, in one folder. */
+    async saveAll(control) {
+      const label = control.textContent;
+      control.disabled = true;
+      control.textContent = 'Saving…';
+      const job = {};
+      try {
+        const { features = [] } = await helper.check();
+        if (!features.includes('all-stems')) { // an older helper saves them one by one
+          for (const stem of this.stems) await this.saveStem(stem, control);
+          return;
+        }
+        await helper.run(job, { videoId: this.videoId, stems: { save: 'all' } }, (data) => {
+          Object.assign(job, data);
+          if (data.percent) control.textContent = `Saving… ${Math.round(data.percent)}%`;
+        });
+        if (job.state === 'error') throw new Error(job.error);
+        if (job.state === 'done') toast(`Saved all stems to “${job.file}” in your ${job.folder} folder`);
+      } catch (error) {
+        toast(`Couldn't save the stems. ${error.message === 'unreachable' ? 'Lost contact with the helper.' : error.message}`);
+      } finally {
+        control.disabled = false;
+        control.textContent = label;
       }
     }
 
@@ -998,13 +1040,13 @@
   // Button in the row under the video
   // ---------------------------------------------------------------------------
 
-  // On the video, the panel comes and goes with the player's controls, and makes way for ads and their Skip button.
+  // On the video, the panel stays until it's closed. It makes way for ads and their Skip button, and for the videos that full screen shows when scrolling.
   document.head.append(el('style', { textContent: `
     #${BUTTON_ID} svg { fill: currentColor; }
-    #movie_player > .${OVERLAY} { position: absolute; left: 12px; right: 12px; z-index: 58; overflow: auto; border-radius: 12px; transition: opacity .1s; }
+    #movie_player > .${OVERLAY} { position: absolute; left: 12px; right: 12px; z-index: 58; max-width: ${MAX_WIDTH}px; margin: 0 auto; overflow: auto; border-radius: 12px; }
     #movie_player:has(> .${OVERLAY}) .iv-branding { display: none; } /* the channel's logo, which would be on top of it */
-    #movie_player.ytp-autohide > .${OVERLAY}:not(:focus-within) { opacity: 0; pointer-events: none; }
-    #movie_player:is(.ad-showing, .ad-interrupting, .ytp-player-minimized) > .${OVERLAY} { display: none; }
+    #movie_player:not(.ad-showing, .ad-interrupting, .ytp-player-minimized):has(> .${OVERLAY}) .caption-window.ytp-caption-window-bottom { bottom: min(var(--moura-stems-top), 80%) !important; margin-bottom: 0 !important; }
+    #movie_player:is(.ad-showing, .ad-interrupting, .ytp-player-minimized, .ytp-fullscreen-grid-active) > .${OVERLAY} { display: none; }
   ` }));
 
   const togglePanel = () => {

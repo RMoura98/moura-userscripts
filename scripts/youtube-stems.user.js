@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.11
+// @version      2027-01-02.1
 // @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -32,24 +32,25 @@
   'use strict';
 
   const { el, svgIcon } = MouraDom;
-  const { formatMoment, formatTime } = MouraFormat;
+  const { formatMoment, formatSize, formatTime } = MouraFormat;
   const { request } = MouraNet;
   const { addTooltip } = MouraYouTubeTooltip;
   const { findRow, buildRowButton } = MouraYouTubeRow;
   const { DEFAULT_PORT, createHelper } = MouraHelper;
-  const { createUi, drawProgress, setSkeleton, sponsorLink } = MouraDialog;
+  const { createUi, setSkeleton, sponsorLink } = MouraDialog;
 
   const HELPER_VERSION = '2027-01-01'; // the oldest helper with everything this script uses: VERSION in server.py
   const BUTTON_ID = 'moura-stems-btn';
   const OVERLAY = 'moura-stems-overlay';
+  const MAX_WIDTH = 1100; // on the video
   const PART_BYTES = 1 << 20; // of the saved file, per request
   const MAX_SECONDS = 1200; // STEMS_MAX_SECONDS in server.py
   // In the order they're shown.
   const STEMS = {
-    music: { name: 'Music', color: '#2ba67a' },
-    vocals: { name: 'Vocals', color: '#7d6bf2' },
-    bass: { name: 'Bass', color: '#b58100' },
-    drums: { name: 'Drums', color: '#e0476a' },
+    music: { name: 'Music', color: '#2ba67a', icon: MouraDialog.ICONS.audio },
+    vocals: { name: 'Vocals', color: '#7d6bf2', icon: 'M12 2a4 4 0 0 0-4 4v5a4 4 0 0 0 8 0V6a4 4 0 0 0-4-4ZM5 10a1 1 0 0 1 2 0v1a5 5 0 0 0 10 0v-1a1 1 0 1 1 2 0v1a7 7 0 0 1-6 6.9V20h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2.1A7 7 0 0 1 5 11v-1Z' },
+    bass: { name: 'Bass', color: '#b58100', icon: 'M19.6 1.8l2.6 2.6a.9.9 0 0 1 0 1.3l-1.5 1.5-1.6-.2-5.2 5.2c.9 1.5.9 3-.1 4-.7.7-1.5.8-1.9 1.5-.4.8-.3 1.7-1.2 2.6-1.9 1.9-5 1.5-7-.5s-2.4-5.1-.5-7c.9-.9 1.8-.8 2.6-1.2.7-.4.8-1.2 1.5-1.9 1-1 2.5-1 4-.1l5.2-5.2-.2-1.6 1.5-1.5a.9.9 0 0 1 1.8-.5ZM8.5 13a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z' },
+    drums: { name: 'Drums', color: '#e0476a', icon: 'M4.1 2.1l7 4.6-1.1 1.7-7-4.6ZM19.9 2.1l-7 4.6L14 8.4l7-4.6ZM12 8.5c-5 0-9 1.5-9 3.5v6c0 2 4 3.5 9 3.5s9-1.5 9-3.5v-6c0-2-4-3.5-9-3.5Zm0 2c4.2 0 7 1.1 7 1.5s-2.8 1.5-7 1.5S5 12.4 5 12s2.8-1.5 7-1.5Z' },
   };
   const ICONS = {
     trash: 'M9 3h6a1 1 0 0 1 1 1v1h4v2h-1.1l-.8 12.1A2 2 0 0 1 16.1 21H7.9a2 2 0 0 1-2-1.9L5.1 7H4V5h4V4a1 1 0 0 1 1-1Zm-1.9 4 .8 12h8.2l.8-12H7.1ZM9.5 9h1.8v8H9.5V9Zm3.2 0h1.8v8h-1.8V9Z',
@@ -105,9 +106,10 @@
       const parts = page.contents?.twoColumnWatchNextResults?.results?.results?.contents;
       const owner = parts?.find((part) => part.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer.owner;
       if (!owner || !page.engagementPanels) return false;
-      // The artist's music note next to the channel, and the song cards in the description.
+      // The artist's music note next to the channel, and the song cards in the description. The cards of
+      // people and places it mentions are the same kind, but upright.
       return !/VERIFIED_ARTIST|OFFICIAL_ARTIST_BADGE|AUDIO_BADGE/.test(JSON.stringify(owner))
-        && !/videoAttributeViewModel|videoDescriptionMusicSectionRenderer/.test(JSON.stringify(page.engagementPanels));
+        && !/VIDEO_ATTRIBUTE_ORIENTATION_HORIZONTAL|videoDescriptionMusicSectionRenderer/.test(JSON.stringify(page.engagementPanels));
     } catch {
       return false;
     }
@@ -429,12 +431,12 @@
       --progress: #f03;
       --font: Roboto, Arial, sans-serif;
     }
-    .panel { --names: 232px; container-type: inline-size; margin: 12px 0 4px; padding: 4px 16px 0; border-radius: 12px; background: var(--fill); color: var(--text); font: 400 14px/20px var(--font); }
+    .panel { --names: 254px; container-type: inline-size; margin: 12px 0 4px; padding: 4px 16px 0; border-radius: 12px; background: var(--fill); color: var(--text); font: 400 14px/20px var(--font); }
     .panel .icon[hidden] { display: none; }
     .panel header { gap: 8px; margin-right: -8px; padding: 0; }
     .panel h2 { font-size: 16px; line-height: 22px; }
     .panel .error { margin-bottom: 12px; }
-    .panel .sponsor { margin-bottom: 8px; }
+    .panel > .sponsor { margin: 0 -8px 8px auto; }
     .panel:has(.mixer) > .sponsor { display: none; } /* it's in the row with these */
     .foot { display: flex; align-items: center; gap: 12px; min-height: 32px; margin: -4px -8px 8px; }
     .foot .sponsor { flex: none; margin: 0; }
@@ -445,13 +447,35 @@
     .manage button[hidden] { display: none; }
     .manage button.sure { background: var(--fill); color: var(--error); }
     .manage .delete:not(.sure) { width: 32px; padding: 7px; }
+    .quality { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: 12px; line-height: 18px; }
+    .quality span { margin-right: 6px; }
+    .quality button { height: 24px; padding: 0 8px; border-radius: 12px; color: var(--muted); font: 500 12px/18px var(--font); white-space: nowrap; }
+    .quality button:hover { background: var(--fill-hover); }
+    .quality button[aria-pressed=true] { background: var(--fill); color: var(--text); }
+    .manage .box .quality { gap: 2px; margin-top: 12px; padding: 8px 0 0; border-top: 1px solid var(--line); }
+    .manage .box .quality span { flex: 1; margin: 0; }
+    .manage .box .quality button { width: auto; margin: 0; background: none; color: var(--muted); }
+    .manage .box .quality button[aria-pressed=true] { background: var(--fill); color: var(--text); }
+    .storage { position: relative; }
+    .storage [aria-expanded=true] { background: var(--fill); color: var(--text); }
+    .box { position: absolute; right: 0; bottom: 40px; z-index: 5; width: 264px; padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--base); box-shadow: 0 4px 24px rgba(0,0,0,.2); font: 400 13px/18px var(--font); }
+    .box[hidden] { display: none; }
+    .box div { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+    .box div > :last-child:not(:first-child) { margin-left: auto; font-variant-numeric: tabular-nums; }
+    .box .title { padding: 0; font: 500 14px/20px var(--font); }
+    .box p { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
+    .box i { width: 8px; height: 8px; border-radius: 50%; background: var(--color); }
+    .manage .box button { width: 100%; margin-top: 8px; background: var(--fill); color: var(--text); }
+    .manage .box button:hover { background: var(--fill-hover); }
     .manage svg { display: block; width: 18px; height: 18px; }
     .fact { padding: 4px 10px; border-radius: 8px; background: var(--fill); font-weight: 500; white-space: nowrap; }
     .fact small { margin-right: 6px; color: var(--muted); font-size: 11px; font-weight: 400; }
     .mixer { position: relative; display: grid; gap: 2px; margin: 4px 0 12px; }
     .stem { display: grid; grid-template-columns: var(--names) 1fr; height: var(--row, 56px); }
     .controls { display: flex; align-items: center; gap: 4px; min-width: 0; padding-right: 12px; }
-    .controls .name { flex: 1; font-weight: 500; }
+    .controls .name { display: flex; flex: 1; align-items: center; gap: 6px; font-weight: 500; }
+    .name svg { flex: none; width: 18px; height: 18px; fill: var(--color); }
     .controls button { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 4px; color: var(--muted); font: 500 12px/24px var(--font); text-align: center; }
     .controls button:hover { background: var(--fill-hover); }
     .controls button svg { width: 16px; height: 16px; margin: auto; }
@@ -470,31 +494,67 @@
     .unknown .stem canvas { opacity: .35; }
     .unknown canvas { animation-name: faint; }
     .blank { height: 30px; }
+    /* Before the stems are there: the same rows, lower by what the text and the button below them take, so
+       the mixer is exactly as high. A made-up wave, which fills up while the song is split. */
+    .preview { margin-bottom: 8px; }
+    .preview .stem { height: calc(var(--row, 56px) - 12px); }
+    .preview .wave { cursor: default; }
+    .preview .controls > :not(.name) { opacity: .35; }
+    .preview canvas { opacity: .3; }
+    .preview canvas + canvas { position: absolute; inset: 0; opacity: 1; clip-path: inset(0 calc(100% - var(--done, 0%)) 0 0); transition: clip-path 1s linear; }
+    .preview.busy canvas:first-child { animation: faint 1.2s ease-in-out infinite alternate; }
+    .about > .muted { padding-left: 8px; }
+    .ask { display: flex; align-items: center; gap: 16px; min-height: 40px; margin: 0 0 12px; }
+    .ask > div { flex: 1; }
+    .ask b { display: block; font-weight: 500; }
+    .ask .error { margin: 0; color: var(--error); overflow-wrap: anywhere; }
+    .steps { display: flex; flex-wrap: wrap; gap: 0 16px; }
+    .steps span::before { content: '○ '; }
+    .steps .past::before { content: '✓ '; }
+    .steps .now { color: var(--text); font-weight: 500; }
+    .steps .now::before { content: '● '; }
     @keyframes faint { to { opacity: .15; } }
-    @media (prefers-reduced-motion: reduce) { .waiting canvas, .unknown canvas, .blank { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .waiting canvas, .unknown canvas, .blank, .preview.busy canvas:first-child { animation: none; } .preview canvas + canvas { transition: none; } }
     .over { position: absolute; inset: 0 0 0 var(--names); pointer-events: none; }
     .over i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
     .over b { position: absolute; top: -2px; padding: 0 6px; border-radius: 4px; background: var(--text); color: var(--text-inverse); font: 500 12px/18px var(--font); transform: translateX(-50%); }
     .over .hover { opacity: .5; }
-    @container (max-width: 668px) { .mixer { --names: 150px; } .controls .extra { display: none; } input[type=range] { width: 64px; } }
+    @container (max-width: 668px) { .mixer { --names: 166px; } .controls .extra { display: none; } .mixer:not(.preview) .name span, .foot .quality { display: none; } input[type=range] { width: 64px; } }
     /* On the video: see-through, in the player's white on black, and only what the mix needs. */
     :host(.moura-stems-overlay) {
       --base: #212121; --text: #fff; --text-inverse: #0f0f0f; --muted: #ddd; --fill: rgba(255,255,255,.16); --fill-hover: rgba(255,255,255,.28);
       --line: rgba(255,255,255,.25); --link: #3ea6ff; --error: #ff8a8a; --warning: #fbc02d; --warning-fill: rgba(251,192,45,.2); --good: #2ba640;
     }
     :host(.moura-stems-overlay) .panel { margin: 0; padding-bottom: 8px; background: rgba(0,0,0,.8); }
-    :host(.moura-stems-overlay) .panel:has(.mixer) { --names: 210px; background: rgba(0,0,0,.55); text-shadow: 0 0 3px rgba(0,0,0,.8); }
-    :host(.moura-stems-overlay) :is(.extra, .panel > .sponsor, .foot .sponsor, .foot .manage), :host(:not(.moura-stems-overlay)) .top { display: none; }
+    :host(.moura-stems-overlay) .panel:has(.mixer) { --names: 232px; background: rgba(0,0,0,.55); text-shadow: 0 0 3px rgba(0,0,0,.8); }
+    :host(.moura-stems-overlay) :is(.extra, .panel > .sponsor, .foot .sponsor, .foot .manage, .foot.about), :host(:not(.moura-stems-overlay)) .top { display: none; }
     .top { align-items: center; }
-    .top .sponsor { width: 32px; height: 32px; margin: 0; padding: 8px; border-radius: 50%; font-size: 0; } /* only the heart */
-    .top .sponsor:hover { background: var(--fill-hover); }
-    .top .sponsor svg { width: 16px; height: 16px; }
+    .top svg { width: 24px; height: 24px; fill: #db61a2; }
     :host(.moura-stems-overlay) .mixer { margin-bottom: 4px; }
     :host(.moura-stems-overlay) :is(.fact, b, [aria-pressed=true]) { text-shadow: none; }
     :host(.moura-stems-overlay) .foot { min-height: 0; margin: 0; }
+    :host(.moura-stems-overlay) .ask { margin-bottom: 0; }
+    :host(.moura-stems-overlay) .preview { margin-bottom: 8px; }
+    :host(.moura-stems-overlay) .preview .stem { height: max(22px, var(--row) - 12px); }
   `);
 
   const button = (label, onclick, className = 'pill') => el('button', { className, type: 'button', onclick }, label);
+
+  /** What new splits are saved at, kept for every video. Nothing with a helper that can't choose. */
+  const QUALITIES = { 96: 'About 3 MB per minute of music', 160: 'About 5 MB per minute of music' }; // kbps per stem: STEMS_KBPS in server.py
+  const getQuality = () => (GM_getValue('quality', 96) in QUALITIES ? GM_getValue('quality', 96) : 96);
+  function qualityView(label) {
+    const choices = Object.keys(QUALITIES).map(Number).map((kbps) => {
+      const choice = button(`${kbps} kbps`, () => { GM_setValue('quality', kbps); show(); }, '');
+      choice.title = QUALITIES[kbps];
+      return { kbps, choice };
+    });
+    const show = () => { for (const { kbps, choice } of choices) choice.setAttribute('aria-pressed', String(kbps === getQuality())); };
+    show();
+    return el('div', { className: 'quality', role: 'group', 'aria-label': label }, el('span', {}, label), choices.map(({ choice }) => choice));
+  }
+
+  const stemName = (stem) => el('span', { className: 'name', title: STEMS[stem].name }, svgIcon(STEMS[stem].icon), el('span', {}, STEMS[stem].name));
 
   // ---------------------------------------------------------------------------
   // Panel
@@ -506,6 +566,7 @@
     constructor(videoId) {
       this.videoId = videoId;
       this.splitterReady = GM_getValue('splitterReady', false); // from the last time, until the helper answers
+      this.features = []; // the helper's
       this.cleanups = [];
       const { host, root } = createHost();
       this.host = host;
@@ -517,6 +578,9 @@
       this.reset.hidden = true;
       const heart = sponsorLink();
       heart.title = heart.textContent;
+      heart.setAttribute('aria-label', heart.title);
+      heart.className = 'icon'; // like the buttons next to it
+      heart.replaceChildren(heart.querySelector('svg'));
       this.swap = el('button', { className: 'icon', type: 'button', onclick: () => { GM_setValue('onVideo', !this.onVideo); this.place(); } });
       this.body = el('div');
       this.footer = el('footer');
@@ -530,7 +594,8 @@
         host.addEventListener(type, (e) => { if (e.composedPath().includes(getPlayer())) e.stopPropagation(); });
       }
       this.fitted = new ResizeObserver(() => this.place()); // full screen too
-      this.fitted.observe(getPlayer() || host);
+      this.fitted.observe(host); // the captions stay above it
+      if (getPlayer()) this.fitted.observe(getPlayer());
       this.place();
       this.load();
     }
@@ -564,9 +629,19 @@
       // Just above the progress bar, which sits higher in full screen.
       const area = player.getBoundingClientRect();
       const bar = player.querySelector('.ytp-progress-bar-container')?.getBoundingClientRect();
-      const bottom = bar?.height ? area.bottom - bar.top + 12 : 72;
+      let bottom = bar?.height ? area.bottom - bar.top + 12 : 72;
+      // Full screen has YouTube's like, comment and share buttons on the right, which come and go. Where
+      // the panel would reach them it goes above them, and stays there.
+      const buttons = player.querySelector('.ytp-fullscreen-quick-actions');
+      if (buttons && buttons !== this.buttons) this.fitted.observe(this.buttons = buttons);
+      const box = buttons?.getBoundingClientRect();
+      if (box?.height) this.taken = { player: area.width, left: box.left - area.left, bottom: area.bottom - box.top + 8 };
+      if (fullScreen && this.taken?.player === area.width && this.taken.left < (area.width + Math.min(MAX_WIDTH, area.width)) / 2) {
+        bottom = Math.max(bottom, this.taken.bottom);
+      }
       host.style.bottom = `${bottom}px`;
       host.style.maxHeight = `${area.height - bottom - 12}px`;
+      player.style.setProperty('--moura-stems-top', `${bottom + host.offsetHeight + 8}px`);
       host.style.setProperty('--row', `${Math.round(Math.max(28, Math.min(area.height * 0.06, 56)))}px`);
     }
 
@@ -587,14 +662,9 @@
         this.body.inert = this.footer.inert = true;
       } else {
         this.showSources();
-        setSkeleton(this.body, true);
+        const ask = this.body.querySelector('.ask');
+        if (ask) setSkeleton(ask, true);
       }
-    }
-
-    /** Something short is going on that has no progress to show. */
-    showBusy(step) {
-      this.show();
-      drawProgress(this.footer, null, { state: 'starting', step }, '');
     }
 
     async load(mixer = false) {
@@ -606,6 +676,7 @@
       try {
         const status = await helper.call('GET', '/status');
         this.splitterReady = status.splitter;
+        this.features = status.features;
         if (GM_getValue('splitterReady', false) !== status.splitter) GM_setValue('splitterReady', status.splitter);
         const { saved, job } = await helper.call('GET', `/stems/${this.videoId}`);
         if (this.gone) return;
@@ -653,42 +724,86 @@
       if (!adShowing() && seconds > MAX_SECONDS) {
         return this.show(el('p', {}, `Only videos of up to ${MAX_SECONDS / 60} minutes can have stems.`));
       }
-      this.show(
-        error && el('p', { className: 'error', role: 'alert' }, error),
-        seemsNotMusic(this.videoId) && el('p', { className: 'muted', role: 'note' }, 'This doesn’t look like a song. You can still split it.'),
-        el('p', {}, 'Splits this song into vocals, drums, bass and music. It’s free, has no limit, and the song stays on your computer.'),
-        !this.splitterReady && el('p', { className: 'muted' }, 'The first time, this also installs the splitter: about 1–2 GB, or up to 6 GB with an NVIDIA graphics card.'),
-        el('div', { className: 'actions' }, el('div', { className: 'muted' }, 'Usually takes a few minutes. You can keep watching.'),
-          button('Split this song', () => this.start(), 'pill primary')),
-      );
+      const installs = !this.splitterReady && 'The first time, this also installs the splitter: about 1–2 GB, or up to 6 GB with an NVIDIA graphics card.';
+      const [title, text] = error ? ['The song wasn’t split', el('div', { className: 'muted error', role: 'alert' }, error)]
+        : seemsNotMusic(this.videoId) ? ['This doesn’t look like a song', installs || 'You can still split it.']
+          : ['Mix this song your way', installs || 'Turn the vocals, drums, bass or music up, down or off.'];
+      this.showPreview(title, text, button(error ? 'Try again' : 'Split this song', () => this.start(), 'pill primary'),
+        'Free · Stays on your computer · Takes a few minutes', this.features.includes('stem-quality') && qualityView('Quality'));
+    }
+
+    /** The mixer to come, with a line of text and a button, and something small in the last row. Returns what can change. */
+    showPreview(title, text, action, about, extra) {
+      const rows = Object.entries(STEMS).map(([stem, { color }], i) => {
+        const level = el('input', { type: 'range', value: 100 });
+        level.style.setProperty('--level', '100%');
+        const controls = el('div', { className: 'controls' }, stemName(stem),
+          ...[el('button', { className: 'extra' }, icon('download')), el('button', {}, 'S'), el('button', {}, 'M'), level].map((node) => {
+            node.setAttribute('aria-hidden', 'true');
+            node.inert = true;
+            return node;
+          }));
+        const wave = el('div', { className: 'wave' }, el('canvas'), el('canvas'));
+        const row = el('div', { className: 'stem' }, controls, wave);
+        row.style.setProperty('--color', color);
+        return { row, waves: [...wave.children].map((canvas) => ({ canvas, color, peaks: madeUpPeaks(i) })) };
+      });
+      const mixer = el('div', { className: 'mixer preview' }, rows.map(({ row }) => row), el('div', { className: 'over' }));
+      const heading = el('b', {}, title);
+      const foot = el('div', { className: 'foot about' }, ...[el('div', { className: 'muted' }, about), extra, sponsorLink()].filter(Boolean));
+      this.show(mixer, el('div', { className: 'ask' }, el('div', {}, heading, typeof text === 'string' ? el('div', { className: 'muted' }, text) : text), action));
+      this.footer.replaceChildren(foot);
+      const draw = () => { for (const { waves } of rows) waves.forEach(drawWave); };
+      this.resized?.disconnect();
+      this.resized = new ResizeObserver(draw);
+      this.resized.observe(mixer);
+      return { mixer, heading, about: foot.firstChild };
     }
 
     // --- Being made ---
 
     async start() {
-      this.showBusy('Starting');
+      this.showProgress({ state: 'starting' });
       try {
-        await this.follow(await helper.call('POST', '/jobs', { videoId: this.videoId, stems: { split: true } }));
+        await this.follow(await helper.call('POST', '/jobs', { videoId: this.videoId, stems: { split: true, kbps: getQuality() } }));
       } catch (error) {
         if (!this.gone) this.showSources(error.message === 'unreachable' ? 'Lost contact with the helper on your computer.' : error.message);
       }
     }
 
+    /** Shows where a job is, in the view it returned before, or a new one. */
+    showProgress({ state, step, percent = 0 }, cancel = button('Cancel', () => {}), view = null) {
+      if (!view) {
+        view = this.showPreview('', 'You can keep watching.', cancel, '');
+        view.mixer.setAttribute('role', 'progressbar');
+        view.mixer.setAttribute('aria-label', 'Splitting the song');
+        view.steps = { ...(!this.splitterReady && { install: 'Install the splitter' }), get: 'Get the song', split: 'Split', save: 'Save' };
+      }
+      const saving = state === 'processing' && percent > 0; // without any, it's still the song that's being finished
+      const now = saving ? 'save' : state === 'splitting' || step === 'Starting the splitter' ? 'split'
+        : !step || step.startsWith('Waiting') ? '' : step.includes('splitter') ? 'install' : 'get';
+      const done = saving ? 100 : state === 'splitting' ? percent : 0;
+      view.heading.textContent = saving ? 'Saving the stems…' : state === 'splitting' ? `Splitting the song · ${Math.floor(percent)}%` : `${step || 'Starting'}…`;
+      view.mixer.classList.toggle('busy', !done || saving);
+      view.mixer.style.setProperty('--done', `${done}%`);
+      if (done) view.mixer.setAttribute('aria-valuenow', String(Math.floor(done)));
+      if (now === 'install') view.steps = { install: 'Install the splitter', ...view.steps };
+      const names = Object.keys(view.steps);
+      view.about.className = 'muted steps';
+      view.about.replaceChildren(...names.map((name, i) => el('span', { className: name === now ? 'now' : i < names.indexOf(now) ? 'past' : '' }, view.steps[name])));
+      return view;
+    }
+
     /** Shows a job's progress until it ends. It keeps going on the computer when the panel closes. */
     async follow(data) {
-      this.show();
-      const job = {};
       const cancel = button('Cancel', () => {
         cancel.disabled = true;
         helper.call('DELETE', `/jobs/${data.id}`).catch(() => {});
       });
-      let drawn = null;
+      let view = null;
       let misses = 0;
       while (!['done', 'error', 'cancelled'].includes(data.state)) {
-        Object.assign(job, data, data.state === 'splitting' ? { state: 'downloading' } : {});
-        drawn = drawProgress(this.footer, drawn, job, cancel);
-        if (data.state === 'splitting') drawn.status.textContent = `Splitting the song · ${Math.floor(data.percent)}%`;
-        if (data.state === 'processing') drawn.status.textContent = 'Saving the stems…';
+        view = this.showProgress(data, cancel, view);
         await new Promise((resolve) => setTimeout(resolve, 1000));
         if (this.gone) return;
         try {
@@ -713,6 +828,7 @@
       const { analysis } = memory.get(this.videoId);
       const known = analysis?.made === saved.made;
       this.stems = saved.stems;
+      this.saved = saved;
       this.video = video;
       this.drawMixer(known ? analysis : null);
 
@@ -840,7 +956,7 @@
           onpointermove: (e) => { ghost.hidden = ghostTime.hidden = false; put(ghost, ghostTime, secondsAt(wave, e)); },
           onpointerleave: () => { ghost.hidden = ghostTime.hidden = true; },
         }, canvas);
-        const row = el('div', { className: 'stem' }, el('div', { className: 'controls' }, el('span', { className: 'name' }, name), save, solo, mute, slider), wave);
+        const row = el('div', { className: 'stem' }, el('div', { className: 'controls' }, stemName(stem), save, solo, mute, slider), wave);
         row.style.setProperty('--color', color);
         rows[stem] = { row, slider, mute, solo, canvas, peaks: null, color };
       }
@@ -867,11 +983,14 @@
       ask(false);
       this.resetMix = () => { for (const stem of this.stems) change(stem, { volume: 1, mute: false, solo: false }); keep(); };
       const reset = button('Reset mix', this.resetMix, '');
+      const all = button('Download all', () => this.saveAll(all), '');
+      all.title = 'Save every stem as an MP3';
+      const storage = this.saved && this.storageView(this.saved);
       const note = el('div', { className: 'muted' });
       this.mixer = mixer;
       mixer.classList.add('waiting'); // for the sound
       this.show(mixer);
-      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, reset, remove)));
+      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, ...[reset, all, storage, remove].filter(Boolean))));
       this.applyMix = apply;
       apply();
 
@@ -910,6 +1029,69 @@
       this.cleanups.push(() => { cancelAnimationFrame(frame); resized.disconnect(); });
     }
 
+    /** A button with the size of this song's stems. It opens a box with each stem's, and the way to the folder. */
+    storageView(saved) {
+      const megabytes = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+      const box = el('div', { className: 'box', role: 'group', 'aria-label': 'This song’s stems', hidden: true });
+      const toggle = button(`${formatSize(saved.size)} ▾`, () => open(box.hidden), '');
+      toggle.title = 'Space used by this song’s stems';
+      toggle.setAttribute('aria-expanded', 'false');
+      const wrap = el('div', { className: 'storage' }, toggle, box);
+      const open = (on) => {
+        box.hidden = !on;
+        toggle.setAttribute('aria-expanded', String(on));
+        if (on && !box.firstChild) fill();
+      };
+      const fill = async () => {
+        const values = saved.stems.map(() => el('span', {}, '…'));
+        const title = el('div', { className: 'title' }, el('span', {}, 'This song’s stems'), el('span', {}, megabytes(saved.size)));
+        const where = el('p', {}, `Saved on your computer${saved.kbps ? ` · ${saved.kbps} kbps` : ''}`);
+        const lines = saved.stems.map((stem, i) => {
+          const dot = el('i');
+          dot.style.setProperty('--color', STEMS[stem].color);
+          return el('div', {}, dot, STEMS[stem].name, values[i]);
+        });
+        box.replaceChildren(title, where, ...lines, button('Show in folder', () => this.showFolder(), ''),
+          ...(this.features.includes('stem-quality') ? [qualityView('New splits at')] : []));
+        try {
+          const { features = [] } = await helper.check();
+          if (!features.includes('stem-sizes')) {
+            return void box.replaceChildren(title, where, el('p', {}, 'Update yt-dlp Helper to see the size of each stem and open the folder: run its install command again.'));
+          }
+          // Takes a few seconds for a long song, more than helper.call() waits.
+          const { status, data } = await request('GET', `http://127.0.0.1:${setting.port}/stems/${this.videoId}/sizes`, {
+            headers: { Authorization: `Bearer ${setting.token}` }, timeout: 60000,
+          });
+          if (status !== 200) throw new Error(data.error);
+          const { sizes } = data;
+          if (sizes) values.forEach((value, i) => { value.textContent = megabytes(sizes[i]); });
+          else for (const line of lines) line.remove(); // the total is all there is
+        } catch {
+          box.replaceChildren(); // asked again next time
+          open(false);
+          toast('Couldn’t read the sizes of the stems.');
+        }
+      };
+      const leave = (e) => {
+        if (box.hidden || (e.type === 'keydown' ? e.key !== 'Escape' : e.composedPath().includes(wrap))) return;
+        if (e.type === 'keydown') e.stopPropagation();
+        open(false);
+      };
+      for (const type of ['pointerdown', 'keydown']) {
+        document.addEventListener(type, leave, true);
+        this.cleanups.push(() => document.removeEventListener(type, leave, true));
+      }
+      return wrap;
+    }
+
+    async showFolder() {
+      try {
+        await helper.call('POST', `/stems/${this.videoId}/reveal`);
+      } catch (error) {
+        toast(error.message === 'unreachable' ? 'Lost contact with the helper.' : error.message);
+      }
+    }
+
     async saveStem(stem, control) {
       control.disabled = true;
       const job = {};
@@ -921,6 +1103,32 @@
         toast(`Couldn't save the ${stem}. ${error.message === 'unreachable' ? 'Lost contact with the helper.' : error.message}`);
       } finally {
         control.disabled = false;
+      }
+    }
+
+    /** Every stem, in one folder. */
+    async saveAll(control) {
+      const label = control.textContent;
+      control.disabled = true;
+      control.textContent = 'Saving…';
+      const job = {};
+      try {
+        const { features = [] } = await helper.check();
+        if (!features.includes('all-stems')) { // an older helper saves them one by one
+          for (const stem of this.stems) await this.saveStem(stem, control);
+          return;
+        }
+        await helper.run(job, { videoId: this.videoId, stems: { save: 'all' } }, (data) => {
+          Object.assign(job, data);
+          if (data.percent) control.textContent = `Saving… ${Math.round(data.percent)}%`;
+        });
+        if (job.state === 'error') throw new Error(job.error);
+        if (job.state === 'done') toast(`Saved all stems to “${job.file}” in your ${job.folder} folder`);
+      } catch (error) {
+        toast(`Couldn't save the stems. ${error.message === 'unreachable' ? 'Lost contact with the helper.' : error.message}`);
+      } finally {
+        control.disabled = false;
+        control.textContent = label;
       }
     }
 
@@ -940,6 +1148,8 @@
     }
 
     clean() {
+      this.saved = null;
+      this.resized?.disconnect();
       this.opening = null;
       this.facts.replaceChildren();
       this.reset.hidden = true;
@@ -954,6 +1164,15 @@
       this.fitted.disconnect();
       this.host.remove();
     }
+  }
+
+  /** A wave that only looks like one, for the stems that aren't there yet. Different for each row, and always the same. */
+  function madeUpPeaks(row) {
+    return Array.from({ length: 300 }, (_, i) => {
+      const phrase = [0.75, Math.max(0, Math.sin(i * 0.07 + 1)) ** 0.5, 0.6, 0.95][row];
+      const beat = [Math.abs(Math.sin(i * 0.9)), Math.abs(Math.sin(i * 1.3) * Math.cos(i * 0.31)), 0.7 + 0.3 * Math.sin(i * 0.5), i % 6 ? 0.25 / (i % 6) : 1][row];
+      return 255 * Math.max(0.04, phrase * (0.25 + 0.6 * beat));
+    });
   }
 
   function drawWave({ canvas, peaks, color }) {
@@ -998,13 +1217,13 @@
   // Button in the row under the video
   // ---------------------------------------------------------------------------
 
-  // On the video, the panel comes and goes with the player's controls, and makes way for ads and their Skip button.
+  // On the video, the panel stays until it's closed. It makes way for ads and their Skip button, and for the videos that full screen shows when scrolling.
   document.head.append(el('style', { textContent: `
     #${BUTTON_ID} svg { fill: currentColor; }
-    #movie_player > .${OVERLAY} { position: absolute; left: 12px; right: 12px; z-index: 58; overflow: auto; border-radius: 12px; transition: opacity .1s; }
+    #movie_player > .${OVERLAY} { position: absolute; left: 12px; right: 12px; z-index: 58; max-width: ${MAX_WIDTH}px; margin: 0 auto; overflow: auto; border-radius: 12px; }
     #movie_player:has(> .${OVERLAY}) .iv-branding { display: none; } /* the channel's logo, which would be on top of it */
-    #movie_player.ytp-autohide > .${OVERLAY}:not(:focus-within) { opacity: 0; pointer-events: none; }
-    #movie_player:is(.ad-showing, .ad-interrupting, .ytp-player-minimized) > .${OVERLAY} { display: none; }
+    #movie_player:not(.ad-showing, .ad-interrupting, .ytp-player-minimized):has(> .${OVERLAY}) .caption-window.ytp-caption-window-bottom { bottom: min(var(--moura-stems-top), 80%) !important; margin-bottom: 0 !important; }
+    #movie_player:is(.ad-showing, .ad-interrupting, .ytp-player-minimized, .ytp-fullscreen-grid-active) > .${OVERLAY} { display: none; }
   ` }));
 
   const togglePanel = () => {

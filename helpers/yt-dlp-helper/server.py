@@ -41,8 +41,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2027-01-01.5"  # raise HELPER_VERSION in a userscript when it needs this version
-FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems"]  # lets the userscript tell when this file needs updating
+VERSION = "2027-01-02.1"  # raise HELPER_VERSION in a userscript when it needs this version
+FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems", "all-stems", "stem-sizes", "stem-quality"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
@@ -74,6 +74,7 @@ FILE_ID = re.compile(r"[0-9a-f]{16}")
 MEDIA_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}")
 # Stems, in the order they're kept and shown, and which of Demucs' parts each one is.
 STEMS = {"music": "other", "vocals": "vocals", "bass": "bass", "drums": "drums"}
+STEMS_KBPS = (96, 160)  # for each stem; the first is the default
 STEMS_MAX_SECONDS = 1200  # longer ones need too much memory
 SPLITTER_DIR = os.path.join(HERE, "splitter")
 SPLITTER_PACKAGES = ["demucs==4.1.0", "numpy", "certifi"]
@@ -394,8 +395,8 @@ def validate(body):
     if not isinstance(body, dict):
         raise ValueError("Expected a JSON object.")
     options = validate_options(body)
-    # Stems are kept for the mixer. Only saving one of them makes a file for the browser.
-    wanted = "stems" not in options or "save" in options["stems"]
+    # Stems are kept for the mixer. Only saving one of them makes a file for the browser: all of them are a folder.
+    wanted = "stems" not in options or options["stems"].get("save", "all") != "all"
     return {**options, "browser": wanted and body.get("browser") is True}
 
 
@@ -562,6 +563,91 @@ def sketch_stems(folder, count):
         return None
 
 
+def ogg_packets(data):
+    at, packet = 0, b""
+    while data[at:at + 4] == b"OggS":
+        sizes = data[at + 27:at + 27 + data[at + 26]]
+        at += 27 + len(sizes)
+        for size in sizes:
+            packet += data[at:at + size]
+            at += size
+            if size < 255:
+                yield packet
+                packet = b""
+
+
+def skip_opus(packet, at):
+    """Where the Opus packet that starts at `at` ends. It's one that carries its own length (RFC 6716, appendix B)."""
+    def length(at):
+        return (packet[at], at + 1) if packet[at] < 252 else (packet[at] + 4 * packet[at + 1], at + 2)
+
+    kind = packet[at] & 3
+    at += 1
+    if kind < 2:  # one frame, or two of the same size
+        size, at = length(at)
+        return at + size * (kind + 1)
+    if kind == 2:  # two frames
+        first, at = length(at)
+        second, at = length(at)
+        return at + first + second
+    head, padding = packet[at], 0
+    at += 1
+    while head & 64:
+        at += 1
+        padding += min(packet[at - 1], 254)
+        if packet[at - 1] < 255:
+            break
+    if head & 128:
+        total = 0
+        for _ in range(head & 63):
+            size, at = length(at)
+            total += size
+        return at + total + padding
+    size, at = length(at)
+    return at + size * (head & 63) + padding
+
+
+def measure_stems(folder, count):
+    """How many bytes of stems.webm each stem takes. Every packet in it holds one Opus stream per channel,
+    one after the other. What belongs to none of them, under 1%, is shared out. None if it can't be read."""
+    path = os.path.join(folder, "stems.webm")
+    try:
+        packets = ogg_packets(subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", path, "-map", "0:a:0", "-c", "copy", "-f", "ogg", "-"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, check=True,
+            creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0).stdout)
+        head = next(packets)
+        next(packets)  # the tags
+        # Mapping family 255, a stream per channel, none of them joined: see STEMS_ENCODING.
+        if head[18:] != bytes([255, 2 * count, 0, *range(2 * count)]):
+            return None
+        sizes = [0] * count
+        for packet in packets:
+            at = 0
+            for channel in range(2 * count - 1):
+                end = skip_opus(packet, at)
+                sizes[channel // 2] += end - at
+                at = end
+            if at > len(packet):
+                return None
+            sizes[-1] += len(packet) - at
+        whole = os.path.getsize(path)
+        return [round(size * whole / sum(sizes)) for size in sizes]
+    except (OSError, subprocess.SubprocessError, StopIteration, IndexError, ZeroDivisionError):
+        return None
+
+
+def show_file(path):
+    """Opens the folder of a file in the system's file manager, with the file selected where that's possible."""
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", path])
+    elif WINDOWS:
+        # One string: Explorer wants the quotes around the path only. Paths can't contain quotes.
+        subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
+    else:
+        subprocess.Popen(["xdg-open", os.path.dirname(path)])
+
+
 def delete_stems(config, video_id):
     folder, _ = find_stems(config, video_id)
     if not folder:
@@ -672,13 +758,16 @@ def split_command(arguments):
 
 
 def validate_stems(body):
-    """{"split": true} or {"save": stem}."""
+    """{"split": true, "kbps": 96}, {"save": stem} or {"save": "all"}."""
     stems = body["stems"]
     if not isinstance(stems, dict):
         raise ValueError("That isn't a valid request.")
     if stems.get("split") is True:
-        return {"split": True}
-    if not isinstance(stems.get("save"), str) or stems["save"] not in STEMS:
+        kbps = stems.get("kbps", STEMS_KBPS[0])
+        if isinstance(kbps, bool) or kbps not in STEMS_KBPS:
+            raise ValueError("Unknown quality.")
+        return {"split": True, "kbps": kbps}
+    if not isinstance(stems.get("save"), str) or stems["save"] not in (*STEMS, "all"):
         raise ValueError("Unknown stem.")
     return {"save": stems["save"]}
 
@@ -908,6 +997,8 @@ class Job:
 
     def make_stems(self, temp_dir):
         wanted = self.options["stems"]
+        if wanted.get("save") == "all":
+            return self.save_all_stems(temp_dir)
         if wanted.get("save"):
             return self.save_stem(wanted["save"], temp_dir)
         mix = os.path.join(temp_dir, "stems.webm")
@@ -933,7 +1024,7 @@ class Job:
             self.file = os.path.join(folder, "stems.webm")
             shutil.move(mix, self.file)
             with open(os.path.join(folder, "stems.json"), "w", encoding="utf-8") as file:
-                json.dump({"stems": list(STEMS), "title": self.name, "made": int(time.time())}, file, ensure_ascii=False)
+                json.dump({"stems": list(STEMS), "title": self.name, "made": int(time.time()), "kbps": wanted["kbps"]}, file, ensure_ascii=False)
         return 0
 
     def install_splitter(self):
@@ -999,7 +1090,7 @@ class Job:
         if code == 0:
             self.state = "processing" if self.state != "cancelled" else self.state
             code = self.run_program([*quiet, "-f", "f32le", "-ar", "44100", "-ac", str(2 * len(STEMS)), "-i", split,
-                                     *STEMS_ENCODING, "-b:a", f"{160 * len(STEMS)}k", mix])
+                                     *STEMS_ENCODING, "-b:a", f"{self.options['stems']['kbps'] * len(STEMS)}k", mix])
         if code:
             self.error = self.error or "ffmpeg couldn't read the song."
         return code
@@ -1021,6 +1112,42 @@ class Job:
         elif code is not None:
             self.error = "ffmpeg couldn't save the stem."
         return code
+
+    def save_all_stems(self, temp_dir):
+        """Every stem as an MP3, in a folder named after the song in the download folder."""
+        folder, details = find_stems(self.config, self.options["videoId"])
+        if not folder:
+            self.error = "The stems aren't here any more."
+            return 1
+        source = os.path.join(folder, "stems.webm")
+        try:
+            self.clip_seconds = float(subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", source],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20, check=True,
+                creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0).stdout)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass  # no percentage then
+        self.converting = True
+        names = [f"{details['title']} ({stem}).mp3" for stem in details["stems"]]
+        command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:2", "-nostats", "-stats_period", "0.5", "-i", source]
+        for index, name in enumerate(names):
+            command += ["-map", "0:a:0", "-af", f"pan=stereo|c0=c{2 * index}|c1=c{2 * index + 1}", "-c:a", "libmp3lame", "-q:a", "0",
+                        os.path.join(temp_dir, name)]
+        code = self.run_program(command)
+        if code:
+            self.error = "ffmpeg couldn't save the stems."
+        if code != 0:
+            return code
+        with self.lock:
+            if self.state == "cancelled":
+                return None
+            # With the id, like the videos' own files, so two songs with the same title don't mix.
+            target = os.path.join(self.download_dir, f"{details['title']} [{self.options['videoId']}]")
+            os.makedirs(target, exist_ok=True)
+            for name in names:
+                shutil.move(os.path.join(temp_dir, name), os.path.join(target, name))
+            self.file = target
+        return 0
 
     def drop_from_audio(self, parts, temp_dir):
         """Joins what's left of an audio clip without encoding it again."""
@@ -1180,13 +1307,7 @@ class Job:
     def reveal(self):
         if self.state != "done" or self.sent or not os.path.exists(self.file):
             return False
-        if sys.platform == "darwin":
-            subprocess.Popen(["open", "-R", self.file])
-        elif WINDOWS:
-            # One string: Explorer wants the quotes around the path only. Paths can't contain quotes.
-            subprocess.Popen(f'explorer /select,"{os.path.normpath(self.file)}"')
-        else:
-            subprocess.Popen(["xdg-open", os.path.dirname(self.file)])
+        show_file(self.file)
         return True
 
     def as_dict(self):
@@ -1512,6 +1633,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.stems_id("/sketch"):
             self.send_sketch(self.stems_id("/sketch"))
             return
+        if self.stems_id("/sizes"):
+            folder, details = find_stems(self.server.config, self.stems_id("/sizes"))
+            sizes = measure_stems(folder, len(details["stems"])) if folder else None
+            self.reply(200 if folder else 404, {"sizes": sizes} if folder else {"error": "Not found."})
+            return
         job = self.find_job()
         if job:
             self.reply(200, job.as_dict())
@@ -1532,6 +1658,17 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError) as error:
                 self.close_connection = True
                 self.reply(400, {"error": str(error)})
+            return
+        if self.stems_id("/reveal"):
+            folder, _ = find_stems(self.server.config, self.stems_id("/reveal"))
+            if not folder:
+                self.reply(404, {"error": "The stems aren't there any more."})
+                return
+            try:
+                show_file(os.path.join(folder, "stems.webm"))
+                self.reply(200, {})
+            except OSError:
+                self.reply(500, {"error": f"No file manager found. The stems are in {folder}"})
             return
         if self.path != "/jobs":
             job = self.find_job("/reveal")

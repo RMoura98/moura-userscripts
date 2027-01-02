@@ -4,7 +4,7 @@
 // @namespace    https://github.com/RMoura98/moura-userscripts
 // @author       @RMoura98
 // @license      AGPL-3.0-or-later
-// @version      2027-01-01.13
+// @version      2027-01-02
 // @description  Adds a mixer under YouTube videos, or on top of them, with a volume slider and waveform for the vocals, drums, bass and music, plus key and BPM. Splits songs on your own computer through a small free helper, and remembers them per video.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -32,7 +32,7 @@
   'use strict';
 
   const { el, svgIcon } = MouraDom;
-  const { formatMoment, formatTime } = MouraFormat;
+  const { formatMoment, formatSize, formatTime } = MouraFormat;
   const { request } = MouraNet;
   const { addTooltip } = MouraYouTubeTooltip;
   const { findRow, buildRowButton } = MouraYouTubeRow;
@@ -447,6 +447,18 @@
     .manage button[hidden] { display: none; }
     .manage button.sure { background: var(--fill); color: var(--error); }
     .manage .delete:not(.sure) { width: 32px; padding: 7px; }
+    .storage { position: relative; }
+    .storage [aria-expanded=true] { background: var(--fill); color: var(--text); }
+    .box { position: absolute; right: 0; bottom: 40px; z-index: 5; width: 240px; padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--base); box-shadow: 0 4px 24px rgba(0,0,0,.2); font: 400 13px/18px var(--font); }
+    .box[hidden] { display: none; }
+    .box div { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+    .box div > :last-child:not(:first-child) { margin-left: auto; font-variant-numeric: tabular-nums; }
+    .box .title { padding: 0; font: 500 14px/20px var(--font); }
+    .box p { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
+    .box i { width: 8px; height: 8px; border-radius: 50%; background: var(--color); }
+    .manage .box button { width: 100%; margin-top: 8px; background: var(--fill); color: var(--text); }
+    .manage .box button:hover { background: var(--fill-hover); }
     .manage svg { display: block; width: 18px; height: 18px; }
     .fact { padding: 4px 10px; border-radius: 8px; background: var(--fill); font-weight: 500; white-space: nowrap; }
     .fact small { margin-right: 6px; color: var(--muted); font-size: 11px; font-weight: 400; }
@@ -727,6 +739,7 @@
       const { analysis } = memory.get(this.videoId);
       const known = analysis?.made === saved.made;
       this.stems = saved.stems;
+      this.saved = saved;
       this.video = video;
       this.drawMixer(known ? analysis : null);
 
@@ -883,11 +896,12 @@
       const reset = button('Reset mix', this.resetMix, '');
       const all = button('Download all', () => this.saveAll(all), '');
       all.title = 'Save every stem as an MP3';
+      const storage = this.saved && this.storageView(this.saved);
       const note = el('div', { className: 'muted' });
       this.mixer = mixer;
       mixer.classList.add('waiting'); // for the sound
       this.show(mixer);
-      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, reset, all, remove)));
+      this.footer.replaceChildren(el('div', { className: 'foot' }, sponsorLink(), note, el('div', { className: 'manage' }, ...[reset, all, storage, remove].filter(Boolean))));
       this.applyMix = apply;
       apply();
 
@@ -924,6 +938,68 @@
       };
       tick();
       this.cleanups.push(() => { cancelAnimationFrame(frame); resized.disconnect(); });
+    }
+
+    /** A button with the size of this song's stems. It opens a box with each stem's, and the way to the folder. */
+    storageView(saved) {
+      const megabytes = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+      const box = el('div', { className: 'box', role: 'group', 'aria-label': 'This song’s stems', hidden: true });
+      const toggle = button(`${formatSize(saved.size)} ▾`, () => open(box.hidden), '');
+      toggle.title = 'Space used by this song’s stems';
+      toggle.setAttribute('aria-expanded', 'false');
+      const wrap = el('div', { className: 'storage' }, toggle, box);
+      const open = (on) => {
+        box.hidden = !on;
+        toggle.setAttribute('aria-expanded', String(on));
+        if (on && !box.firstChild) fill();
+      };
+      const fill = async () => {
+        const values = saved.stems.map(() => el('span', {}, '…'));
+        const title = el('div', { className: 'title' }, el('span', {}, 'This song’s stems'), el('span', {}, megabytes(saved.size)));
+        const where = el('p', {}, 'Saved on your computer');
+        const lines = saved.stems.map((stem, i) => {
+          const dot = el('i');
+          dot.style.setProperty('--color', STEMS[stem].color);
+          return el('div', {}, dot, STEMS[stem].name, values[i]);
+        });
+        box.replaceChildren(title, where, ...lines, button('Show in folder', () => this.showFolder(), ''));
+        try {
+          const { features = [] } = await helper.check();
+          if (!features.includes('stem-sizes')) {
+            return void box.replaceChildren(title, where, el('p', {}, 'Update yt-dlp Helper to see the size of each stem and open the folder: run its install command again.'));
+          }
+          // Takes a few seconds for a long song, more than helper.call() waits.
+          const { status, data } = await request('GET', `http://127.0.0.1:${setting.port}/stems/${this.videoId}/sizes`, {
+            headers: { Authorization: `Bearer ${setting.token}` }, timeout: 60000,
+          });
+          if (status !== 200) throw new Error(data.error);
+          const { sizes } = data;
+          if (sizes) values.forEach((value, i) => { value.textContent = megabytes(sizes[i]); });
+          else for (const line of lines) line.remove(); // the total is all there is
+        } catch {
+          box.replaceChildren(); // asked again next time
+          open(false);
+          toast('Couldn’t read the sizes of the stems.');
+        }
+      };
+      const leave = (e) => {
+        if (box.hidden || (e.type === 'keydown' ? e.key !== 'Escape' : e.composedPath().includes(wrap))) return;
+        if (e.type === 'keydown') e.stopPropagation();
+        open(false);
+      };
+      for (const type of ['pointerdown', 'keydown']) {
+        document.addEventListener(type, leave, true);
+        this.cleanups.push(() => document.removeEventListener(type, leave, true));
+      }
+      return wrap;
+    }
+
+    async showFolder() {
+      try {
+        await helper.call('POST', `/stems/${this.videoId}/reveal`);
+      } catch (error) {
+        toast(error.message === 'unreachable' ? 'Lost contact with the helper.' : error.message);
+      }
     }
 
     async saveStem(stem, control) {
@@ -982,6 +1058,7 @@
     }
 
     clean() {
+      this.saved = null;
       this.opening = null;
       this.facts.replaceChildren();
       this.reset.hidden = true;

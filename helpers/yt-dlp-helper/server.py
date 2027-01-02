@@ -41,8 +41,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit
 
-VERSION = "2027-01-02"  # raise HELPER_VERSION in a userscript when it needs this version
-FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems", "all-stems", "stem-sizes"]  # lets the userscript tell when this file needs updating
+VERSION = "2027-01-02.1"  # raise HELPER_VERSION in a userscript when it needs this version
+FEATURES = ["cut", "gif", "sponsors", "segments", "cut-segments", "audio-language", "subtitle-file", "instagram", "files", "connect", "browser", "stems", "all-stems", "stem-sizes", "stem-quality"]  # lets the userscript tell when this file needs updating
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
 CONFIG_PATH = os.environ.get("MOURA_YT_CONFIG", os.path.join(HERE, "config.json"))
@@ -74,6 +74,7 @@ FILE_ID = re.compile(r"[0-9a-f]{16}")
 MEDIA_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,99}")
 # Stems, in the order they're kept and shown, and which of Demucs' parts each one is.
 STEMS = {"music": "other", "vocals": "vocals", "bass": "bass", "drums": "drums"}
+STEMS_KBPS = (96, 160)  # for each stem; the first is the default
 STEMS_MAX_SECONDS = 1200  # longer ones need too much memory
 SPLITTER_DIR = os.path.join(HERE, "splitter")
 SPLITTER_PACKAGES = ["demucs==4.1.0", "numpy", "certifi"]
@@ -757,12 +758,15 @@ def split_command(arguments):
 
 
 def validate_stems(body):
-    """{"split": true}, {"save": stem} or {"save": "all"}."""
+    """{"split": true, "kbps": 96}, {"save": stem} or {"save": "all"}."""
     stems = body["stems"]
     if not isinstance(stems, dict):
         raise ValueError("That isn't a valid request.")
     if stems.get("split") is True:
-        return {"split": True}
+        kbps = stems.get("kbps", STEMS_KBPS[0])
+        if isinstance(kbps, bool) or kbps not in STEMS_KBPS:
+            raise ValueError("Unknown quality.")
+        return {"split": True, "kbps": kbps}
     if not isinstance(stems.get("save"), str) or stems["save"] not in (*STEMS, "all"):
         raise ValueError("Unknown stem.")
     return {"save": stems["save"]}
@@ -1020,7 +1024,7 @@ class Job:
             self.file = os.path.join(folder, "stems.webm")
             shutil.move(mix, self.file)
             with open(os.path.join(folder, "stems.json"), "w", encoding="utf-8") as file:
-                json.dump({"stems": list(STEMS), "title": self.name, "made": int(time.time())}, file, ensure_ascii=False)
+                json.dump({"stems": list(STEMS), "title": self.name, "made": int(time.time()), "kbps": wanted["kbps"]}, file, ensure_ascii=False)
         return 0
 
     def install_splitter(self):
@@ -1086,7 +1090,7 @@ class Job:
         if code == 0:
             self.state = "processing" if self.state != "cancelled" else self.state
             code = self.run_program([*quiet, "-f", "f32le", "-ar", "44100", "-ac", str(2 * len(STEMS)), "-i", split,
-                                     *STEMS_ENCODING, "-b:a", f"{160 * len(STEMS)}k", mix])
+                                     *STEMS_ENCODING, "-b:a", f"{self.options['stems']['kbps'] * len(STEMS)}k", mix])
         if code:
             self.error = self.error or "ffmpeg couldn't read the song."
         return code
